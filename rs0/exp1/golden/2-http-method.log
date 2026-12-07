@@ -1,0 +1,9 @@
+read: GET through @GET (instance meta reflect,HttpMethod)
+create: POST through @POST (instance meta reflect,HttpMethod)
+purge: PURGE through @PURGE (instance meta HttpMethod)
+PURGE /posts/cache
+  -> 204 [X-Trace: seen]
+  events: trace in PURGE /posts/cache, gate, purged, trace out 204
+GET /posts/cache
+  -> 405 [Allow: PURGE] [X-Trace: seen] [Content-Type: application/json] {"status":405,"detail":"method not allowed"}
+  events: trace out 405

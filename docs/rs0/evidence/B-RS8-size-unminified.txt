@@ -1,0 +1,6 @@
+B-RS8: browser programs, fullLinkJS, gzip (java.util.zip, default level)
+baseline: a line and a Future                 807,2 KiB raw   128,9 KiB gzip (+128,9)
+fluent API with the JSON tree                1151,4 KiB raw   185,0 KiB gzip (+56,1)
++ the mapper with permitAll, one entity      2589,4 KiB raw   383,3 KiB gzip (+198,3)
++ one @RestClient trait with one method      2729,1 KiB raw   402,8 KiB gzip (+19,5)
++ a second method                            2730,8 KiB raw   403,1 KiB gzip (+0,3)

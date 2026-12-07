@@ -1,0 +1,152 @@
+=== 8-fluent
+get[Json]: {"id":"1","title":"First","tags":["scala","rest"],"version":1}
+get[String], two query parameters: [{"id":"1","title":"First","tags":["scala","rest"],"version":1},{"id":"2","title":"Second","tags":["scala"],"version":4}]
+get[Response], a template resolved: status 200, content type application/json, entity read twice true
+post[Json], a text entity: POST /service/echo?q=a%20b%26c x-token t1 content-type text/plain body hello
+delete[Unit]: done
+get[Option[Json]] on a 204: None
+get[Option[Json]] on a 200: {"id":"3","title":"Third","tags":[],"version":2}
+get[BlogPost] without the mapper's feature: ProcessingException
+ok a target is immutable: path gives a new one
+=== 8-mapper
+get[BlogPost]: BlogPost(1, First, [scala,rest], v1)
+get[Seq[BlogPost]]: BlogPost(1, First, [scala,rest], v1), BlogPost(2, Second, [scala], v4), BlogPost(3, Third, [], v2)
+put[BlogPost]: BlogPost(2, Second, edited, [scala,client], v5)
+get[Option[BlogPost]] on a 204: None
+get[Json] beside the mapper: {"id":"3","title":"Third","tags":[],"version":2}
+=== 8-merge
+ok mergeInto: the call completes with the object it was given
+  the model after the call: BlogPost(1, First, edited, [scala], v2)
+ok readEntity[Json], then the mapper's merge: the same object
+  the model after the merge: BlogPost(3, Third, edited, [new], v3)
+=== 8-status
+get[BlogPost] on a 404: NotFoundException, status 404, content type application/problem+json
+  entity as Json: {"type":"about:blank","title":"Not Found","status":404,"detail":"no post 999"}
+  read again: no post 999; as String 78 characters
+delete[Unit] on a 404: NotFoundException, status 404, content type application/problem+json
+  entity as Json: {"type":"about:blank","title":"Not Found","status":404,"detail":"no post 999"}
+  read again: no post 999; as String 78 characters
+put[BlogPost] on a 409: ClientErrorException, status 409, content type application/problem+json
+  entity as Json: {"type":"about:blank","title":"Conflict","status":409,"detail":"version 1, expected 4"}
+  read again: version 1, expected 4; as String 87 characters
+a status without a class of its own, 418: ClientErrorException with status 418
+503: ServiceUnavailableException with status 503
+599: ServerErrorException with status 599
+get[Response] on a 404 completes: status 404, detail no post 999
+=== 8-cancel
+a call cancelled while the server works: CancelledException
+ok the future failed long before the server would have answered
+a call cancelled before it is made: CancelledException
+a call that is not cancelled: status 200
+=== 8-timeout
+readTimeout of the call, 300 ms, the server takes 3 s: CallTimeoutException
+readTimeout of the client: CallTimeoutException
+within the timeout: slow
+=== 8-network
+a port nobody listens on: ProcessingException
+=== 8-waiting-filter
+the token arrives later: the server saw x-a a, authorization Bearer t-late, x-c c
+  events: first; token asked, sees X-A a; the call returned; token here; last sees Bearer t-late; response 200
+the token is there already: the server saw x-a a, authorization Bearer t-ready, x-c c
+  events: first; token asked, sees X-A a; token here; last sees Bearer t-ready; the call returned; response 200
+a filter aborts: NotAuthorizedException with status 401
+  events: first; abort; response 401
+the aborted call as a Response: status 401, entity {"title":"aborted"}
+  events: first; abort; response 401
+the token fails: ProcessingException
+  events: first; token asked, sees X-A a
+=== 8-chain-waiting-first
+the waiting interceptor first, the synchronous one inside it: the server saw x-stamp stamped, body entity
+  events: stamp before; the call returned; wrap before; wrap after, body written true; stamp after, body written true
+=== 8-chain-sync-first
+[per-platform]
+the synchronous interceptor first: the client is not built: the writer interceptor Wrap is synchronous and comes before Stamp, which waits: this platform cannot wait inside proceed()
+=== 8-proxy
+BlogPostApi: kind Trait, proxy shape BlogPostApi
+  delete: DELETE /service/posts/{id} (path 'id': String) -> Future of Unit
+  find: GET /service/posts/{id} (path 'id': String) -> Future of Option[BlogPost] accepts application/json
+  list: GET /service/posts (query 'limit': Int, query 'tag': Option[String]) -> Future of Seq[BlogPost] accepts application/json
+  raw: GET /service/posts/{id} (path 'id': String) -> Future of Response
+  read: GET /service/posts/{id} (path 'id': String) -> Future of BlogPost accepts application/json
+  update: PUT /service/posts/{id} (path 'id': String, entity: BlogPost) -> Future of BlogPost accepts application/json
+EchoApi: kind Trait, proxy shape EchoApi
+  echo: POST /service/echo (header 'X-Token': String, query 'q': Seq[String], entity: String) -> Future of Json accepts application/json
+  slow: GET /service/slow (query 'ms': Int, cancellation) -> Future of String accepts text/plain
+BlogPost, which only the trait's signatures reach: described, 4 properties
+read("1"): BlogPost(1, First, [scala,rest], v1)
+read("a b/c"), the value encoded: status 404, no post a b/c
+list(2, Some("scala")): BlogPost(1, First, [scala,rest], v1), BlogPost(2, Second, [scala], v4)
+list(1, None), the empty Option left out: BlogPost(1, First, [scala,rest], v1)
+update: BlogPost(3, Third, by proxy, [x], v3)
+delete: Future[Unit]: done
+find on a 204: Future[Option[BlogPost]]: None
+find on a 200: BlogPost(2, Second, [scala], v4)
+raw on a 404: Future[Response]: status 404
+read on a 404: NotFoundException with status 404
+echo: a header, a repeated query parameter, a text entity: POST /service/echo?q=a&q=b%20c x-token t9 content-type text/plain accept application/json body body
+slow, cancelled through its parameter: CancelledException
+=== 8-proxy-problems
+WrongApi: 7 problem(s)
+  WrongApi.both: more than one HTTP method (GET, POST)
+  WrongApi.entities: more than one entity parameter
+  WrongApi.nothing: an abstract method without an HTTP method
+  WrongApi.parameter: the path parameter 'id' has no variable in /service/wrong
+  WrongApi.unconvertible: the parameter 'post' of type BlogPost has no conversion to a string
+  WrongApi.unreadable: no registered provider reads BlogPost from 'application/xml'
+  WrongApi.variable: the template's variable 'id' has no parameter
+PlainApi, without @RestClient: 1 problem(s)
+  PlainApi is not described: a client trait carries @RestClient
+BlogPostApi without the mapper's feature: 5 problem(s)
+  BlogPostApi.find: no registered provider reads BlogPost from 'application/json'
+  BlogPostApi.list: no registered provider reads Seq[BlogPost] from 'application/json'
+  BlogPostApi.read: no registered provider reads BlogPost from 'application/json'
+  BlogPostApi.update: no registered provider writes BlogPost as 'application/json'
+  BlogPostApi.update: no registered provider reads BlogPost from 'application/json'
+=== 8-forbidden-headers
+[per-platform]
+engine fetch; it knows the names a program cannot set: false
+the engine alone, one header per request, and what the server saw of it:
+  X-Custom: sent
+  Authorization: sent
+  Accept-Language: sent
+  User-Agent: sent
+  Cookie: sent
+  Host: the platform sent its own value
+  Origin: sent
+  Referer: sent
+  Accept-Encoding: sent
+  Accept-Charset: sent
+  Date: sent
+  DNT: sent
+  Via: sent
+  Keep-Alive: the call fails (network)
+  Connection: sent
+  Sec-Probe: sent
+  Proxy-Probe: sent
+  Access-Control-Request-Method: sent
+the client, a request filter that sets Cookie: the server saw cookie session=abc
+the client, Accept-Language set by the caller: the server saw accept-language de
+=== 8-cookies
+[per-platform]
+a response that sets a cookie: status 200, set-cookie visible to the program: true
+the next call, credentials same-origin (the default): the server saw cookie -
+the next call, credentials omit: the server saw cookie -
+another origin, credentials same-origin: the server saw cookie -
+=== 8-other-origin
+[per-platform]
+get from another origin that allows it: origin B saw authorization -, x-token t1; response headers the program sees: x-visible yes, x-hidden yes
+put with JSON to another origin: BlogPost(1, Other origin, [], v2)
+get from another origin that does not allow it: no cors
+a redirect to another origin, with Authorization and X-Token: origin B saw authorization -, x-token t1
+a redirect within the origin, with Authorization and X-Token: origin A saw authorization Bearer secret, x-token t1
+=== 8-sync
+[per-platform]
+the engine can block here: false
+get[BlogPost] without rx(): IllegalStateException: this platform cannot wait for a call where the caller stands: use rx(), or a result typed Future
+a 404 without rx(): IllegalStateException
+a trait whose method returns BlogPost: no proxy: SyncApi.read: its result is not a Future, and this platform cannot wait for a call
+=== 8-tls
+[per-platform]
+TLS is the host's on this platform: the browser's, or Node's; the client has no option for it
+=== end
+done

@@ -1,0 +1,142 @@
+package com.anjunar.scalaee.rs.rs0.client
+
+import scala.collection.mutable
+import scala.concurrent.{ExecutionContext, Future}
+
+import com.anjunar.scalaee.reflection.*
+import com.anjunar.scalaee.reflection.intercept.ProxyHandler
+import com.anjunar.scalaee.rs.rs0.api.*
+import com.anjunar.scalaee.rs.rs0.common.*
+
+// Proxies over annotated traits (ARCHITECTURE.md 11.3): one plan per method, made when the proxy is created; every
+// problem found then, all together; a call fills in values.
+
+enum ArgumentKind:
+  case Path, Query, Header, Entity, Cancel
+
+final class ArgumentPlan(val kind: ArgumentKind, val name: String, val tpe: Type)
+
+final class MethodPlan(
+    val name: String,
+    val verb: String,
+    val template: UriTemplate,
+    val arguments: Array[ArgumentPlan],
+    val accept: Seq[String],
+    val contentType: String,
+    /** The type the response is turned into: the method's result type without its `Future`. */
+    val result: Type,
+    val waits: Boolean
+):
+  def show: String =
+    val args = arguments.map(a => a.kind match
+      case ArgumentKind.Entity => s"entity: ${a.tpe.show}"
+      case ArgumentKind.Cancel => "cancellation"
+      case k                   => s"${k.toString.toLowerCase} '${a.name}': ${a.tpe.show}"
+    ).mkString(", ")
+    s"$name: $verb ${template.template} ($args) -> ${if waits then "Future of " else ""}${result.show}${if accept.isEmpty then "" else " accepts " + accept.mkString(",")}"
+
+  def call(target: WebTarget, values: Seq[Any]): Any =
+    val client   = target.client
+    val path     = mutable.Map.empty[String, String]
+    val query    = mutable.ArrayBuffer.empty[(String, String)]
+    val headers  = mutable.ArrayBuffer.empty[(String, String)]
+    var entity: Entity | Null       = null
+    var cancel: Cancellation | Null = null
+    var i = 0
+    while i < arguments.length do
+      val a = arguments(i)
+      val v = values(i)
+      a.kind match
+        case ArgumentKind.Path   => path(a.name) = Convert.toStrings(v).headOption.getOrElse("")
+        case ArgumentKind.Query  => Convert.toStrings(v).foreach(s => query += a.name -> s)
+        case ArgumentKind.Header => Convert.toStrings(v).foreach(s => headers += a.name -> s)
+        case ArgumentKind.Entity => entity = new Entity(v, a.tpe, contentType)
+        case ArgumentKind.Cancel => cancel = v.asInstanceOf[Cancellation]
+      i += 1
+    val address = new WebTarget(client, target.uri.stripSuffix("/") + template.expand(path.toMap), query.toVector).address
+    val builder = new InvocationBuilder(client, address)
+    if accept.nonEmpty then builder.header("Accept", accept.mkString(", "))
+    headers.foreach((n, v) => builder.header(n, v))
+    if cancel != null then builder.cancellation(cancel.nn)
+    val future = builder.call(verb, entity).map(r => client.result(r, result))(using ExecutionContext.parasitic)
+    if waits then future else client.engine.await(future)
+
+final class ProxyPlans(val name: String, val methods: Vector[MethodPlan])
+
+object Proxies:
+  /** The plans of a trait, or its problems (11.3). */
+  def plans(descriptor: ClassDescriptor[?], client: Client): Either[Vector[String], Map[String, MethodPlan]] =
+    val problems      = mutable.ArrayBuffer.empty[String]
+    val classPath     = descriptor.annotation[Path].fold("")(_.value)
+    val classProduces = descriptor.annotation[Produces].fold(Seq.empty[String])(_.value)
+    val classConsumes = descriptor.annotation[Consumes].fold(Seq.empty[String])(_.value)
+    val plans = descriptor.methods.filter(_.modifiers.isAbstract).sortBy(m => (m.name, m.parameters.size)).flatMap { m =>
+      val where = s"${descriptor.name}.${m.name}"
+      val read  = Annotated.read(m)
+      Annotated.httpMethod(read.method) match
+        case Seq() =>
+          problems += s"$where: an abstract method without an HTTP method"
+          None
+        case Seq(verb) =>
+          val methodPath = Annotated.instances(read.method) { case p: Path => p.value }.headOption.getOrElse("")
+          val template   = new UriTemplate(UriTemplate.join(classPath, methodPath))
+          val produces   = Annotated.instances(read.method) { case p: Produces => p.value }.headOption.getOrElse(classProduces)
+          val consumes   = Annotated.instances(read.method) { case c: Consumes => c.value }.headOption.getOrElse(classConsumes)
+          val content    = consumes.headOption.getOrElse("application/json")
+          val arguments = m.parameters.zip(read.parameters).map { (p, annotations) =>
+            def named(explicit: String): String = if explicit.isEmpty then p.name else explicit
+            def converted(kind: ArgumentKind, name: String): ArgumentPlan =
+              if !Convert.supports(p.tpe) then problems += s"$where: the parameter '${p.name}' of type ${p.tpe.show} has no conversion to a string"
+              new ArgumentPlan(kind, name, p.tpe)
+            annotations.flatMap(_.instance).collectFirst {
+              case a: PathParam  => converted(ArgumentKind.Path, named(a.value))
+              case a: QueryParam => converted(ArgumentKind.Query, named(a.value))
+              case a: HeaderParam =>
+                if client.engine.forbidsHeaders && Headers.isForbidden(named(a.value)) then
+                  problems += s"$where: the header '${named(a.value)}' cannot be set in a browser"
+                converted(ArgumentKind.Header, named(a.value))
+            }.getOrElse {
+              if Types.is(p.tpe, ClientTypes.CancellationSym) then new ArgumentPlan(ArgumentKind.Cancel, p.name, p.tpe)
+              else
+                if !client.canWrite(p.tpe, content) then problems += s"$where: no registered provider writes ${p.tpe.show} as '$content'"
+                new ArgumentPlan(ArgumentKind.Entity, p.name, p.tpe)
+            }
+          }.toArray
+          val named = arguments.filter(_.kind == ArgumentKind.Path).map(_.name)
+          for v <- template.variables if !named.contains(v) do problems += s"$where: the template's variable '$v' has no parameter"
+          for n <- named if !template.variables.contains(n) do problems += s"$where: the path parameter '$n' has no variable in ${template.template}"
+          if arguments.count(_.kind == ArgumentKind.Entity) > 1 then problems += s"$where: more than one entity parameter"
+          val (result, waits) = Types.argumentOf(m.returnType, Types.FutureSym) match
+            case Some(inner) => (inner, true)
+            case None        => (m.returnType, false)
+          if !waits && !client.engine.canBlock then problems += s"$where: its result is not a Future, and this platform cannot wait for a call"
+          val entityType = Types.argumentOf(result, Types.OptionSym).getOrElse(result)
+          val reads      = produces.headOption.getOrElse("application/json")
+          if !Types.is(entityType, Types.UnitSym) && !Types.is(entityType, ClientTypes.ResponseSym) && !client.canRead(entityType, reads) then
+            problems += s"$where: no registered provider reads ${entityType.show} from '$reads'"
+          Some(m.id.value -> new MethodPlan(m.name, verb, template, arguments, produces, content, result, waits))
+        case several =>
+          problems += s"$where: more than one HTTP method (${several.mkString(", ")})"
+          None
+    }
+    if problems.nonEmpty then Left(problems.toVector) else Right(plans.toMap)
+
+  def describe(tpe: Type): ClassDescriptor[?] =
+    tpe.classSymbol.flatMap(Reflection.registry.bySymbol)
+      .getOrElse(throw new DeploymentException(Seq(s"${tpe.show} is not described: a client trait carries @RestClient")))
+
+  def create[T](target: WebTarget, t: TypeToken[T]): T =
+    val registry   = Reflection.registry
+    val descriptor = describe(t.tpe)
+    val shape = registry.proxies.proxyability(descriptor) match
+      case Right(s)     => s
+      case Left(reason) => throw new DeploymentException(Seq(s"${descriptor.name}: no proxy: $reason"))
+    val byMember = plans(descriptor, target.client) match
+      case Right(p)       => p
+      case Left(problems) => throw new DeploymentException(problems)
+    val handler = new ProxyHandler:
+      def invoke(proxy: AnyRef, member: Member, arguments: Seq[Any]): Any =
+        byMember.get(member.id.value) match
+          case Some(plan) => plan.call(target, arguments)
+          case None       => throw new UnsupportedOperationException(s"${descriptor.name}.${member.name} is not a call of the service")
+    registry.proxies.newTargetless(shape, handler).asInstanceOf[T]

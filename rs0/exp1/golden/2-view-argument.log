@@ -1,0 +1,5 @@
+UseView: @UseView (instance meta reflect)
+  values: source=EnumCase(com/anjunar/scalaee/rs/rs0/exp1/BlogSummary.,BlogSummary)
+  ok the typed instance holds the application's object itself
+  ok and through it the view
+PlainView (no @reflect, a val of an object as its argument): @PlainView (no instance); values view=Unevaluated(com.anjunar.scalaee.rs.rs0.exp1.BlogViews.summary); instance none

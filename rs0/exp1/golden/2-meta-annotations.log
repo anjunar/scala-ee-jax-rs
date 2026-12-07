@@ -1,0 +1,7 @@
+@Consumes (instance meta reflect)
+@EditorsOnly (instance meta Requires)
+@PUT (instance meta reflect,HttpMethod)
+@Path (instance meta reflect)
+@UseView (instance meta reflect)
+roles required through a meta-annotation: editor
+EditorsOnly values: role=Str(editor)

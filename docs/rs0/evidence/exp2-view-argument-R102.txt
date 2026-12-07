@@ -1,0 +1,29 @@
+RS0, experiment 2: a view object as an annotation's argument (ARCHITECTURE.md 12.4, A-RS1)
+==========================================================================================
+
+Date     2026-12-07
+Command  sbt "exp1/compile" in scala-ee-jax-rs/rs0, with Scala EE Reflection 1.0.0
+
+The source, as draft 0.2 of the architecture writes a view (12.4): a value of the mapper's final class View, held by a
+val of an object, named by the annotation.
+
+    @reflect final class UseView(val view: View[?]) extends StaticAnnotation
+
+    object BlogViews:
+      val summary: View[BlogPost] = View.all[BlogPost]
+
+    @PUT @Path("/{id}") @Consumes("application/json") @EditorsOnly @UseView(BlogViews.summary)
+    def update(@PathParam id: String, post: BlogPost): BlogPost
+
+The generator's answer (an error, so the module does not build):
+
+    [info] reflectionGenerate[com_anjunar_rs0_exp1]: error: 1 error(s) in annotation classes marked @reflect or their use:
+    [error] error R102 exp1/src/main/scala/com/anjunar/scalaee/rs/rs0/exp1/App.scala:95:66:
+            @com.anjunar.scalaee.rs.rs0.exp1.UseView on com.anjunar.scalaee.rs.rs0.exp1.BlogPosts.update: no typed
+            instance, argument outside the supported subset: com.anjunar.scalaee.rs.rs0.exp1.BlogViews.summary (the
+            annotation class is marked @reflect, 8.6)
+    [error] (exp1 / Reflect / reflectionGenerate) reflection generator failed for com_anjunar_rs0_exp1
+
+Reflection's supported subset (its architecture, 8.6): literals; classOf[T]; references to enum cases and to stable
+objects; arrays and varargs of these; nested annotation instantiations; named and default arguments. A val of an
+object is none of these. What the experiment did next is in docs/rs0/report.md.

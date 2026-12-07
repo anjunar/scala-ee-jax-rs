@@ -1,0 +1,408 @@
+package com.anjunar.scalaee.rs.rs0.exp8
+
+import scala.concurrent.duration.*
+import scala.concurrent.{ExecutionContext, Future}
+import scala.util.control.NonFatal
+
+import com.anjunar.scalaee.json.*
+import com.anjunar.scalaee.json.mapper.JsonMapper
+import com.anjunar.scalaee.reflection.*
+import com.anjunar.scalaee.rs.rs0.client.*
+import com.anjunar.scalaee.rs.rs0.client.mapper.JsonMapperFeature
+
+/** RS0, experiment 8 (ARCHITECTURE.md 18.1): the client against exp8/server.mjs. The same program on HotSpot and as a
+  * native image through the JDK's client, on Node.js (JavaScript, WebAssembly) and in a headless browser through
+  * `fetch`. A scenario whose first line is `[per-platform]` has a golden log per host: those are the differences the
+  * architecture's 11.5 names, measured.
+  */
+object Main:
+  given ExecutionContext = Platform.executionContext
+
+  /** In a browser a target is relative to the page's origin (11.5); elsewhere it needs an absolute address. */
+  private val base  = if Platform.isBrowser then "" else "http://127.0.0.1:47801"
+  private val other = "http://127.0.0.1:47802"
+
+  private val mapper = JsonMapper.permitAll
+
+  private def plain(): Client  = ClientBuilder.newBuilder.build()
+  private def mapped(): Client = ClientBuilder.newBuilder.register(JsonMapperFeature(mapper)).build()
+
+  private val scenarios: Seq[(String, () => Future[Unit])] = Seq(
+    "8-fluent"              -> fluent,
+    "8-mapper"              -> withMapper,
+    "8-merge"               -> merge,
+    "8-status"              -> status,
+    "8-cancel"              -> cancel,
+    "8-timeout"             -> timeout,
+    "8-network"             -> network,
+    "8-waiting-filter"      -> waitingFilter,
+    "8-chain-waiting-first" -> chainWaitingFirst,
+    "8-chain-sync-first"    -> chainSyncFirst,
+    "8-proxy"               -> proxy,
+    "8-proxy-problems"      -> proxyProblems,
+    "8-forbidden-headers"   -> forbiddenHeaders,
+    "8-cookies"             -> cookies,
+    "8-other-origin"        -> otherOrigin,
+    "8-sync"                -> sync,
+    "8-tls"                 -> tls,
+    "end"                   -> (() => Future.unit)
+  )
+
+  def main(args: Array[String]): Unit =
+    val program = scenarios.foldLeft(Future.unit) { case (before, (name, body)) =>
+      before.flatMap { _ =>
+        println(s"=== $name")
+        val run =
+          try body()
+          catch case NonFatal(e) => Future.failed(e)
+        run.recover { case NonFatal(e) => println(s"FAIL $name: ${e.getClass.getSimpleName}: ${e.getMessage}") }
+      }
+    }.map(_ => println("done"))
+    Platform.runMain(program)
+
+  // --- Helpers
+
+  private def show(p: BlogPost): String = s"BlogPost(${p.id}, ${p.title}, ${p.tags.mkString("[", ",", "]")}, v${p.version})"
+
+  private def pick(json: Json, path: String*): String =
+    path.foldLeft(Option(json)) { (j, name) => j.collect { case o: Json.Obj => o.get(name) }.flatten } match
+      case Some(Json.Str(s)) => s
+      case Some(found)       => found.render
+      case None              => "-"
+
+  /** How a call ended, in a line. */
+  private def outcome[T](call: => Future[T])(shown: T => String): Future[String] =
+    val started =
+      try call
+      catch case NonFatal(e) => Future.failed(e)
+    started.map(shown).recover {
+      case e: WebApplicationException => s"${e.getClass.getSimpleName} with status ${e.response.status}"
+      case e: DeploymentException     => s"DeploymentException: ${e.problems.mkString("; ")}"
+      case e: ProcessingException     => e.getClass.getSimpleName
+      case NonFatal(e)                => s"${e.getClass.getSimpleName}: ${e.getMessage}"
+    }
+
+  private def line[T](label: String)(call: => Future[T])(shown: T => String): Future[Unit] =
+    outcome(call)(shown).map(text => println(s"$label: $text"))
+
+  private def expect(what: String, condition: Boolean): Unit = println(s"${if condition then "ok" else "FAIL"} $what")
+
+  private def events(): Unit = println(s"  events: ${Events.take().mkString("; ")}")
+
+  // --- The fluent API (11.2)
+
+  private def fluent(): Future[Unit] =
+    val t = plain().target(base + "/service")
+    for
+      _ <- line("get[Json]")(t.path("posts/1").request("application/json").rx().get[Json])(_.render)
+      _ <- line("get[String], two query parameters")(t.path("posts").queryParam("limit", 2).queryParam("tag", "scala").request("application/json").rx().get[String])(identity)
+      _ <- line("get[Response], a template resolved")(t.path("posts/{id}").resolveTemplate("id", "1").request().rx().get[Response]) { r =>
+        s"status ${r.status}, content type ${r.mediaType}, entity read twice ${r.readEntity[Json].render == r.readEntity[Json].render}"
+      }
+      _ <- line("post[Json], a text entity")(t.path("echo").queryParam("q", "a b&c").request().header("X-Token", "t1").rx().post[Json](Entity.text("hello"))) { e =>
+        s"${pick(e, "method")} ${pick(e, "path")}${pick(e, "query")} x-token ${pick(e, "headers", "x-token")} content-type ${pick(e, "headers", "content-type")} body ${pick(e, "body")}"
+      }
+      _ <- line("delete[Unit]")(t.path("posts/1").request().rx().delete[Unit])(_ => "done")
+      _ <- line("get[Option[Json]] on a 204")(t.path("posts/none").request().rx().get[Option[Json]])(_.fold("None")(_.render))
+      _ <- line("get[Option[Json]] on a 200")(t.path("posts/3").request().rx().get[Option[Json]])(_.fold("None")(_.render))
+      _ <- outcome(t.path("posts/1").request("application/json").rx().get[BlogPost])(show).map(text => println(s"get[BlogPost] without the mapper's feature: $text"))
+      _ = expect("a target is immutable: path gives a new one", t.address == base + "/service")
+    yield ()
+
+  // --- Objects through the mapper with permitAll (11.6)
+
+  private def withMapper(): Future[Unit] =
+    val t = mapped().target(base + "/service")
+    for
+      _ <- line("get[BlogPost]")(t.path("posts/1").request("application/json").rx().get[BlogPost])(show)
+      _ <- line("get[Seq[BlogPost]]")(t.path("posts").request("application/json").rx().get[Seq[BlogPost]])(_.map(show).mkString(", "))
+      _ <- line("put[BlogPost]")(t.path("posts/2").request("application/json").rx().put[BlogPost](Entity.json(new BlogPost("2", "Second, edited", Vector("scala", "client"), 4))))(show)
+      _ <- line("get[Option[BlogPost]] on a 204")(t.path("posts/none").request("application/json").rx().get[Option[BlogPost]])(_.fold("None")(show))
+      _ <- line("get[Json] beside the mapper")(t.path("posts/3").request("application/json").rx().get[Json])(_.render)
+    yield ()
+
+  private def merge(): Future[Unit] =
+    val t      = mapped().target(base + "/service")
+    val model  = new BlogPost("1", "First, edited", Vector("scala"), 1)
+    val second = new BlogPost("3", "Third, edited", Vector("new"), 2)
+    for
+      r <- t.path("posts/1").request("application/json").mergeInto(model).rx().put[BlogPost](Entity.json(model))
+      _ = expect("mergeInto: the call completes with the object it was given", r eq model)
+      _ = println(s"  the model after the call: ${show(model)}")
+      a <- t.path("posts/3").request("application/json").rx().put[Response](Entity.json(second))
+      json = a.readEntity[Json]
+      applied = mapper.merge(json, second)
+      _ = expect("readEntity[Json], then the mapper's merge: the same object", applied.target eq second)
+      _ = println(s"  the model after the merge: ${show(second)}")
+    yield ()
+
+  // --- A status as an exception whose entity is read (10.6, 11.6)
+
+  private def status(): Future[Unit] =
+    val t = mapped().target(base + "/service")
+    def failed(label: String, call: => Future[Any]): Future[Unit] =
+      call.map(v => println(s"FAIL $label: completed")).recover {
+        case e: WebApplicationException =>
+          val r = e.response
+          println(s"$label: ${e.getClass.getSimpleName}, status ${r.status}, content type ${r.mediaType}")
+          println(s"  entity as Json: ${r.readEntity[Json].render}")
+          println(s"  read again: ${pick(r.readEntity[Json], "detail")}; as String ${r.readEntity[String].length} characters")
+      }
+    for
+      _ <- failed("get[BlogPost] on a 404", t.path("posts/999").request("application/json").rx().get[BlogPost])
+      _ <- failed("delete[Unit] on a 404", t.path("posts/999").request().rx().delete[Unit])
+      _ <- failed("put[BlogPost] on a 409", t.path("posts/2").request("application/json").rx().put[BlogPost](Entity.json(new BlogPost("2", "stale", Vector.empty, 1))))
+      _ <- line("a status without a class of its own, 418")(t.path("status/418").request().rx().get[String])(identity)
+      _ <- line("503")(t.path("status/503").request().rx().get[String])(identity)
+      _ <- line("599")(t.path("status/599").request().rx().get[String])(identity)
+      _ <- line("get[Response] on a 404 completes")(t.path("posts/999").request().rx().get[Response])(r => s"status ${r.status}, detail ${pick(r.readEntity[Json], "detail")}")
+    yield ()
+
+  // --- Cancellation and timeouts (11.4)
+
+  private def cancel(): Future[Unit] =
+    val t      = plain().target(base + "/service")
+    val c      = new Cancellation
+    val before = Platform.nanoTime()
+    val call   = t.path("slow").queryParam("ms", 3000).request().cancellation(c).rx().get[String]
+    for
+      _ <- Platform.delay(150)
+      _ = c.cancel()
+      _ <- line("a call cancelled while the server works")(call)(identity)
+      _ = expect("the future failed long before the server would have answered", (Platform.nanoTime() - before) / 1e6 < 2000)
+      early = new Cancellation
+      _ = early.cancel()
+      _ <- line("a call cancelled before it is made")(t.path("posts/1").request().cancellation(early).rx().get[String])(identity)
+      _ <- line("a call that is not cancelled")(t.path("posts/1").request().cancellation(new Cancellation).rx().get[Response])(r => s"status ${r.status}")
+    yield ()
+
+  private def timeout(): Future[Unit] =
+    val t      = plain().target(base + "/service")
+    val strict = ClientBuilder.newBuilder.readTimeout(300.millis).build().target(base + "/service")
+    for
+      _ <- line("readTimeout of the call, 300 ms, the server takes 3 s")(t.path("slow").queryParam("ms", 3000).request().readTimeout(300.millis).rx().get[String])(identity)
+      _ <- line("readTimeout of the client")(strict.path("slow").queryParam("ms", 3000).request().rx().get[String])(identity)
+      _ <- line("within the timeout")(strict.path("slow").queryParam("ms", 20).request().rx().get[String])(identity)
+    yield ()
+
+  private def network(): Future[Unit] =
+    line("a port nobody listens on")(plain().target("http://127.0.0.1:47899/service/posts/1").request().rx().get[String])(identity)
+
+  // --- A request filter that waits, between two that do not (8.2, 11.4)
+
+  private def waitingFilter(): Future[Unit] =
+    def client(source: () => Future[String]): Client =
+      ClientBuilder.newBuilder
+        .register(new Last, 3000).register(new Token(source), 2000).register(new Abort, 1500).register(new First, 1000).register(new Seen)
+        .build()
+    def saw(e: Json): String = s"the server saw x-a ${pick(e, "headers", "x-a")}, authorization ${pick(e, "headers", "authorization")}, x-c ${pick(e, "headers", "x-c")}"
+    val late  = client(() => Platform.delay(40).map(_ => "t-late")).target(base + "/service/echo")
+    val ready = client(() => Future.successful("t-ready")).target(base + "/service/echo")
+    val fails = client(() => Future.failed(new IllegalStateException("no token"))).target(base + "/service/echo")
+    for
+      _ <- {
+        Events.take()
+        val call = late.request().rx().get[Json]
+        Events.add("the call returned")
+        line("the token arrives later")(call)(saw)
+      }
+      _ = events()
+      _ <- {
+        val call = ready.request().rx().get[Json]
+        Events.add("the call returned")
+        line("the token is there already")(call)(saw)
+      }
+      _ = events()
+      _ <- line("a filter aborts")(late.request().header("X-Abort", "1").rx().get[Json])(saw)
+      _ = events()
+      _ <- line("the aborted call as a Response")(late.request().header("X-Abort", "1").rx().get[Response])(r => s"status ${r.status}, entity ${r.readEntity[Json].render}")
+      _ = events()
+      _ <- line("the token fails")(fails.request().rx().get[Json])(saw)
+      _ = events()
+    yield ()
+
+  // --- A chain with a waiting member (8.2): writer interceptors
+
+  private def chainCall(c: Client): Future[Json] =
+    c.target(base + "/service/echo").request().rx().post[Json](Entity.text("entity"))
+
+  private def chainWaitingFirst(): Future[Unit] =
+    Events.take()
+    val c = ClientBuilder.newBuilder.register(new Stamp(() => Platform.delay(20)), 1000).register(new Wrap, 2000).build()
+    for
+      _ <- {
+        val call = chainCall(c)
+        Events.add("the call returned")
+        line("the waiting interceptor first, the synchronous one inside it")(call)(e => s"the server saw x-stamp ${pick(e, "headers", "x-stamp")}, body ${pick(e, "body")}")
+      }
+      _ = events()
+    yield ()
+
+  private def chainSyncFirst(): Future[Unit] =
+    println("[per-platform]")
+    Events.take()
+    val built =
+      try Right(ClientBuilder.newBuilder.register(new Wrap, 1000).register(new Stamp(() => Platform.delay(20)), 2000).build())
+      catch case e: DeploymentException => Left(e)
+    built match
+      case Left(e) =>
+        println(s"the synchronous interceptor first: the client is not built: ${e.problems.mkString("; ")}")
+        Future.unit
+      case Right(c) =>
+        println(s"the synchronous interceptor first: the client is built, the engine can block ${c.engine.canBlock}")
+        var call: Future[Json] | Null = null
+        for
+          _ <- Platform.direct {
+            call = chainCall(c)
+            Events.add("the call returned")
+          }
+          _ <- line("the call")(call.nn)(e => s"the server saw x-stamp ${pick(e, "headers", "x-stamp")}, body ${pick(e, "body")}")
+          _ = events()
+        yield ()
+
+  // --- Proxies over annotated traits (11.3)
+
+  private def proxy(): Future[Unit] =
+    val c   = mapped()
+    val t   = c.target(base)
+    val api = t.proxy[BlogPostApi]
+    val echo = t.proxy[EchoApi]
+    for d <- Seq(Proxies.describe(summon[TypeToken[BlogPostApi]].tpe), Proxies.describe(summon[TypeToken[EchoApi]].tpe)) do
+      println(s"${d.name}: kind ${d.kind}, proxy shape ${Reflection.registry.proxies.shapeOf(d).fold("none")(s => s.interfaces.map(_.name).mkString(","))}")
+      Proxies.plans(d, c) match
+        case Right(plans)   => plans.values.toSeq.sortBy(_.name).foreach(p => println(s"  ${p.show}"))
+        case Left(problems) => println(s"  FAIL ${problems.mkString("; ")}")
+    val described = Reflection.registry.bySymbol(summon[TypeToken[BlogPost]].tpe.classSymbol.get)
+    println(s"BlogPost, which only the trait's signatures reach: ${described.fold("not described")(d => s"described, ${d.properties.size} properties")}")
+    val c2 = new Cancellation
+    for
+      _ <- line("read(\"1\")")(api.read("1"))(show)
+      _ <- line("read(\"a b/c\"), the value encoded")(api.raw("a b/c"))(r => s"status ${r.status}, ${pick(r.readEntity[Json], "detail")}")
+      _ <- line("list(2, Some(\"scala\"))")(api.list(2, Some("scala")))(_.map(show).mkString(", "))
+      _ <- line("list(1, None), the empty Option left out")(api.list(1, None))(_.map(show).mkString(", "))
+      _ <- line("update")(api.update("3", new BlogPost("3", "Third, by proxy", Vector("x"), 2)))(show)
+      _ <- line("delete: Future[Unit]")(api.delete("1"))(_ => "done")
+      _ <- line("find on a 204: Future[Option[BlogPost]]")(api.find("none"))(_.fold("None")(show))
+      _ <- line("find on a 200")(api.find("2"))(_.fold("None")(show))
+      _ <- line("raw on a 404: Future[Response]")(api.raw("999"))(r => s"status ${r.status}")
+      _ <- line("read on a 404")(api.read("999"))(show)
+      _ <- line("echo: a header, a repeated query parameter, a text entity")(echo.echo("t9", Seq("a", "b c"), "body"))(e =>
+        s"${pick(e, "method")} ${pick(e, "path")}${pick(e, "query")} x-token ${pick(e, "headers", "x-token")} content-type ${pick(e, "headers", "content-type")} accept ${pick(e, "headers", "accept")} body ${pick(e, "body")}")
+      _ <- {
+        val call = echo.slow(3000, c2)
+        Platform.delay(150).flatMap { _ => c2.cancel(); line("slow, cancelled through its parameter")(call)(identity) }
+      }
+    yield ()
+
+  private def proxyProblems(): Future[Unit] =
+    val t = mapped().target(base)
+    def problems(label: String)(make: => Any): Unit =
+      try
+        make
+        println(s"FAIL $label: a proxy was made")
+      catch
+        case e: DeploymentException =>
+          println(s"$label: ${e.problems.size} problem(s)")
+          e.problems.foreach(p => println(s"  $p"))
+    problems("WrongApi")(t.proxy[WrongApi])
+    problems("PlainApi, without @RestClient")(t.proxy[PlainApi])
+    problems("BlogPostApi without the mapper's feature")(plain().target(base).proxy[BlogPostApi])
+    Future.unit
+
+  // --- What a browser changes (11.5), measured
+
+  private val probes: Seq[(String, String)] = Seq(
+    "X-Custom" -> "probe", "Authorization" -> "probe", "Accept-Language" -> "de", "User-Agent" -> "probe", "Cookie" -> "probe=1", "Host" -> "probe.example",
+    "Origin" -> "http://probe.example", "Referer" -> "http://probe.example/page", "Accept-Encoding" -> "identity", "Accept-Charset" -> "utf-8",
+    "Date" -> "Mon, 07 Dec 2026 00:00:00 GMT", "DNT" -> "1", "Via" -> "1.1 probe", "Keep-Alive" -> "timeout=5", "Connection" -> "close",
+    "Sec-Probe" -> "probe", "Proxy-Probe" -> "probe", "Access-Control-Request-Method" -> "PUT"
+  )
+
+  private def forbiddenHeaders(): Future[Unit] =
+    println("[per-platform]")
+    val c = plain()
+    println(s"engine ${c.engine.name}; it knows the names a program cannot set: ${c.engine.forbidsHeaders}")
+    println("the engine alone, one header per request, and what the server saw of it:")
+    val raw = probes.foldLeft(Future.unit) { case (before, (name, value)) =>
+      before.flatMap { _ =>
+        val address = if Platform.isBrowser then "/service/echo" else base + "/service/echo"
+        c.engine.send(new EngineRequest("GET", address, Vector(name -> value), None, 5000, "same-origin")).response
+          .map { r =>
+            pick(Json.parse(r.body), "headers", name.toLowerCase) match
+              case `value` => "sent"
+              case "-"     => "not sent, without a word"
+              case _       => "the platform sent its own value"
+          }
+          .recover { case e: EngineFailure => s"the call fails (${e.kind})" }
+          .map(text => println(s"  $name: $text"))
+      }
+    }
+    val filtered = ClientBuilder.newBuilder.register(new SetCookie).build().target(base + "/service/echo")
+    for
+      _ <- raw
+      _ <- line("the client, a request filter that sets Cookie")(filtered.request().rx().get[Json])(e => s"the server saw cookie ${pick(e, "headers", "cookie")}")
+      _ <- line("the client, Accept-Language set by the caller")(c.target(base + "/service/echo").request().header("Accept-Language", "de").rx().get[Json])(e => s"the server saw accept-language ${pick(e, "headers", "accept-language")}")
+    yield ()
+
+  private def cookies(): Future[Unit] =
+    println("[per-platform]")
+    val t = plain().target(base + "/service")
+    for
+      _ <- line("a response that sets a cookie")(t.path("login").request().rx().get[Response])(r => s"status ${r.status}, set-cookie visible to the program: ${r.header("set-cookie").isDefined}")
+      _ <- line("the next call, credentials same-origin (the default)")(t.path("echo").request().rx().get[Json])(e => s"the server saw cookie ${pick(e, "headers", "cookie")}")
+      _ <- line("the next call, credentials omit")(t.path("echo").request().credentials("omit").rx().get[Json])(e => s"the server saw cookie ${pick(e, "headers", "cookie")}")
+      _ <- line("another origin, credentials same-origin")(plain().target(other + "/service/echo").request().rx().get[Json])(e => s"the server saw cookie ${pick(e, "headers", "cookie")}")
+    yield ()
+
+  private def otherOrigin(): Future[Unit] =
+    println("[per-platform]")
+    val c = mapped()
+    val a = c.target(base + "/service")
+    val b = c.target(other + "/service")
+    def saw(e: Json): String = s"origin ${pick(e, "origin")} saw authorization ${pick(e, "headers", "authorization")}, x-token ${pick(e, "headers", "x-token")}"
+    for
+      _ <- line("get from another origin that allows it")(b.path("echo").request().header("X-Token", "t1").rx().get[Response]) { r =>
+        s"${saw(r.readEntity[Json])}; response headers the program sees: x-visible ${r.header("x-visible").getOrElse("-")}, x-hidden ${r.header("x-hidden").getOrElse("-")}"
+      }
+      _ <- line("put with JSON to another origin")(b.path("posts/1").request("application/json").rx().put[BlogPost](Entity.json(new BlogPost("1", "Other origin", Vector.empty, 1))))(show)
+      _ <- line("get from another origin that does not allow it")(b.path("no-cors").request().rx().get[String])(identity)
+      _ <- line("a redirect to another origin, with Authorization and X-Token")(a.path("redirect-out").request().header("Authorization", "Bearer secret").header("X-Token", "t1").rx().get[Json])(saw)
+      _ <- line("a redirect within the origin, with Authorization and X-Token")(a.path("redirect-in").request().header("Authorization", "Bearer secret").header("X-Token", "t1").rx().get[Json])(saw)
+    yield ()
+
+  // --- The synchronous invoker (Q-RS17), where the platform can wait
+
+  private def sync(): Future[Unit] =
+    println("[per-platform]")
+    val c = mapped()
+    Platform.direct {
+      println(s"the engine can block here: ${c.engine.canBlock}")
+      try println(s"get[BlogPost] without rx(): ${show(c.target(base + "/service/posts/1").request("application/json").get[BlogPost])}")
+      catch case e: IllegalStateException => println(s"get[BlogPost] without rx(): IllegalStateException: ${e.getMessage}")
+      try println(s"a 404 without rx(): ${show(c.target(base + "/service/posts/999").request("application/json").get[BlogPost])}")
+      catch
+        case e: WebApplicationException => println(s"a 404 without rx(): ${e.getClass.getSimpleName} with status ${e.response.status}")
+        case e: IllegalStateException   => println(s"a 404 without rx(): IllegalStateException")
+      try
+        val api = c.target(base).proxy[SyncApi]
+        println(s"a trait whose method returns BlogPost: ${show(api.read("2"))}")
+      catch case e: DeploymentException => println(s"a trait whose method returns BlogPost: no proxy: ${e.problems.mkString("; ")}")
+    }
+
+  // --- TLS: the JDK engine's option (11.2, A-RS12)
+
+  private def tls(): Future[Unit] =
+    println("[per-platform]")
+    val secure = "https://127.0.0.1:47803/service/posts/1"
+    plain().target(base + "/tls/cert.pem").request().rx().get[String].flatMap { pem =>
+      Platform.engineTrusting(pem) match
+        case None =>
+          println("TLS is the host's on this platform: the browser's, or Node's; the client has no option for it")
+          Future.unit
+        case Some(engine) =>
+          val trusting = ClientBuilder.newBuilder.engine(engine).register(JsonMapperFeature(mapper)).build()
+          for
+            _ <- line("https, an engine that trusts the server's certificate")(trusting.target(secure).request("application/json").rx().get[BlogPost])(show)
+            _ <- line("https, the default engine, which does not know the certificate")(mapped().target(secure).request("application/json").rx().get[BlogPost])(show)
+          yield ()
+    }

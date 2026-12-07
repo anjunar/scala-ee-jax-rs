@@ -1,0 +1,220 @@
+=== 1-model
+GET /posts/by-key/{key} -> BlogPosts.byKey(path 'key': UUID, header 'X-Trace': Option[String]): String produces text/plain
+GET /posts/{id}/comments/{index: [0-9]+} -> BlogPosts.comment(path 'id': String, path 'index': Int): Comment produces application/json
+POST /posts -> BlogPosts.create(entity: BlogPost): Result consumes application/json produces application/json bound Logged
+DELETE /posts/{id} -> BlogPosts.delete(path 'id': String): Unit produces application/json
+GET /posts/latest -> BlogPosts.latest(): BlogPost produces application/json
+GET /posts -> BlogPosts.list(query 'limit': Option[Int], query 'tag': Seq[String]): Seq[BlogPost] produces application/json
+GET /posts/page -> BlogPosts.page(bean PageQuery(query 'index': Int, query 'limit': Option[Int])): Seq[BlogPost] produces application/json
+PURGE /posts/cache -> BlogPosts.purge(): Unit produces application/json
+GET /posts/{id} -> BlogPosts.read(path 'id': String): BlogPost produces application/json
+PUT /posts/{id} -> BlogPosts.update(path 'id': String, entity: BlogPost): BlogPost consumes application/json produces application/json
+GET /greetings/hello/{name} -> Greetings.hello(path 'name': String): String produces text/plain
+problems: none
+providers: ArgumentMapper priority 5000; ConflictMapper priority 5000; GateFilter priority 2000; LoggedFilter priority 3000 bound; StaleMapper priority 5000; TraceFilter priority 1000
+note: ArgumentMapper: type argument IllegalArgumentException, descriptor by type argument none, by method none, class tag IllegalArgumentException
+note: ConflictMapper: type argument Conflict, descriptor by type argument Conflict, by method Conflict, class tag Conflict
+note: StaleMapper: type argument StaleConflict, descriptor by type argument StaleConflict, by method StaleConflict, class tag StaleConflict
+=== 1-matching
+GET /posts/1
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"1","title":"First","tags":["scala","rest"],"version":1}
+  events: trace in GET /posts/1, gate, trace out 200
+GET /posts/latest
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"3","title":"Third","tags":[],"version":2}
+  events: trace in GET /posts/latest, gate, trace out 200
+GET /posts/1/comments/7
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"author":"author-7","text":"comment 7 on 1"}
+  events: trace in GET /posts/1/comments/7, gate, trace out 200
+GET /posts/1/comments/x
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no resource for /posts/1/comments/x"}
+  events: trace out 404
+GET /posts/
+  -> 200 [X-Trace: seen] [Content-Type: application/json] [{"id":"1","title":"First","tags":["scala","rest"],"version":1},{"id":"2","title":"Second","tags":["scala"],"version":4},{"id":"3","title":"Third","tags":[],"version":2}]
+  events: trace in GET /posts, gate, trace out 200
+GET /nothing
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no resource for /nothing"}
+  events: trace out 404
+PATCH /posts/1
+  -> 405 [Allow: DELETE, GET, PUT] [X-Trace: seen] [Content-Type: application/json] {"status":405,"detail":"method not allowed"}
+  events: trace out 405
+POST /posts [Content-Type: text/plain] x
+  -> 415 [X-Trace: seen] [Content-Type: application/json] {"status":415,"detail":"unsupported media type"}
+  events: trace out 415
+GET /posts/1 [Accept: text/html]
+  -> 406 [X-Trace: seen] [Content-Type: application/json] {"status":406,"detail":"not acceptable"}
+  events: trace out 406
+GET /posts/a%20b
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no post a b"}
+  events: trace in GET /posts/a%20b, gate, trace out 404
+=== 1-parameters
+GET /posts?limit=2
+  -> 200 [X-Trace: seen] [Content-Type: application/json] [{"id":"1","title":"First","tags":["scala","rest"],"version":1},{"id":"2","title":"Second","tags":["scala"],"version":4}]
+  events: trace in GET /posts, gate, trace out 200
+GET /posts?tag=scala&tag=rest
+  -> 200 [X-Trace: seen] [Content-Type: application/json] [{"id":"1","title":"First","tags":["scala","rest"],"version":1}]
+  events: trace in GET /posts, gate, trace out 200
+GET /posts?limit=many
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"query parameter 'limit': 'many' is not a Int"}
+  events: trace in GET /posts, gate, trace out 404
+GET /posts/page?index=1&limit=1
+  -> 200 [X-Trace: seen] [Content-Type: application/json] [{"id":"2","title":"Second","tags":["scala"],"version":4}]
+  events: trace in GET /posts/page, gate, trace out 200
+GET /posts/page
+  -> 400 [X-Trace: seen] [Content-Type: application/json] {"status":400,"detail":"parameter 'index' is required"}
+  events: trace in GET /posts/page, gate, trace out 400
+GET /posts/by-key/123e4567-e89b-42d3-a456-426614174000 [X-Trace: t1]
+  -> 200 [X-Trace: seen] [Content-Type: text/plain] key 123e4567-e89b-42d3-a456-426614174000 version 4 trace t1
+  events: trace in GET /posts/by-key/123e4567-e89b-42d3-a456-426614174000, gate, trace out 200
+GET /posts/by-key/123e4567-e89b-42d3-a456-426614174000
+  -> 200 [X-Trace: seen] [Content-Type: text/plain] key 123e4567-e89b-42d3-a456-426614174000 version 4 trace -
+  events: trace in GET /posts/by-key/123e4567-e89b-42d3-a456-426614174000, gate, trace out 200
+GET /posts/by-key/not-a-uuid
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"path parameter 'key': 'not-a-uuid' is not a UUID"}
+  events: trace in GET /posts/by-key/not-a-uuid, gate, trace out 404
+=== 1-filters
+GET /posts/2
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"2","title":"Second","tags":["scala"],"version":4}
+  events: trace in GET /posts/2, gate, trace out 200
+GET /posts/2 [X-Deny: 1]
+  -> 401 [X-Trace: seen]
+  events: trace in GET /posts/2, gate, trace out 401
+GET /nothing
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no resource for /nothing"}
+  events: trace out 404
+=== 1-exception-mappers
+PUT /posts/2 [Content-Type: application/json] {"title":"Changed","version":3}
+  -> 409 [X-Trace: seen] [Content-Type: application/json] {"title":"conflict","expected":4,"actual":3}
+  events: trace in PUT /posts/2, gate, trace out 409
+PUT /posts/2 [Content-Type: application/json] {"title":"Changed","version":1}
+  -> 410 [X-Trace: seen] [Content-Type: application/json] {"title":"stale"}
+  events: trace in PUT /posts/2, gate, trace out 410
+PUT /posts/2 [Content-Type: application/json] {"title":"Changed"}
+  -> 422 [X-Trace: seen] [Content-Type: application/json] {"title":"a version is required"}
+  events: trace in PUT /posts/2, gate, trace out 422
+PUT /posts/9 [Content-Type: application/json] {"title":"Changed","version":1}
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no post 9"}
+  events: trace in PUT /posts/9, gate, trace out 404
+=== 1-json
+POST /posts [Content-Type: application/json] {"title":"Fourth","tags":["new"]}
+  -> 201 [Location: /posts/4] [X-Trace: seen] [Content-Type: application/json] {"id":"4","title":"Fourth","tags":["new"],"version":1}
+  events: trace in POST /posts, gate, logged create, trace out 201
+GET /posts/4
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"4","title":"Fourth","tags":["new"],"version":1}
+  events: trace in GET /posts/4, gate, trace out 200
+PUT /posts/4 [Content-Type: application/json] {"title":"Fourth, changed","tags":[],"version":1}
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"4","title":"Fourth, changed","tags":[],"version":2}
+  events: trace in PUT /posts/4, gate, trace out 200
+POST /posts [Content-Type: application/json] {"title":
+  -> 400 [X-Trace: seen] [Content-Type: application/json] {"status":400,"detail":"the entity is not JSON"}
+  events: trace in POST /posts, gate, logged create, trace out 400
+DELETE /posts/4
+  -> 204 [X-Trace: seen]
+  events: trace in DELETE /posts/4, gate, trace out 204
+DELETE /posts/4
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no post 4"}
+  events: trace in DELETE /posts/4, gate, trace out 404
+GET /posts
+  -> 200 [X-Trace: seen] [Content-Type: application/json] [{"id":"1","title":"First","tags":["scala","rest"],"version":1},{"id":"2","title":"Second","tags":["scala"],"version":4},{"id":"3","title":"Third","tags":[],"version":2}]
+  events: trace in GET /posts, gate, trace out 200
+=== 1-platform-classes
+URI /posts/1?limit=2&tag=a%20b#top: scheme null authority null path /posts/1 decoded /posts/1 query limit=2&tag=a%20b fragment top absolute false normalized /posts/1?limit=2&tag=a%20b#top
+URI http://127.0.0.1:8080/service/posts/a%2Fb?x=1: scheme http authority 127.0.0.1:8080 path /service/posts/a%2Fb decoded /service/posts/a/b query x=1 fragment null absolute true normalized http://127.0.0.1:8080/service/posts/a%2Fb?x=1
+URI /a/../b/./c: scheme null authority null path /a/../b/./c decoded /a/../b/./c query null fragment null absolute false normalized /b/c
+URI posts?x: scheme null authority null path posts decoded posts query x fragment null absolute false normalized posts?x
+URI /caf%C3%A9: scheme null authority null path /caf%C3%A9 decoded /caf<e9> query null fragment null absolute false normalized /caf%C3%A9
+resolve posts/1: http://example.org/service/posts/1
+resolve /other: http://example.org/other
+resolve ../up?x=1: http://example.org/up?x=1
+resolve http://elsewhere.org/a: http://elsewhere.org/a
+URI /a b: URISyntaxException
+URI http://[bad: URISyntaxException
+URI %zz: URISyntaxException
+UUID 123e4567-e89b-42d3-a456-426614174000 version 4 variant 2 most 1314564453825200851 least -6605018797301088256
+UUID 123e4567: IllegalArgumentException
+UUID g23e4567-e89b-42d3-a456-426614174000: IllegalArgumentException
+template /files/{name: [a-z]+\.(?:txt|md)} on /files/notes.md: name=notes.md key (-7,-1,-1)
+template /files/{name: [a-z]+\.(?:txt|md)} on /files/notes.pdf: no match key (-7,-1,-1)
+template /items/{id: \d{2,4}} on /items/123: id=123 key (-7,-1,-1)
+template /items/{id: \d{2,4}} on /items/12345: no match key (-7,-1,-1)
+template /rest/{tail: .+} on /rest/a/b/c: tail=a/b/c key (-6,-1,-1)
+template /x/{a}-{b} on /x/left-right: a=left, b=right key (-4,-2,0)
+template /dot.star*/{id} on /dot.star*/7: id=7 key (-11,-1,0)
+named groups: a,b
+expand: /posts/a%20b%2Fc/comments/7
+=== 1-regex-unicode
+[per-platform]
+template /u/{name: \p{L}+} on /u/Zo%C3%AB: no match
+template /u/{name: \p{L}+} on /u/Zoe: name=Zoe
+template /v/{name: \p{Lu}[a-z]+} on /v/Ada: name=Ada
+template /w/{n: (?<=x)[0-9]+|x[0-9]+} on /w/x12: n=x12
+=== 2-http-method
+read: GET through @GET (instance meta reflect,HttpMethod)
+create: POST through @POST (instance meta reflect,HttpMethod)
+purge: PURGE through @PURGE (instance meta HttpMethod)
+PURGE /posts/cache
+  -> 204 [X-Trace: seen]
+  events: trace in PURGE /posts/cache, gate, purged, trace out 204
+GET /posts/cache
+  -> 405 [Allow: PURGE] [X-Trace: seen] [Content-Type: application/json] {"status":405,"detail":"method not allowed"}
+  events: trace out 405
+=== 2-name-binding
+create bound: Logged
+read bound: 0
+POST /posts [Content-Type: application/json] {"title":"Bound"}
+  -> 201 [Location: /posts/4] [X-Trace: seen] [Content-Type: application/json] {"id":"4","title":"Bound","tags":[],"version":1}
+  events: trace in POST /posts, gate, logged create, trace out 201
+GET /posts/1
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"1","title":"First","tags":["scala","rest"],"version":1}
+  events: trace in GET /posts/1, gate, trace out 200
+=== 2-meta-annotations
+@Consumes (instance meta reflect)
+@EditorsOnly (instance meta Requires)
+@PUT (instance meta reflect,HttpMethod)
+@Path (instance meta reflect)
+@UseView (instance meta reflect)
+roles required through a meta-annotation: editor
+EditorsOnly values: role=Str(editor)
+=== 2-view-argument
+UseView: @UseView (instance meta reflect)
+  values: source=EnumCase(com/anjunar/scalaee/rs/rs0/exp1/BlogSummary.,BlogSummary)
+  ok the typed instance holds the application's object itself
+  ok and through it the view
+PlainView (no @reflect, a val of an object as its argument): @PlainView (no instance); values view=Unevaluated(com.anjunar.scalaee.rs.rs0.exp1.BlogViews.summary); instance none
+=== 2-inheritance
+bye: declared Produces; effective GET,Path,Produces; overridden 
+  parameters: declared ; effective 
+  read as declared, nothing inherited; HTTP method ; sources GET inherited, Path inherited, Produces own
+hello: declared ; effective GET,Path,Produces; overridden 
+  parameters: declared name:; effective name:PathParam
+  read with what it inherits; HTTP method GET; sources GET inherited, Path inherited, Produces inherited
+resource method: GET /greetings/hello/{name} -> Greetings.hello(path 'name': String): String produces text/plain
+GET /greetings/hello/Ada
+  -> 200 [X-Trace: seen] [Content-Type: text/plain] hello Ada
+  events: trace in GET /greetings/hello/Ada, gate, trace out 200
+GET /greetings/bye
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no resource for /greetings/bye"}
+  events: trace out 404
+=== 2-described-classes
+BlogPosts (carries @Path): described, 1 constructor(s), 0 properties
+BlogPost (a parameter and a result): described, 1 constructor(s), 4 properties
+Comment (a result only): described, 1 constructor(s), 2 properties
+PageQuery (a bean parameter): described, 1 constructor(s), 2 properties
+Conflict (a mapper's type argument): described, 1 constructor(s), 2 properties
+StaleConflict (a mapper's type argument): described, 1 constructor(s), 2 properties
+Unreached (used in a method body): not described
+Greeting (a trait with annotated methods): not described
+Logged (an annotation class with a meta-annotation): described, 1 constructor(s), 0 properties
+IllegalArgumentException (the JDK's): not described
+PageQuery's constructor: index: Int @QueryParam (instance meta reflect); size: Option[Int] @QueryParam (instance meta reflect)
+page: GET /posts/page -> BlogPosts.page(bean PageQuery(query 'index': Int, query 'limit': Option[Int])): Seq[BlogPost] produces application/json
+=== 2-registry-queries
+annotatedWith[Path]: BlogPosts, Greetings
+annotatedWith[Provider]: ArgumentMapper, ConflictMapper, GateFilter, LoggedFilter, StaleMapper, TraceFilter
+metaAnnotatedWith[NameBinding]: Logged, LoggedFilter
+metaAnnotatedWith[HttpMethod]: DELETE, GET, PATCH, POST, PURGE, PUT
+memberMetaAnnotatedWith[HttpMethod]: BlogPosts, Greetings
+memberAnnotatedWith[PathParam]: BlogPosts, Greetings
+memberAnnotatedWith[QueryParam]: BlogPosts, PageQuery
+subtypesOf[ContainerRequestFilter]: GateFilter, LoggedFilter, TraceFilter
+modules: com_anjunar_rs0_core, com_anjunar_rs0_exp1, com_anjunar_rs0_mapper
+warnings: 0

@@ -1,0 +1,5 @@
+get[BlogPost]: BlogPost(1, First, [scala,rest], v1)
+get[Seq[BlogPost]]: BlogPost(1, First, [scala,rest], v1), BlogPost(2, Second, [scala], v4), BlogPost(3, Third, [], v2)
+put[BlogPost]: BlogPost(2, Second, edited, [scala,client], v5)
+get[Option[BlogPost]] on a 204: None
+get[Json] beside the mapper: {"id":"3","title":"Third","tags":[],"version":2}

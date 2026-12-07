@@ -1,0 +1,120 @@
+package com.anjunar.scalaee.rs.rs0.exp8
+
+import scala.collection.mutable
+import scala.concurrent.{ExecutionContext, Future}
+
+import com.anjunar.scalaee.json.*
+import com.anjunar.scalaee.rs.rs0.api.*
+import com.anjunar.scalaee.rs.rs0.client.*
+
+// The application of experiment 8: an entity, the traits a frontend would write (ARCHITECTURE.md 11.3), and the
+// providers of its scenarios.
+
+/** No annotation: described because a client trait's signature reaches it. */
+final class BlogPost(var id: String = "", var title: String = "", var tags: Vector[String] = Vector.empty, var version: Int = 0)
+
+@RestClient @Path("/service/posts")
+trait BlogPostApi:
+  @GET @Path("/{id}") @Produces("application/json")
+  def read(@PathParam id: String): Future[BlogPost]
+
+  @GET @Produces("application/json")
+  def list(@QueryParam limit: Int, @QueryParam tag: Option[String]): Future[Seq[BlogPost]]
+
+  @PUT @Path("/{id}") @Consumes("application/json") @Produces("application/json")
+  def update(@PathParam id: String, post: BlogPost): Future[BlogPost]
+
+  @DELETE @Path("/{id}")
+  def delete(@PathParam id: String): Future[Unit]
+
+  @GET @Path("/{id}") @Produces("application/json")
+  def find(@PathParam id: String): Future[Option[BlogPost]]
+
+  @GET @Path("/{id}")
+  def raw(@PathParam id: String): Future[Response]
+
+@RestClient @Path("/service")
+trait EchoApi:
+  @POST @Path("/echo") @Consumes("text/plain") @Produces("application/json")
+  def echo(@HeaderParam("X-Token") token: String, @QueryParam q: Seq[String], body: String): Future[Json]
+
+  @GET @Path("/slow") @Produces("text/plain")
+  def slow(@QueryParam ms: Int, cancel: Cancellation): Future[String]
+
+/** Every problem of 11.3 that does not depend on the platform. */
+@RestClient @Path("/service/wrong")
+trait WrongApi:
+  def nothing(): Future[String]
+  @GET @POST def both(): Future[String]
+  @GET @Path("/{id}") def variable(): Future[String]
+  @GET def parameter(@PathParam id: String): Future[String]
+  @POST def entities(a: String, b: String): Future[Unit]
+  @GET def unconvertible(@QueryParam post: BlogPost): Future[String]
+  @GET @Produces("application/xml") def unreadable(): Future[BlogPost]
+
+/** A result that is not a `Future`: where the platform can wait. */
+@RestClient @Path("/service/posts")
+trait SyncApi:
+  @GET @Path("/{id}") @Produces("application/json")
+  def read(@PathParam id: String): BlogPost
+
+/** A trait without `@RestClient`. */
+trait PlainApi:
+  @GET @Path("/service/posts/1") def read(): Future[String]
+
+object Events:
+  private val log = mutable.ArrayBuffer.empty[String]
+  def add(event: String): Unit = synchronized(log += event)
+  def take(): Seq[String] = synchronized {
+    val out = log.toVector
+    log.clear()
+    out
+  }
+
+// --- The filters of the chain scenario: one that waits between two that do not.
+
+final class First extends ClientRequestFilter:
+  def filter(context: ClientRequestContext): Unit =
+    Events.add("first")
+    context.setHeader("X-A", "a")
+
+final class Abort extends ClientRequestFilter:
+  def filter(context: ClientRequestContext): Unit =
+    if context.header("X-Abort").isDefined then
+      Events.add("abort")
+      context.abortWith(Response.of(401, """{"title":"aborted"}""", Seq("Content-Type" -> "application/problem+json")))
+
+final class Token(source: () => Future[String]) extends AsyncClientRequestFilter:
+  def filter(context: ClientRequestContext): Future[Unit] =
+    Events.add(s"token asked, sees X-A ${context.header("X-A").getOrElse("-")}")
+    source().map { token =>
+      Events.add("token here")
+      context.setHeader("Authorization", "Bearer " + token)
+    }(using ExecutionContext.parasitic)
+
+final class Last extends ClientRequestFilter:
+  def filter(context: ClientRequestContext): Unit =
+    Events.add(s"last sees ${context.header("Authorization").getOrElse("-")}")
+    context.setHeader("X-C", "c")
+
+final class Seen extends ClientResponseFilter:
+  def filter(request: ClientRequestContext, response: ClientResponseContext): Unit = Events.add(s"response ${response.status}")
+
+final class SetCookie extends ClientRequestFilter:
+  def filter(context: ClientRequestContext): Unit = context.setHeader("Cookie", "session=abc")
+
+// --- The interceptors of the chain scenarios: one that waits and one that does not.
+
+final class Stamp(waitFor: () => Future[Unit]) extends AsyncWriterInterceptor:
+  def aroundWriteTo(context: AsyncWriterInterceptorContext): Future[Unit] =
+    Events.add("stamp before")
+    waitFor().flatMap { _ =>
+      context.state.headers += "X-Stamp" -> "stamped"
+      context.proceed().map(_ => Events.add(s"stamp after, body written ${context.state.body != null}"))(using ExecutionContext.parasitic)
+    }(using ExecutionContext.parasitic)
+
+final class Wrap extends WriterInterceptor:
+  def aroundWriteTo(context: WriterInterceptorContext): Unit =
+    Events.add("wrap before")
+    context.proceed()
+    Events.add(s"wrap after, body written ${context.state.body != null}")

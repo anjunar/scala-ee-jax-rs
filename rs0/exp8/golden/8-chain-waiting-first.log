@@ -1,0 +1,2 @@
+the waiting interceptor first, the synchronous one inside it: the server saw x-stamp stamped, body entity
+  events: stamp before; the call returned; wrap before; wrap after, body written true; stamp after, body written true

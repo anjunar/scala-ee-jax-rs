@@ -1,0 +1,3 @@
+[per-platform]
+https, an engine that trusts the server's certificate: BlogPost(1, First, [scala,rest], v1)
+https, the default engine, which does not know the certificate: ProcessingException

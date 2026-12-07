@@ -1,0 +1,9 @@
+GET /posts/2
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"2","title":"Second","tags":["scala"],"version":4}
+  events: trace in GET /posts/2, gate, trace out 200
+GET /posts/2 [X-Deny: 1]
+  -> 401 [X-Trace: seen]
+  events: trace in GET /posts/2, gate, trace out 401
+GET /nothing
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no resource for /nothing"}
+  events: trace out 404

@@ -1,0 +1,47 @@
+RS0 experiment 8 (docs/ARCHITECTURE.md 18.1): the client against exp8/server.mjs on five hosts, its log per scenario compared with exp8/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+jvm: 18 scenarios (6 with per-platform golden files), 155 lines, identical to the golden files
+jvm: 8-fluent: golden file written (8-fluent.log)
+jvm: 8-mapper: golden file written (8-mapper.log)
+jvm: 8-merge: golden file written (8-merge.log)
+jvm: 8-status: golden file written (8-status.log)
+jvm: 8-cancel: golden file written (8-cancel.log)
+jvm: 8-timeout: golden file written (8-timeout.log)
+jvm: 8-network: golden file written (8-network.log)
+jvm: 8-waiting-filter: golden file written (8-waiting-filter.log)
+jvm: 8-chain-waiting-first: golden file written (8-chain-waiting-first.log)
+jvm: 8-chain-sync-first: golden file written (8-chain-sync-first.jvm.log)
+jvm: 8-proxy: golden file written (8-proxy.log)
+jvm: 8-proxy-problems: golden file written (8-proxy-problems.log)
+jvm: 8-forbidden-headers: golden file written (8-forbidden-headers.jvm.log)
+jvm: 8-cookies: golden file written (8-cookies.jvm.log)
+jvm: 8-other-origin: golden file written (8-other-origin.jvm.log)
+jvm: 8-sync: golden file written (8-sync.jvm.log)
+jvm: 8-tls: golden file written (8-tls.jvm.log)
+jvm: end: golden file written (end.log)
+js-javascript: 18 scenarios (6 with per-platform golden files), 152 lines, identical to the golden files
+js-javascript: 8-chain-sync-first: golden file written (8-chain-sync-first.js.log)
+js-javascript: 8-forbidden-headers: golden file written (8-forbidden-headers.js.log)
+js-javascript: 8-cookies: golden file written (8-cookies.js.log)
+js-javascript: 8-other-origin: golden file written (8-other-origin.js.log)
+js-javascript: 8-sync: golden file written (8-sync.js.log)
+js-javascript: 8-tls: golden file written (8-tls.js.log)
+js-wasm: 18 scenarios (6 with per-platform golden files), 154 lines, identical to the golden files
+js-wasm: 8-chain-sync-first: differs from 8-chain-sync-first.js.log; golden file written (8-chain-sync-first.wasm.log)
+js-wasm: 8-sync: differs from 8-sync.js.log; golden file written (8-sync.wasm.log)
+native-image: 18 scenarios (6 with per-platform golden files), 155 lines, identical to the golden files
+native-image: 8-chain-sync-first: golden file written (8-chain-sync-first.native-image.log)
+native-image: 8-forbidden-headers: golden file written (8-forbidden-headers.native-image.log)
+native-image: 8-cookies: golden file written (8-cookies.native-image.log)
+native-image: 8-other-origin: golden file written (8-other-origin.native-image.log)
+native-image: 8-sync: golden file written (8-sync.native-image.log)
+native-image: 8-tls: golden file written (8-tls.native-image.log)
+browser: 18 scenarios (6 with per-platform golden files), 152 lines, identical to the golden files
+browser: 8-chain-sync-first: golden file written (8-chain-sync-first.browser.log)
+browser: 8-forbidden-headers: golden file written (8-forbidden-headers.browser.log)
+browser: 8-cookies: golden file written (8-cookies.browser.log)
+browser: 8-other-origin: golden file written (8-other-origin.browser.log)
+browser: 8-sync: golden file written (8-sync.browser.log)
+browser: 8-tls: golden file written (8-tls.browser.log)
+raw output identical to the JVM's: native-image (the [per-platform] scenarios differ by design)
+result: PASS

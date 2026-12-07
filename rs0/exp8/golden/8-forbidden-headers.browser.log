@@ -1,0 +1,23 @@
+[per-platform]
+engine fetch; it knows the names a program cannot set: true
+the engine alone, one header per request, and what the server saw of it:
+  X-Custom: sent
+  Authorization: sent
+  Accept-Language: sent
+  User-Agent: the platform sent its own value
+  Cookie: not sent, without a word
+  Host: the platform sent its own value
+  Origin: not sent, without a word
+  Referer: the platform sent its own value
+  Accept-Encoding: the platform sent its own value
+  Accept-Charset: not sent, without a word
+  Date: not sent, without a word
+  DNT: not sent, without a word
+  Via: not sent, without a word
+  Keep-Alive: not sent, without a word
+  Connection: the platform sent its own value
+  Sec-Probe: not sent, without a word
+  Proxy-Probe: not sent, without a word
+  Access-Control-Request-Method: not sent, without a word
+the client, a request filter that sets Cookie: ProcessingException
+the client, Accept-Language set by the caller: the server saw accept-language de

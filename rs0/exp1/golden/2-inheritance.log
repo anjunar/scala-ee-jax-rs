@@ -1,0 +1,13 @@
+bye: declared Produces; effective GET,Path,Produces; overridden 
+  parameters: declared ; effective 
+  read as declared, nothing inherited; HTTP method ; sources GET inherited, Path inherited, Produces own
+hello: declared ; effective GET,Path,Produces; overridden 
+  parameters: declared name:; effective name:PathParam
+  read with what it inherits; HTTP method GET; sources GET inherited, Path inherited, Produces inherited
+resource method: GET /greetings/hello/{name} -> Greetings.hello(path 'name': String): String produces text/plain
+GET /greetings/hello/Ada
+  -> 200 [X-Trace: seen] [Content-Type: text/plain] hello Ada
+  events: trace in GET /greetings/hello/Ada, gate, trace out 200
+GET /greetings/bye
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no resource for /greetings/bye"}
+  events: trace out 404

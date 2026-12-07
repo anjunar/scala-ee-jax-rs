@@ -1,0 +1,4 @@
+[per-platform]
+the synchronous interceptor first: the client is built, the engine can block true
+the call: the server saw x-stamp stamped, body entity
+  events: wrap before; stamp before; stamp after, body written true; wrap after, body written true; the call returned

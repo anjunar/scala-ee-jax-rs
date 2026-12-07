@@ -1,0 +1,4 @@
+ok mergeInto: the call completes with the object it was given
+  the model after the call: BlogPost(1, First, edited, [scala], v2)
+ok readEntity[Json], then the mapper's merge: the same object
+  the model after the merge: BlogPost(3, Third, edited, [new], v3)

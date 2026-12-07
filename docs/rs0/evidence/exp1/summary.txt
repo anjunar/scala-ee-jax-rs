@@ -1,0 +1,26 @@
+RS0 experiments 1 and 2 (docs/ARCHITECTURE.md 18.1): one program on four targets, its log per scenario compared with exp1/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+jvm: 15 scenarios (1 with per-platform golden files), 220 lines, identical to the golden files
+jvm: 1-model: golden file written (1-model.log)
+jvm: 1-matching: golden file written (1-matching.log)
+jvm: 1-parameters: golden file written (1-parameters.log)
+jvm: 1-filters: golden file written (1-filters.log)
+jvm: 1-exception-mappers: golden file written (1-exception-mappers.log)
+jvm: 1-json: golden file written (1-json.log)
+jvm: 1-platform-classes: golden file written (1-platform-classes.log)
+jvm: 1-regex-unicode: golden file written (1-regex-unicode.jvm.log)
+jvm: 2-http-method: golden file written (2-http-method.log)
+jvm: 2-name-binding: golden file written (2-name-binding.log)
+jvm: 2-meta-annotations: golden file written (2-meta-annotations.log)
+jvm: 2-view-argument: golden file written (2-view-argument.log)
+jvm: 2-inheritance: golden file written (2-inheritance.log)
+jvm: 2-described-classes: golden file written (2-described-classes.log)
+jvm: 2-registry-queries: golden file written (2-registry-queries.log)
+js-javascript: 15 scenarios (1 with per-platform golden files), 220 lines, identical to the golden files
+js-javascript: 1-regex-unicode: golden file written (1-regex-unicode.js.log)
+js-wasm: 15 scenarios (1 with per-platform golden files), 220 lines, identical to the golden files
+js-wasm: 1-regex-unicode: differs from 1-regex-unicode.js.log; golden file written (1-regex-unicode.wasm.log)
+native-image: 15 scenarios (1 with per-platform golden files), 220 lines, identical to the golden files
+native-image: 1-regex-unicode: golden file written (1-regex-unicode.native-image.log)
+raw output identical to the JVM's: js-wasm, native-image (the [per-platform] scenarios differ by design)
+result: PASS

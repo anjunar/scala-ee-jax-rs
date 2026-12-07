@@ -1,0 +1,5 @@
+[per-platform]
+the engine can block here: true
+get[BlogPost] without rx(): BlogPost(1, First, [scala,rest], v1)
+a 404 without rx(): NotFoundException with status 404
+a trait whose method returns BlogPost: BlogPost(2, Second, [scala], v4)

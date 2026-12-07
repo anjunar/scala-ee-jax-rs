@@ -1,0 +1,105 @@
+// RS0, experiment 8: the small server the client's program calls (docs/ARCHITECTURE.md 18.1). Node.js, no packages.
+//
+//   node server.mjs <the browser program's main.js> <server.p12> <server.pem>
+//
+//   47801  origin A: the service, and the page of the browser run (/page.html, /main.js)
+//   47802  origin B: the same service as another origin, with the answers a browser asks of one (CORS)
+//   47803  origin A's service over TLS, with the certificate of server.p12
+//
+// The service keeps no state between requests, so that one run of it serves every host of the check.
+
+import http from 'node:http';
+import https from 'node:https';
+import fs from 'node:fs';
+
+const [, , mainJs, pfxFile, pemFile] = process.argv;
+const A = 47801, B = 47802, TLS = 47803;
+
+const posts = [
+  { id: '1', title: 'First', tags: ['scala', 'rest'], version: 1 },
+  { id: '2', title: 'Second', tags: ['scala'], version: 4 },
+  { id: '3', title: 'Third', tags: [], version: 2 },
+];
+
+function send(res, status, headers, body) {
+  res.writeHead(status, headers);
+  res.end(body);
+}
+const json = (res, status, value, extra = {}) => send(res, status, { 'Content-Type': 'application/json', ...extra }, JSON.stringify(value));
+const problem = (res, status, title, detail) =>
+  send(res, status, { 'Content-Type': 'application/problem+json' }, JSON.stringify({ type: 'about:blank', title, status, detail }));
+
+function readBody(req) {
+  return new Promise(resolve => {
+    const chunks = [];
+    req.on('data', c => chunks.push(c));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+  });
+}
+
+async function service(req, res, origin) {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  const path = url.pathname;
+  const body = await readBody(req);
+
+  if (origin === 'B') {
+    // What a browser asks of another origin. /service/no-cors answers without it.
+    if (path !== '/service/no-cors') {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Expose-Headers', 'X-Visible');
+    }
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
+      res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] ?? '');
+      return send(res, 204, {}, '');
+    }
+  }
+
+  if (path === '/page.html') return send(res, 200, { 'Content-Type': 'text/html' }, '<!doctype html><meta charset="utf-8"><title>rs0 exp8</title><script src="/main.js"></script>');
+  if (path === '/main.js') return send(res, 200, { 'Content-Type': 'text/javascript' }, fs.readFileSync(mainJs));
+  if (path === '/tls/cert.pem') return send(res, 200, { 'Content-Type': 'text/plain' }, fs.readFileSync(pemFile));
+  if (path === '/favicon.ico') return send(res, 204, {}, '');
+
+  if (path === '/service/posts' && req.method === 'GET') {
+    const tag = url.searchParams.get('tag');
+    const limit = url.searchParams.get('limit');
+    let found = posts.filter(p => !tag || p.tags.includes(tag));
+    if (limit) found = found.slice(0, Number(limit));
+    return json(res, 200, found);
+  }
+  const post = /^\/service\/posts\/([^/]+)$/.exec(path);
+  if (post) {
+    const id = decodeURIComponent(post[1]);
+    if (id === 'none') return send(res, 204, {}, '');
+    const found = posts.find(p => p.id === id);
+    if (!found) return problem(res, 404, 'Not Found', `no post ${id}`);
+    if (req.method === 'GET') return json(res, 200, found);
+    if (req.method === 'DELETE') return send(res, 204, {}, '');
+    if (req.method === 'PUT') {
+      const sent = JSON.parse(body);
+      if (sent.version !== found.version) return problem(res, 409, 'Conflict', `version ${sent.version}, expected ${found.version}`);
+      return json(res, 200, { ...found, ...sent, id, version: found.version + 1 });
+    }
+  }
+  if (path === '/service/echo') {
+    return json(res, 200, { origin, method: req.method, path, query: url.search, headers: req.headers, body }, { 'X-Visible': 'yes', 'X-Hidden': 'yes' });
+  }
+  if (path === '/service/slow') {
+    const timer = setTimeout(() => send(res, 200, { 'Content-Type': 'text/plain' }, 'slow'), Number(url.searchParams.get('ms') ?? '1000'));
+    res.on('close', () => clearTimeout(timer));
+    return;
+  }
+  const status = /^\/service\/status\/([0-9]+)$/.exec(path);
+  if (status) return problem(res, Number(status[1]), 'Status', `status ${status[1]}`);
+  if (path === '/service/redirect-out') return send(res, 302, { Location: `http://127.0.0.1:${B}/service/echo` }, '');
+  if (path === '/service/redirect-in') return send(res, 302, { Location: '/service/echo' }, '');
+  if (path === '/service/login') return send(res, 200, { 'Content-Type': 'text/plain', 'Set-Cookie': 'sid=s1; Path=/' }, 'in');
+  if (path === '/service/no-cors') return send(res, 200, { 'Content-Type': 'text/plain' }, 'no cors');
+  return problem(res, 404, 'Not Found', `no resource for ${path}`);
+}
+
+const handler = origin => (req, res) => service(req, res, origin).catch(e => send(res, 500, { 'Content-Type': 'text/plain' }, String(e)));
+
+http.createServer(handler('A')).listen(A, '127.0.0.1');
+http.createServer(handler('B')).listen(B, '127.0.0.1');
+https.createServer({ pfx: fs.readFileSync(pfxFile), passphrase: 'changeit' }, handler('A')).listen(TLS, '127.0.0.1');

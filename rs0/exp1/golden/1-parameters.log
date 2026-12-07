@@ -1,0 +1,24 @@
+GET /posts?limit=2
+  -> 200 [X-Trace: seen] [Content-Type: application/json] [{"id":"1","title":"First","tags":["scala","rest"],"version":1},{"id":"2","title":"Second","tags":["scala"],"version":4}]
+  events: trace in GET /posts, gate, trace out 200
+GET /posts?tag=scala&tag=rest
+  -> 200 [X-Trace: seen] [Content-Type: application/json] [{"id":"1","title":"First","tags":["scala","rest"],"version":1}]
+  events: trace in GET /posts, gate, trace out 200
+GET /posts?limit=many
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"query parameter 'limit': 'many' is not a Int"}
+  events: trace in GET /posts, gate, trace out 404
+GET /posts/page?index=1&limit=1
+  -> 200 [X-Trace: seen] [Content-Type: application/json] [{"id":"2","title":"Second","tags":["scala"],"version":4}]
+  events: trace in GET /posts/page, gate, trace out 200
+GET /posts/page
+  -> 400 [X-Trace: seen] [Content-Type: application/json] {"status":400,"detail":"parameter 'index' is required"}
+  events: trace in GET /posts/page, gate, trace out 400
+GET /posts/by-key/123e4567-e89b-42d3-a456-426614174000 [X-Trace: t1]
+  -> 200 [X-Trace: seen] [Content-Type: text/plain] key 123e4567-e89b-42d3-a456-426614174000 version 4 trace t1
+  events: trace in GET /posts/by-key/123e4567-e89b-42d3-a456-426614174000, gate, trace out 200
+GET /posts/by-key/123e4567-e89b-42d3-a456-426614174000
+  -> 200 [X-Trace: seen] [Content-Type: text/plain] key 123e4567-e89b-42d3-a456-426614174000 version 4 trace -
+  events: trace in GET /posts/by-key/123e4567-e89b-42d3-a456-426614174000, gate, trace out 200
+GET /posts/by-key/not-a-uuid
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"path parameter 'key': 'not-a-uuid' is not a UUID"}
+  events: trace in GET /posts/by-key/not-a-uuid, gate, trace out 404

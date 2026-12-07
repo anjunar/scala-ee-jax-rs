@@ -1,0 +1,8 @@
+create bound: Logged
+read bound: 0
+POST /posts [Content-Type: application/json] {"title":"Bound"}
+  -> 201 [Location: /posts/4] [X-Trace: seen] [Content-Type: application/json] {"id":"4","title":"Bound","tags":[],"version":1}
+  events: trace in POST /posts, gate, logged create, trace out 201
+GET /posts/1
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"1","title":"First","tags":["scala","rest"],"version":1}
+  events: trace in GET /posts/1, gate, trace out 200

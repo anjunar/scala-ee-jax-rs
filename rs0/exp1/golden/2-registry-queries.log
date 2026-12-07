@@ -1,0 +1,10 @@
+annotatedWith[Path]: BlogPosts, Greetings
+annotatedWith[Provider]: ArgumentMapper, ConflictMapper, GateFilter, LoggedFilter, StaleMapper, TraceFilter
+metaAnnotatedWith[NameBinding]: Logged, LoggedFilter
+metaAnnotatedWith[HttpMethod]: DELETE, GET, PATCH, POST, PURGE, PUT
+memberMetaAnnotatedWith[HttpMethod]: BlogPosts, Greetings
+memberAnnotatedWith[PathParam]: BlogPosts, Greetings
+memberAnnotatedWith[QueryParam]: BlogPosts, PageQuery
+subtypesOf[ContainerRequestFilter]: GateFilter, LoggedFilter, TraceFilter
+modules: com_anjunar_rs0_core, com_anjunar_rs0_exp1, com_anjunar_rs0_mapper
+warnings: 0

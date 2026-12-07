@@ -1,0 +1,21 @@
+POST /posts [Content-Type: application/json] {"title":"Fourth","tags":["new"]}
+  -> 201 [Location: /posts/4] [X-Trace: seen] [Content-Type: application/json] {"id":"4","title":"Fourth","tags":["new"],"version":1}
+  events: trace in POST /posts, gate, logged create, trace out 201
+GET /posts/4
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"4","title":"Fourth","tags":["new"],"version":1}
+  events: trace in GET /posts/4, gate, trace out 200
+PUT /posts/4 [Content-Type: application/json] {"title":"Fourth, changed","tags":[],"version":1}
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"4","title":"Fourth, changed","tags":[],"version":2}
+  events: trace in PUT /posts/4, gate, trace out 200
+POST /posts [Content-Type: application/json] {"title":
+  -> 400 [X-Trace: seen] [Content-Type: application/json] {"status":400,"detail":"the entity is not JSON"}
+  events: trace in POST /posts, gate, logged create, trace out 400
+DELETE /posts/4
+  -> 204 [X-Trace: seen]
+  events: trace in DELETE /posts/4, gate, trace out 204
+DELETE /posts/4
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no post 4"}
+  events: trace in DELETE /posts/4, gate, trace out 404
+GET /posts
+  -> 200 [X-Trace: seen] [Content-Type: application/json] [{"id":"1","title":"First","tags":["scala","rest"],"version":1},{"id":"2","title":"Second","tags":["scala"],"version":4},{"id":"3","title":"Third","tags":[],"version":2}]
+  events: trace in GET /posts, gate, trace out 200

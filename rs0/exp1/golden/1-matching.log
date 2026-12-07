@@ -1,0 +1,30 @@
+GET /posts/1
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"1","title":"First","tags":["scala","rest"],"version":1}
+  events: trace in GET /posts/1, gate, trace out 200
+GET /posts/latest
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"id":"3","title":"Third","tags":[],"version":2}
+  events: trace in GET /posts/latest, gate, trace out 200
+GET /posts/1/comments/7
+  -> 200 [X-Trace: seen] [Content-Type: application/json] {"author":"author-7","text":"comment 7 on 1"}
+  events: trace in GET /posts/1/comments/7, gate, trace out 200
+GET /posts/1/comments/x
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no resource for /posts/1/comments/x"}
+  events: trace out 404
+GET /posts/
+  -> 200 [X-Trace: seen] [Content-Type: application/json] [{"id":"1","title":"First","tags":["scala","rest"],"version":1},{"id":"2","title":"Second","tags":["scala"],"version":4},{"id":"3","title":"Third","tags":[],"version":2}]
+  events: trace in GET /posts, gate, trace out 200
+GET /nothing
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no resource for /nothing"}
+  events: trace out 404
+PATCH /posts/1
+  -> 405 [Allow: DELETE, GET, PUT] [X-Trace: seen] [Content-Type: application/json] {"status":405,"detail":"method not allowed"}
+  events: trace out 405
+POST /posts [Content-Type: text/plain] x
+  -> 415 [X-Trace: seen] [Content-Type: application/json] {"status":415,"detail":"unsupported media type"}
+  events: trace out 415
+GET /posts/1 [Accept: text/html]
+  -> 406 [X-Trace: seen] [Content-Type: application/json] {"status":406,"detail":"not acceptable"}
+  events: trace out 406
+GET /posts/a%20b
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no post a b"}
+  events: trace in GET /posts/a%20b, gate, trace out 404

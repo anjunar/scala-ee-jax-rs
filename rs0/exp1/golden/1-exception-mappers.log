@@ -1,0 +1,12 @@
+PUT /posts/2 [Content-Type: application/json] {"title":"Changed","version":3}
+  -> 409 [X-Trace: seen] [Content-Type: application/json] {"title":"conflict","expected":4,"actual":3}
+  events: trace in PUT /posts/2, gate, trace out 409
+PUT /posts/2 [Content-Type: application/json] {"title":"Changed","version":1}
+  -> 410 [X-Trace: seen] [Content-Type: application/json] {"title":"stale"}
+  events: trace in PUT /posts/2, gate, trace out 410
+PUT /posts/2 [Content-Type: application/json] {"title":"Changed"}
+  -> 422 [X-Trace: seen] [Content-Type: application/json] {"title":"a version is required"}
+  events: trace in PUT /posts/2, gate, trace out 422
+PUT /posts/9 [Content-Type: application/json] {"title":"Changed","version":1}
+  -> 404 [X-Trace: seen] [Content-Type: application/json] {"status":404,"detail":"no post 9"}
+  events: trace in PUT /posts/9, gate, trace out 404

@@ -1,0 +1,2 @@
+[per-platform]
+TLS is the host's on this platform: the browser's, or Node's; the client has no option for it

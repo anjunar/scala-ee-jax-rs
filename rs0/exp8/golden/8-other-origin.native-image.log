@@ -1,0 +1,6 @@
+[per-platform]
+get from another origin that allows it: origin B saw authorization -, x-token t1; response headers the program sees: x-visible yes, x-hidden yes
+put with JSON to another origin: BlogPost(1, Other origin, [], v2)
+get from another origin that does not allow it: no cors
+a redirect to another origin, with Authorization and X-Token: origin B saw authorization -, x-token t1
+a redirect within the origin, with Authorization and X-Token: origin A saw authorization Bearer secret, x-token t1

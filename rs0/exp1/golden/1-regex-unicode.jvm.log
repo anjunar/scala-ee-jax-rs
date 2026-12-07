@@ -1,0 +1,5 @@
+[per-platform]
+template /u/{name: \p{L}+} on /u/Zo%C3%AB: no match
+template /u/{name: \p{L}+} on /u/Zoe: name=Zoe
+template /v/{name: \p{Lu}[a-z]+} on /v/Ada: name=Ada
+template /w/{n: (?<=x)[0-9]+|x[0-9]+} on /w/x12: n=x12

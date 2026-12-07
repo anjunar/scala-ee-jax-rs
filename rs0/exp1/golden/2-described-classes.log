@@ -1,0 +1,12 @@
+BlogPosts (carries @Path): described, 1 constructor(s), 0 properties
+BlogPost (a parameter and a result): described, 1 constructor(s), 4 properties
+Comment (a result only): described, 1 constructor(s), 2 properties
+PageQuery (a bean parameter): described, 1 constructor(s), 2 properties
+Conflict (a mapper's type argument): described, 1 constructor(s), 2 properties
+StaleConflict (a mapper's type argument): described, 1 constructor(s), 2 properties
+Unreached (used in a method body): not described
+Greeting (a trait with annotated methods): not described
+Logged (an annotation class with a meta-annotation): described, 1 constructor(s), 0 properties
+IllegalArgumentException (the JDK's): not described
+PageQuery's constructor: index: Int @QueryParam (instance meta reflect); size: Option[Int] @QueryParam (instance meta reflect)
+page: GET /posts/page -> BlogPosts.page(bean PageQuery(query 'index': Int, query 'limit': Option[Int])): Seq[BlogPost] produces application/json

@@ -1,0 +1,7 @@
+B-RS9 on jvm (sbt bench/run, HotSpot 25.0.4.1, median of 15 rounds after 20 to warm up)
+proxy, Future[Response], no entity read                        median     0,83 µs, best     0,53 µs
+proxy, Future[BlogPost], the mapper reads the entity           median     1,29 µs, best     1,13 µs
+proxy, Future[BlogPost], one request filter                    median     1,10 µs, best     1,09 µs
+proxy, Future[Seq[String]], two query parameters               median     0,96 µs, best     0,90 µs
+fluent, rx().get[Response]                                     median     0,17 µs, best     0,16 µs
+proxy creation (plans of three methods)                        median    17,87 µs, best    13,25 µs

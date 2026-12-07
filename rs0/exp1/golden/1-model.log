@@ -1,0 +1,16 @@
+GET /posts/by-key/{key} -> BlogPosts.byKey(path 'key': UUID, header 'X-Trace': Option[String]): String produces text/plain
+GET /posts/{id}/comments/{index: [0-9]+} -> BlogPosts.comment(path 'id': String, path 'index': Int): Comment produces application/json
+POST /posts -> BlogPosts.create(entity: BlogPost): Result consumes application/json produces application/json bound Logged
+DELETE /posts/{id} -> BlogPosts.delete(path 'id': String): Unit produces application/json
+GET /posts/latest -> BlogPosts.latest(): BlogPost produces application/json
+GET /posts -> BlogPosts.list(query 'limit': Option[Int], query 'tag': Seq[String]): Seq[BlogPost] produces application/json
+GET /posts/page -> BlogPosts.page(bean PageQuery(query 'index': Int, query 'limit': Option[Int])): Seq[BlogPost] produces application/json
+PURGE /posts/cache -> BlogPosts.purge(): Unit produces application/json
+GET /posts/{id} -> BlogPosts.read(path 'id': String): BlogPost produces application/json
+PUT /posts/{id} -> BlogPosts.update(path 'id': String, entity: BlogPost): BlogPost consumes application/json produces application/json
+GET /greetings/hello/{name} -> Greetings.hello(path 'name': String): String produces text/plain
+problems: none
+providers: ArgumentMapper priority 5000; ConflictMapper priority 5000; GateFilter priority 2000; LoggedFilter priority 3000 bound; StaleMapper priority 5000; TraceFilter priority 1000
+note: ArgumentMapper: type argument IllegalArgumentException, descriptor by type argument none, by method none, class tag IllegalArgumentException
+note: ConflictMapper: type argument Conflict, descriptor by type argument Conflict, by method Conflict, class tag Conflict
+note: StaleMapper: type argument StaleConflict, descriptor by type argument StaleConflict, by method StaleConflict, class tag StaleConflict

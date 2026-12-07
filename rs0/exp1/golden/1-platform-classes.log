@@ -1,0 +1,24 @@
+URI /posts/1?limit=2&tag=a%20b#top: scheme null authority null path /posts/1 decoded /posts/1 query limit=2&tag=a%20b fragment top absolute false normalized /posts/1?limit=2&tag=a%20b#top
+URI http://127.0.0.1:8080/service/posts/a%2Fb?x=1: scheme http authority 127.0.0.1:8080 path /service/posts/a%2Fb decoded /service/posts/a/b query x=1 fragment null absolute true normalized http://127.0.0.1:8080/service/posts/a%2Fb?x=1
+URI /a/../b/./c: scheme null authority null path /a/../b/./c decoded /a/../b/./c query null fragment null absolute false normalized /b/c
+URI posts?x: scheme null authority null path posts decoded posts query x fragment null absolute false normalized posts?x
+URI /caf%C3%A9: scheme null authority null path /caf%C3%A9 decoded /caf<e9> query null fragment null absolute false normalized /caf%C3%A9
+resolve posts/1: http://example.org/service/posts/1
+resolve /other: http://example.org/other
+resolve ../up?x=1: http://example.org/up?x=1
+resolve http://elsewhere.org/a: http://elsewhere.org/a
+URI /a b: URISyntaxException
+URI http://[bad: URISyntaxException
+URI %zz: URISyntaxException
+UUID 123e4567-e89b-42d3-a456-426614174000 version 4 variant 2 most 1314564453825200851 least -6605018797301088256
+UUID 123e4567: IllegalArgumentException
+UUID g23e4567-e89b-42d3-a456-426614174000: IllegalArgumentException
+template /files/{name: [a-z]+\.(?:txt|md)} on /files/notes.md: name=notes.md key (-7,-1,-1)
+template /files/{name: [a-z]+\.(?:txt|md)} on /files/notes.pdf: no match key (-7,-1,-1)
+template /items/{id: \d{2,4}} on /items/123: id=123 key (-7,-1,-1)
+template /items/{id: \d{2,4}} on /items/12345: no match key (-7,-1,-1)
+template /rest/{tail: .+} on /rest/a/b/c: tail=a/b/c key (-6,-1,-1)
+template /x/{a}-{b} on /x/left-right: a=left, b=right key (-4,-2,0)
+template /dot.star*/{id} on /dot.star*/7: id=7 key (-11,-1,0)
+named groups: a,b
+expand: /posts/a%20b%2Fc/comments/7
