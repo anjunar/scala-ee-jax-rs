@@ -26,6 +26,8 @@ final class RestApplication private[runtime] (
     /** The routes with their plans, as text (9.4). */
     val report: String,
     val configuration: Configuration,
+    /** Whether the platform may block, as the deployment was told (8.1, 9.2): a floor gives its requests this. */
+    val blocking: Boolean,
     dispatcher: Dispatcher
 ):
   /** The application's path: `/service`, or empty for the root. */
@@ -370,7 +372,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
             case Some(s: String) => s.trim.toIntOption.getOrElse(Dispatcher.DefaultResponseBuffer)
             case _               => Dispatcher.DefaultResponseBuffer
           val dispatcher = new Dispatcher(new Tree(routes), configuration, if application == null then Report.NoApplication else application.nn, factory, serverProviders, buffer)
-          new RestApplication(model, warnings, report, configuration, dispatcher)
+          new RestApplication(model, warnings, report, configuration, blockingPossible, dispatcher)
       new Deployment(model, problems.toSeq, warnings, report, deployed)
 
   /** A provider as deployment found it: its priority, its place among the registrations, its class's descriptor. */

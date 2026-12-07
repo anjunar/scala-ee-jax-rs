@@ -236,7 +236,7 @@ final class Dispatcher(
 ):
   val providersView: Providers = new ProvidersView(providers)
 
-  def handle(exchange: RestExchange): Unit = new Call(this, exchange).run()
+  def handle(exchange: RestExchange): Unit = new Call(this, exchange).start()
 
   /** No reader takes the entity: 415 (7.3). */
   val noReader: (Type, MediaType) => Throwable = (_, _) => new NotSupportedException()
@@ -284,7 +284,7 @@ final class WaitState:
   var floor: OutputStream | Null = null
 
 /** One request on its way through the stages (8.4: one object, carried from stage to stage, no thread-local). */
-final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
+final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends RequestContextTypes:
   var stage: Int              = Stage.PreMatch
   var outcome: Outcome | Null = null
   var plan: MethodPlan | Null = null
@@ -322,6 +322,13 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
 
   // ---------------------------------------------------------------------------------------------------------------
   // The stages
+
+  /** The first turn: the instance factory sees the request's context types (12.3), then the stages run. */
+  def start(): Unit =
+    try
+      dispatcher.factory.entered(this)
+      pipeline()
+    catch case NonFatal(e) => failed(e)
 
   /** Runs the stages from where the call is until it waits or is done; an exception becomes its response (7.6). */
   def run(): Unit =
@@ -1064,6 +1071,11 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
     securityView.nn
 
   def securityContext_=(c: SecurityContext): Unit = securityView = c
+
+  def resourceInfo: ResourceInfo =
+    val p = plan
+    if p == null then throw new IllegalStateException("the request is not matched yet: ResourceInfo names the matched method")
+    p.nn.info
 
   /** What the request's filters see of it. */
   def requestContext: RequestContext =

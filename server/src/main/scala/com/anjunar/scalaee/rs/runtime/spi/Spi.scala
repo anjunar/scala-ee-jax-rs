@@ -6,7 +6,8 @@ import java.net.URI
 import scala.concurrent.Future
 
 import com.anjunar.scalaee.reflection.ClassDescriptor
-import com.anjunar.scalaee.rs.core.SecurityContext
+import com.anjunar.scalaee.rs.container.ResourceInfo
+import com.anjunar.scalaee.rs.core.{HttpHeaders, Request, SecurityContext, UriInfo}
 import com.anjunar.scalaee.rs.model.ResourceMethod
 
 // The runtime's seams (docs/ARCHITECTURE.md 9.3, 9.5): to the floor that serves a request, and to whatever makes the
@@ -126,5 +127,20 @@ trait InstanceFactory:
     */
   def makesResources: Boolean = false
 
+  /** At the start of a request, in its first turn: the request's context types, for a factory that gives them to
+    * objects of its own, as CDI's module gives them as request-scoped beans (12.3).
+    */
+  def entered(context: RequestContextTypes): Unit = ()
+
 object InstanceFactory:
   val default: InstanceFactory = new InstanceFactory {}
+
+/** The context types of one request (10.4), as the request's own views: valid from its start to its end, in every turn
+  * of it. `resourceInfo` names the matched method and throws before the request is matched.
+  */
+trait RequestContextTypes:
+  def uriInfo: UriInfo
+  def httpHeaders: HttpHeaders
+  def request: Request
+  def securityContext: SecurityContext
+  def resourceInfo: ResourceInfo
