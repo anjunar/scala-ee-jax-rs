@@ -1,0 +1,2 @@
+[per-platform]
+the synchronous interceptor first: the client is not built: the writer interceptor Wrap is synchronous and comes before Stamp, which waits: this platform cannot wait inside proceed()

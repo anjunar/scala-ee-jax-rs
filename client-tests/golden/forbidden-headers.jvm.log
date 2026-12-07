@@ -1,0 +1,23 @@
+[per-platform]
+engine jdk; it knows the names a program cannot set: false
+the engine alone, one header per request, and what the server saw of it:
+  X-Custom: sent
+  Authorization: sent
+  Accept-Language: sent
+  User-Agent: sent
+  Cookie: sent
+  Host: the call fails (refused)
+  Origin: sent
+  Referer: sent
+  Accept-Encoding: sent
+  Accept-Charset: sent
+  Date: sent
+  DNT: sent
+  Via: sent
+  Keep-Alive: sent
+  Connection: the call fails (refused)
+  Sec-Probe: sent
+  Proxy-Probe: not sent, without a word
+  Access-Control-Request-Method: sent
+the client, a request filter that sets Cookie: the server saw cookie session=abc
+the client, Accept-Language set by the caller: the server saw accept-language de

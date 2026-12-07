@@ -1,0 +1,5 @@
+[per-platform]
+a response that sets a cookie: status 200, set-cookie visible to the program: false
+the next call, credentials same-origin (the default): the server saw cookie sid=s1
+the next call, credentials omit: the server saw cookie -
+another origin, credentials same-origin: the server saw cookie -

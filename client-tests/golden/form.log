@@ -1,0 +1,3 @@
+post[Json], Entity.form: POST content-type application/x-www-form-urlencoded body name=Ada%20L&tag=a%26b&tag=%C3%BC
+a trait's method with @FormParam, a Seq and an Option: POST content-type application/x-www-form-urlencoded body name=Ada%20L&tag=x&tag=y&note=n%3D1
+the same, the Option empty and the Seq empty: POST content-type application/x-www-form-urlencoded body name=Ada

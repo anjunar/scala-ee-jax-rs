@@ -1,0 +1,10 @@
+the token arrives later: the server saw x-a a, authorization Bearer t-late, x-c c
+  events: first; token asked, sees X-A a; the call returned; token here; last sees Bearer t-late; response 200
+the token is there already: the server saw x-a a, authorization Bearer t-ready, x-c c
+  events: first; token asked, sees X-A a; token here; last sees Bearer t-ready; the call returned; response 200
+a filter aborts: NotAuthorizedException with status 401
+  events: first; abort; response 401
+the aborted call as a Response: status 401, entity {"title":"aborted"}
+  events: first; abort; response 401
+the token fails: ProcessingException
+  events: first; token asked, sees X-A a

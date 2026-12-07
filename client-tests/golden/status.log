@@ -1,0 +1,13 @@
+get[BlogPost] on a 404: NotFoundException, status 404, content type application/problem+json
+  entity as Json: {"type":"about:blank","title":"Not Found","status":404,"detail":"no post 999"}
+  read again: no post 999; as String 78 characters
+delete[Unit] on a 404: NotFoundException, status 404, content type application/problem+json
+  entity as Json: {"type":"about:blank","title":"Not Found","status":404,"detail":"no post 999"}
+  read again: no post 999; as String 78 characters
+put[BlogPost] on a 409: ClientErrorException, status 409, content type application/problem+json
+  entity as Json: {"type":"about:blank","title":"Conflict","status":409,"detail":"version 1, expected 4"}
+  read again: version 1, expected 4; as String 87 characters
+a status without a class of its own, 418: ClientErrorException with status 418
+503: ServiceUnavailableException with status 503
+599: ServerErrorException with status 599
+get[Response] on a 404 completes: status 404, detail no post 999

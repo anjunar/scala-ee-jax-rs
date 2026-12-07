@@ -1,0 +1,77 @@
+# Scala EE JAX-RS
+
+Jakarta REST for Scala 3 on the JVM, in a GraalVM native image and on Scala.js (JavaScript and WebAssembly), built on
+Scala EE Reflection instead of runtime reflection. The client comes first; the server follows.
+The design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+Status: 1.0.0-SNAPSHOT, published to the local Ivy repository only (not on Maven Central). MIT licence.
+
+```scala
+// project/plugins.sbt
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.0")
+
+// build.sbt, a Scala.js or JVM project
+enablePlugins(ScalaEeReflectionPlugin)
+reflectionScope := ReflectionScope.Annotated
+libraryDependencies += "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.0.0-SNAPSHOT"
+```
+
+`scala-ee-jax-rs-json-mapper` brings the client, the JSON layer and scala-ee-json-mapper with it. A program that wants
+only the JSON tree depends on `scala-ee-jax-rs-client` and `scala-ee-jax-rs-json`, one without JSON on
+`scala-ee-jax-rs-client` alone.
+
+## Modules
+
+| Module | Artifact | What it holds |
+|---|---|---|
+| `api` | `scala-ee-jax-rs-api` | `@Path`, `@GET` and the other annotations, the exceptions, `Response`, the provider traits, `@RestClient`, `Entity`, `Form`, `Cancellation`, the filter traits |
+| `common` | `scala-ee-jax-rs-common` | what client and server share: conversions, URI templates, annotation inheritance |
+| `client` | `scala-ee-jax-rs-client` | `ClientBuilder`, `WebTarget`, the invokers, proxies over traits, the engine SPI; the JDK's HTTP client on the JVM, `fetch` on Scala.js |
+| `json` | `scala-ee-jax-rs-json` | the JSON tree of scala-ee-json as an entity (`JsonFeature`) |
+| `json-mapper` | `scala-ee-jax-rs-json-mapper` | objects as JSON through scala-ee-json-mapper, and `mergeInto` (`JsonMapperFeature`) |
+
+## A client in a frontend
+
+```scala
+import scala.concurrent.Future
+import com.anjunar.scalaee.json.mapper.JsonMapper
+import com.anjunar.scalaee.rs.*
+import com.anjunar.scalaee.rs.client.*
+import com.anjunar.scalaee.rs.json.mapper.JsonMapperFeature
+
+@RestClient @Path("/service/posts")
+trait BlogPostApi:
+  @GET @Path("/{id}") @Produces("application/json")
+  def read(@PathParam id: String): Future[BlogPost]
+
+  @PUT @Path("/{id}") @Consumes("application/json") @Produces("application/json")
+  def update(@PathParam id: String, post: BlogPost): Future[BlogPost]
+
+val client = ClientBuilder.newBuilder.register(JsonMapperFeature(JsonMapper.permitAll)).build()
+val posts  = client.target("").proxy[BlogPostApi]   // in a browser, relative to the page's origin
+posts.read("1").foreach(post => println(post.title))
+```
+
+The build that compiles such a trait enables the `sbt-scala-ee-reflection` plugin with `reflectionScope :=
+ReflectionScope.Annotated`: the plugin writes the trait's proxy shape and describes the types its signatures reach.
+Every problem of a trait (a method without an HTTP method, a template variable without a parameter, a type no
+provider reads) is reported together, in one `DeploymentException`, when the proxy is made.
+
+In a browser a result must be a `Future`; a program linked to WebAssembly with JSPI may set
+`FetchEngine.direct` and then wait where it stands, as the JVM can.
+
+## Checking
+
+```
+sbt clientCheck
+```
+
+runs `client-tests` against `client-tests/server.mjs` on HotSpot, as a native image, on Node.js (JavaScript and
+WebAssembly) and in headless Chromium, and compares each host's log with `client-tests/golden/`. It needs Node.js,
+GraalVM's `native-image` (or `SCALA_EE_SKIP_NATIVE_IMAGE=1`) and Playwright from `../scalajs-ui`
+(or `SCALA_EE_PLAYWRIGHT_HOME`).
+
+Scala EE Reflection, scala-ee-json and scala-ee-json-mapper come from the local Ivy repository until the family is
+on Maven Central.
+
+`rs0/` is the proof of concept the architecture's measurements come from; it is not part of the product.

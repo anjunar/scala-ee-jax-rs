@@ -1,0 +1,5 @@
+[per-platform]
+the engine can block here: false
+get[BlogPost] without rx(): IllegalStateException: this platform cannot wait for a call where the caller stands: use rx(), or a result typed Future
+a 404 without rx(): IllegalStateException
+a trait whose method returns BlogPost: no proxy: SyncApi.read: its result is not a Future, and this platform cannot wait for a call

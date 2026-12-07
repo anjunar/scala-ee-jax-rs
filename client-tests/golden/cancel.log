@@ -1,0 +1,4 @@
+a call cancelled while the server works: CancelledException
+ok the future failed long before the server would have answered
+a call cancelled before it is made: CancelledException
+a call that is not cancelled: status 200

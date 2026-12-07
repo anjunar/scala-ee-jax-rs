@@ -1,0 +1,24 @@
+BlogPostApi: kind Trait, proxy shape BlogPostApi
+  delete: DELETE /service/posts/{id} (path 'id': String) -> Future of Unit
+  find: GET /service/posts/{id} (path 'id': String) -> Future of Option[BlogPost] accepts application/json
+  list: GET /service/posts (query 'limit': Int, query 'tag': Option[String]) -> Future of Seq[BlogPost] accepts application/json
+  raw: GET /service/posts/{id} (path 'id': String) -> Future of Response
+  read: GET /service/posts/{id} (path 'id': String) -> Future of BlogPost accepts application/json
+  update: PUT /service/posts/{id} (path 'id': String, entity: BlogPost) -> Future of BlogPost accepts application/json
+EchoApi: kind Trait, proxy shape EchoApi
+  echo: POST /service/echo (header 'X-Token': String, query 'q': Seq[String], entity: String) -> Future of Json accepts application/json
+  form: POST /service/echo (form 'name': String, form 'tag': Seq[String], form 'note': Option[String]) -> Future of Json accepts application/json
+  slow: GET /service/slow (query 'ms': Int, cancellation) -> Future of String accepts text/plain
+BlogPost, which only the trait's signatures reach: described, 4 properties
+read("1"): BlogPost(1, First, [scala,rest], v1)
+read("a b/c"), the value encoded: status 404, no post a b/c
+list(2, Some("scala")): BlogPost(1, First, [scala,rest], v1), BlogPost(2, Second, [scala], v4)
+list(1, None), the empty Option left out: BlogPost(1, First, [scala,rest], v1)
+update: BlogPost(3, Third, by proxy, [x], v3)
+delete: Future[Unit]: done
+find on a 204: Future[Option[BlogPost]]: None
+find on a 200: BlogPost(2, Second, [scala], v4)
+raw on a 404: Future[Response]: status 404
+read on a 404: NotFoundException with status 404
+echo: a header, a repeated query parameter, a text entity: POST /service/echo?q=a&q=b%20c x-token t9 content-type text/plain accept application/json body body
+slow, cancelled through its parameter: CancelledException

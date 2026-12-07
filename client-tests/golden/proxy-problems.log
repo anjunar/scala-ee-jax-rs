@@ -1,0 +1,17 @@
+WrongApi: 8 problem(s)
+  WrongApi.both: more than one HTTP method (GET, POST)
+  WrongApi.entities: more than one entity parameter
+  WrongApi.formAndEntity: an entity parameter beside form parameters
+  WrongApi.nothing: an abstract method without an HTTP method
+  WrongApi.parameter: the path parameter 'id' has no variable in /service/wrong
+  WrongApi.unconvertible: the parameter 'post' of type BlogPost has no conversion to a string
+  WrongApi.unreadable: no registered provider reads BlogPost from 'application/xml'
+  WrongApi.variable: the template's variable 'id' has no parameter
+PlainApi, without @RestClient: 1 problem(s)
+  PlainApi is not described: a client trait carries @RestClient
+BlogPostApi without the mapper's feature: 5 problem(s)
+  BlogPostApi.find: no registered provider reads BlogPost from 'application/json'
+  BlogPostApi.list: no registered provider reads Seq[BlogPost] from 'application/json'
+  BlogPostApi.read: no registered provider reads BlogPost from 'application/json'
+  BlogPostApi.update: no registered provider writes BlogPost as 'application/json'
+  BlogPostApi.update: no registered provider reads BlogPost from 'application/json'

@@ -1,0 +1,10 @@
+get[Json]: {"id":"1","title":"First","tags":["scala","rest"],"version":1}
+get[String], two query parameters: [{"id":"1","title":"First","tags":["scala","rest"],"version":1},{"id":"2","title":"Second","tags":["scala"],"version":4}]
+get[Response], a template resolved: status 200, content type application/json, entity read twice true
+post[Json], a text entity: POST /service/echo?q=a%20b%26c x-token t1 content-type text/plain body hello
+delete[Unit]: done
+get[Option[Json]] on a 204: None
+get[Option[Json]] on a 200: {"id":"3","title":"Third","tags":[],"version":2}
+get[BlogPost] without the mapper's feature: ProcessingException
+get[Json] from a client without features: ProcessingException
+ok a target is immutable: path gives a new one
