@@ -1,0 +1,1227 @@
+E-RS1 - How the application uses JAX-RS and RESTEasy
+====================================================
+
+Date:    2026-12-06
+Subject: anjunar-stack at commit 38b80ce8 ("the application"), C:\Users\Patrick\IdeaProjects\anjunar\anjunar-stack
+Tool:    docs/evidence/E-RS1-jaxrs-survey.mjs (Node.js 26.4, no dependency), read-only
+Command: node docs/evidence/E-RS1-jaxrs-survey.mjs C:\Users\Patrick\IdeaProjects\anjunar\anjunar-stack <this file>
+
+What it is. A count over the *.scala and *.java sources below the root, without target and node_modules
+directories. It reads text, not a compiler's tree: imports with brace expansion, annotation occurrences, a small
+parser for the declarations of resource methods (their annotations, parameters with their binding annotation and
+type as written, their result type as written), @Produces/@Consumes values, path templates and provider classes.
+A count is therefore a reading, not a proof: a type alias, a wildcard import or an annotation built by a macro
+escapes it. Where the architecture document relies on a number it names the section below.
+
+Findings the document cites (F1 to F12)
+---------------------------------------
+F1   123 resource classes with a class-level @Path, none with a CDI scope annotation; 504 resource methods
+     (GET 245, POST 135, PUT 89, DELETE 31, HEAD 3, PATCH 1); 401 of them with a method-level @Path.
+F2   0 sub-resource locators.
+F3   Results: 422 an entity type, 68 Unit, 14 Response; no CompletionStage, no AsyncResponse, no SSE.
+F4   Parameters: 349 @PathParam, most of them typed as an entity or as PreparedChange[Entity] (about 75);
+     82 entity bodies (63 distinct types); 68 @BeanParam; 31 @QueryParam; 18 @FormParam; 18 @HeaderParam;
+     1 @CookieParam; 1 @MatrixParam.
+F5   @Context only on fields of providers (UriInfo 23, ResourceInfo 9, Request 3, HttpHeaders 3; checked by a
+     search, the table below is empty because no resource method parameter carries it).
+F6   0 @Valid and 0 constraint annotations on resource method parameters.
+F7   Media types: @Produces application/json 402, @Consumes application/json 150; besides them images, audio,
+     PDF, markdown, calendar, MP4, problem+json, form-urlencoded (5), csp-report, octet-stream. No multipart.
+F8   360 path template variables, none with a regular expression.
+F9   Providers: 24 exception mappers, 7 container filters (one @PreMatching), 7 body readers and writers,
+     1 writer interceptor, 2 ParamConverterProviders, 1 client response filter.
+F10  Annotations of the application on resource methods: @AdminOnly 306, @EntityGraph 230, @Public 114,
+     @MembersOnly 54, @RateLimited 45, @AnonymousOnly 6, @SignedIn 2, @PendingConfirmation 2.
+     No @RolesAllowed, @PermitAll or @DenyAll.
+F11  RESTEasy's own API: the client proxy (ResteasyClientBuilder, ResteasyWebTarget.proxy; nine proxies for
+     outside APIs in the features adventure, google, music and user), the mock dispatcher in tests
+     (MockDispatcherFactory, MockHttpRequest, MockHttpResponse), ResteasyContext once, and the embedded
+     Undertow server with CDI in the application's main.
+F12  ResourceInfo is injected in 9 providers; the application reads the resource method's annotations through
+     java.lang.reflect at run time (the entity graph's name, the endpoint policy, the process binding).
+
+The raw output follows.
+Root: C:\Users\Patrick\IdeaProjects\anjunar\anjunar-stack
+Files read: 3014 (*.scala, *.java), of which test: 525
+Files importing jakarta.ws.rs or org.jboss.resteasy: main 289, test 33
+
+== Imports (main): symbol, number of import statements naming it ==
+  389  jakarta.enterprise.context.ApplicationScoped
+  228  jakarta.inject.Inject
+  150  jakarta.ws.rs.*
+  142  jakarta.validation.constraints.Size
+  139  jakarta.validation.constraints.NotBlank
+  105  jakarta.validation.constraints.Pattern
+   54  jakarta.ws.rs.QueryParam
+   50  jakarta.ws.rs.core.Response
+   44  jakarta.ws.rs.ext.Provider
+   40  jakarta.enterprise.inject.Instance
+   39  jakarta.validation.constraints.NotNull
+   37  jakarta.validation.Validator
+   35  jakarta.validation.constraints.Min
+   34  jakarta.servlet.http.HttpServletRequest
+   32  jakarta.ws.rs.core.Context
+   28  jakarta.validation.constraints.Max
+   25  jakarta.validation.Valid
+   24  jakarta.enterprise.context.RequestScoped
+   24  jakarta.validation.ConstraintValidatorContext
+   24  jakarta.ws.rs.core.UriInfo
+   24  jakarta.ws.rs.ext.ExceptionMapper
+   23  jakarta.validation.ConstraintValidator
+   22  jakarta.annotation.PreDestroy
+   19  jakarta.validation.constraints.Email
+   18  jakarta.ws.rs.DefaultValue
+   15  jakarta.validation.constraints.Digits
+   13  jakarta.enterprise.inject.spi.CDI
+   12  jakarta.annotation.Priority
+   12  jakarta.enterprise.event.Observes
+   11  jakarta.ws.rs.container.ResourceInfo
+   11  jakarta.ws.rs.core.MediaType
+   10  jakarta.validation.constraints.DecimalMin
+   10  jakarta.ws.rs.WebApplicationException
+    9  jakarta.ws.rs.client.ClientBuilder
+    9  jakarta.ws.rs.core.MultivaluedMap
+    9  jakarta.ws.rs.NotFoundException
+    9  jakarta.ws.rs.Path
+    9  jakarta.ws.rs.PathParam
+    9  org.jboss.resteasy.client.jaxrs.ResteasyClient
+    9  org.jboss.resteasy.client.jaxrs.ResteasyClientBuilder
+    9  org.jboss.resteasy.client.jaxrs.ResteasyWebTarget
+    8  jakarta.ws.rs.container.ContainerRequestContext
+    8  jakarta.ws.rs.Produces
+    7  jakarta.ws.rs.Consumes
+    6  jakarta.inject.Singleton
+    6  jakarta.servlet.http.HttpServletResponse
+    6  jakarta.ws.rs.container.ContainerRequestFilter
+    6  jakarta.ws.rs.ext.MessageBodyReader
+    5  jakarta.enterprise.context.spi.CreationalContext
+    5  jakarta.enterprise.inject.Default
+    5  jakarta.enterprise.inject.spi.AfterBeanDiscovery
+    5  jakarta.enterprise.inject.spi.Extension
+    5  jakarta.enterprise.inject.spi.ProcessAnnotatedType
+    5  jakarta.validation.constraints.AssertTrue
+    5  jakarta.ws.rs.container.ContainerResponseContext
+    5  jakarta.ws.rs.core.HttpHeaders
+    4  jakarta.enterprise.inject.Produces
+    4  jakarta.ws.rs.container.ContainerResponseFilter
+    4  jakarta.ws.rs.core.Request
+    4  jakarta.ws.rs.ext.ParamConverter
+    4  jakarta.ws.rs.ext.ParamConverterProvider
+    4  jakarta.ws.rs.GET
+    3  jakarta.enterprise.context.Dependent
+    3  jakarta.enterprise.event.Event
+    3  jakarta.enterprise.inject.Any
+    3  jakarta.enterprise.inject.spi.AfterDeploymentValidation
+    3  jakarta.servlet.http.HttpServlet
+    3  jakarta.validation.ConstraintViolationException
+    3  jakarta.validation.groups.Default
+    3  jakarta.validation.Validation
+    3  jakarta.ws.rs.ext.MessageBodyWriter
+    3  jakarta.ws.rs.HttpMethod
+    2  jakarta.enterprise.context.ContextNotActiveException
+    2  jakarta.enterprise.context.control.RequestContextController
+    2  jakarta.enterprise.inject.Vetoed
+    2  jakarta.validation.constraints.AssertFalse
+    2  jakarta.validation.constraints.NotEmpty
+    2  jakarta.ws.rs.CookieParam
+    2  jakarta.ws.rs.core.StreamingOutput
+    2  jakarta.ws.rs.FormParam
+    2  jakarta.ws.rs.POST
+    1  jakarta.annotation.PostConstruct
+    1  jakarta.enterprise.context.BeforeDestroyed
+    1  jakarta.enterprise.context.ConversationScoped
+    1  jakarta.enterprise.context.SessionScoped
+    1  jakarta.enterprise.event.Reception
+    1  jakarta.enterprise.inject.Disposes
+    1  jakarta.enterprise.inject.IllegalProductException
+    1  jakarta.enterprise.inject.spi.BeanManager
+    1  jakarta.enterprise.util.AnnotationLiteral
+    1  jakarta.inject.Named
+    1  jakarta.servlet.http.Cookie
+    1  jakarta.servlet.http.HttpSession
+    1  jakarta.validation.ConstraintViolation
+    1  jakarta.validation.MessageInterpolator
+    1  jakarta.validation.ValidatorFactory
+    1  jakarta.ws.rs.ApplicationPath
+    1  jakarta.ws.rs.BeanParam
+    1  jakarta.ws.rs.client.ClientRequestContext
+    1  jakarta.ws.rs.client.ClientResponseContext
+    1  jakarta.ws.rs.client.ClientResponseFilter
+    1  jakarta.ws.rs.ClientErrorException
+    1  jakarta.ws.rs.container.PreMatching
+    1  jakarta.ws.rs.core.Application
+    1  jakarta.ws.rs.core.GenericEntity
+    1  jakarta.ws.rs.core.NewCookie
+    1  jakarta.ws.rs.core.UriBuilder
+    1  jakarta.ws.rs.DELETE
+    1  jakarta.ws.rs.ext.WriterInterceptor
+    1  jakarta.ws.rs.ext.WriterInterceptorContext
+    1  jakarta.ws.rs.HeaderParam
+    1  jakarta.ws.rs.MatrixParam
+    1  jakarta.ws.rs.Priorities
+    1  jakarta.ws.rs.ProcessingException
+    1  jakarta.ws.rs.PUT
+    1  jakarta.ws.rs.SeBootstrap
+    1  jakarta.ws.rs.ServiceUnavailableException
+    1  org.jboss.resteasy.core.ResteasyContext
+
+== Imports (test): symbol, number of import statements naming it ==
+   52  jakarta.validation.Validation
+   27  jakarta.enterprise.inject.Instance
+   22  jakarta.validation.Validator
+   15  jakarta.servlet.http.HttpServletRequest
+   15  jakarta.ws.rs.container.ContainerRequestContext
+   14  jakarta.ws.rs.container.ContainerResponseContext
+   12  jakarta.ws.rs.container.ResourceInfo
+   12  jakarta.ws.rs.core.MultivaluedHashMap
+    9  jakarta.validation.groups.Default
+    9  jakarta.ws.rs.core.MediaType
+    8  jakarta.ws.rs.core.GenericEntity
+    7  jakarta.servlet.http.HttpSession
+    6  jakarta.ws.rs.Path
+    6  jakarta.ws.rs.Produces
+    5  jakarta.ws.rs.NotFoundException
+    5  org.jboss.resteasy.mock.MockDispatcherFactory
+    5  org.jboss.resteasy.mock.MockHttpRequest
+    5  org.jboss.resteasy.mock.MockHttpResponse
+    4  jakarta.ws.rs.core.Response
+    4  jakarta.ws.rs.GET
+    3  jakarta.ws.rs.*
+    3  jakarta.ws.rs.core.UriInfo
+    3  jakarta.ws.rs.PathParam
+    2  jakarta.validation.constraints.Email
+    2  jakarta.validation.constraints.NotBlank
+    2  jakarta.validation.constraints.NotNull
+    2  jakarta.validation.constraints.Size
+    2  jakarta.validation.ConstraintViolationException
+    2  jakarta.ws.rs.container.ContainerResponseFilter
+    2  jakarta.ws.rs.core.HttpHeaders
+    2  jakarta.ws.rs.core.Request
+    2  jakarta.ws.rs.POST
+    2  jakarta.ws.rs.PUT
+    2  jakarta.ws.rs.QueryParam
+    1  jakarta.enterprise.event.Event
+    1  jakarta.enterprise.inject.IllegalProductException
+    1  jakarta.servlet.http.HttpServletResponse
+    1  jakarta.servlet.ReadListener
+    1  jakarta.servlet.ServletInputStream
+    1  jakarta.validation.MessageInterpolator
+    1  jakarta.ws.rs.BadRequestException
+    1  jakarta.ws.rs.Consumes
+    1  jakarta.ws.rs.core.MultivaluedMap
+    1  jakarta.ws.rs.core.NewCookie
+    1  jakarta.ws.rs.DefaultValue
+    1  jakarta.ws.rs.ext.MessageBodyWriter
+    1  jakarta.ws.rs.ext.ParamConverter
+    1  jakarta.ws.rs.ext.WriterInterceptorContext
+    1  jakarta.ws.rs.ForbiddenException
+    1  jakarta.ws.rs.HEAD
+    1  jakarta.ws.rs.HeaderParam
+    1  jakarta.ws.rs.NotAuthorizedException
+
+== Annotation occurrences (main, all files) ==
+  524  @Path
+  465  @Inject
+  436  @Produces
+  417  @ApplicationScoped
+  360  @PathParam
+  245  @GET
+  166  @Consumes
+  149  @QueryParam
+  135  @POST
+   89  @PUT
+   68  @BeanParam
+   40  @Provider
+   32  @Valid
+   31  @Context
+   31  @DELETE
+   20  @FormParam
+   18  @DefaultValue
+   18  @HeaderParam
+   17  @RequestScoped
+   13  @Transactional
+   10  @Priority
+    6  @Named
+    3  @HEAD
+    1  @ApplicationPath
+    1  @CookieParam
+    1  @Dependent
+    1  @PATCH
+    1  @PreMatching
+    1  @Singleton
+
+== Annotation occurrences (test, all files) ==
+   30  @Path
+   19  @GET
+   17  @PathParam
+   16  @Produces
+    6  @POST
+    4  @QueryParam
+    2  @PUT
+    1  @Consumes
+    1  @DefaultValue
+    1  @DELETE
+    1  @HEAD
+    1  @HeaderParam
+
+== Type names mentioned, number of files (main, files importing jakarta.ws.rs or resteasy only; a name can be another library's) ==
+   50  Response
+   24  ExceptionMapper
+   24  UriInfo
+   14  HttpServletRequest
+   12  MediaType
+   11  ResourceInfo
+   11  WebApplicationException
+   10  Feature
+   10  NotFoundException
+    9  ClientBuilder
+    9  MultivaluedMap
+    8  ContainerRequestContext
+    7  Request
+    6  ConstraintViolationException
+    6  ContainerRequestFilter
+    6  MessageBodyReader
+    6  Validator
+    5  ContainerResponseContext
+    5  HttpHeaders
+    4  ContainerResponseFilter
+    4  ParamConverter
+    4  ParamConverterProvider
+    4  Status
+    3  MessageBodyWriter
+    2  Application
+    2  Cookie
+    2  HttpServletResponse
+    2  Link
+    2  StreamingOutput
+    1  BadRequestException
+    1  Client
+    1  ClientErrorException
+    1  ClientResponseFilter
+    1  ForbiddenException
+    1  GenericEntity
+    1  NewCookie
+    1  ProcessingException
+    1  ServiceUnavailableException
+    1  UriBuilder
+    1  WriterInterceptor
+    1  WriterInterceptorContext
+
+== Type names mentioned, number of files (test, files importing jakarta.ws.rs or resteasy only; a name can be another library's) ==
+   15  ContainerRequestContext
+   14  ContainerResponseContext
+   13  MultivaluedHashMap
+   12  ResourceInfo
+   10  MediaType
+    8  GenericEntity
+    5  NotFoundException
+    4  Response
+    4  Status
+    3  ConstraintViolationException
+    3  HttpServletRequest
+    3  UriInfo
+    2  ContainerResponseFilter
+    2  HttpHeaders
+    2  Link
+    2  Request
+    1  BadRequestException
+    1  Cookie
+    1  Entity
+    1  ForbiddenException
+    1  MessageBodyWriter
+    1  MultivaluedMap
+    1  NewCookie
+    1  NotAuthorizedException
+    1  ParamConverter
+    1  WriterInterceptorContext
+
+== Resource classes with a class-level @Path (main): 123 ==
+== Resource methods (an HTTP method annotation on a def, main): 504 ==
+  245  GET
+  135  POST
+   89  PUT
+   31  DELETE
+    3  HEAD
+    1  PATCH
+   with a method-level @Path: 401
+== Sub-resource locators (@Path on a def without an HTTP method, main): 0 ==
+
+== Kinds of result of resource methods ==
+  422  entity type
+   68  Unit
+   14  Response
+
+== Result types as written (top 60) ==
+   68  Unit
+   19  Content
+   14  Response
+   12  StructuredPage
+   11  JsonObject
+    7  NewsletterSequence
+    7  VideoAsset
+    6  CheckoutView
+    6  Commission
+    6  ContentPage
+    6  TicketView
+    5  AdministeredUserRow
+    5  BlogPost
+    5  Course
+    5  GroupSeat
+    5  MailTemplate
+    5  NewsletterCampaign
+    5  ScheduleEvent
+    5  ShopProduct
+    4  Audio
+    4  BlogContentSyncResult
+    4  CalendarEventType
+    4  EbookAsset
+    4  GroupTerms
+    4  HeroSectionContent
+    4  Offering
+    4  OffersSectionContent
+    4  RequirementDraft
+    4  RichTextSectionContent
+    4  SubjectSectionContent
+    3  Biography
+    3  BlogPostsSectionContent
+    3  BlogTag
+    3  CalendarAvailability
+    3  CalendarBooking
+    3  CalendarBookingView
+    3  CallToActionSectionContent
+    3  CommissionTerms
+    3  CourseGrant
+    3  CoursesCatalogueSectionContent
+    3  FaqSectionContent
+    3  FeatureListSectionContent
+    3  GalleryCollectionSectionContent
+    3  GalleryImage
+    3  GallerySectionContent
+    3  GoogleReviewsSectionContent
+    3  GroupOfferSectionContent
+    3  InquiryFormSectionContent
+    3  JsonArray
+    3  ManagedProperty
+    3  MixcloudSectionContent
+    3  ModuleOffer
+    3  MusicCatalogueSectionContent
+    3  NewsletterSignupSectionContent
+    3  ProfileBiographySectionContent
+    3  ProfileContactSectionContent
+    3  ProfilePicture
+    3  QuoteSectionContent
+    3  Release
+    3  ReleasesSectionContent
+
+== Parameters of resource methods by binding ==
+  349  @PathParam
+   82  (entity)
+   68  @BeanParam
+   62    PathParam type StructuredSection
+   31  @QueryParam
+   29    PathParam type String
+   23    QueryParam type String
+   18    FormParam type String
+   18    HeaderParam type String
+   18  @FormParam
+   18  @HeaderParam
+   14    PathParam type BlogPost
+   13    PathParam type ShopProduct
+   12    PathParam type VideoAsset
+    8    PathParam type BlogComment
+    8    PathParam type NewsletterSequence
+    7    PathParam type User
+    6    PathParam type EbookAsset
+    6    PathParam type Int
+    6    QueryParam type Int
+    5    PathParam type Audio
+    5    PathParam type CheckoutOrder
+    5    PathParam type StructuredPage
+    5    PathParam type Ticket
+    4    PathParam type Commission
+    4    PathParam type Course
+    4    PathParam type NewsletterCampaign
+    4    PathParam type util.UUID
+    3    PathParam type BlogCommentReply
+    3    PathParam type CalendarEventType
+    3    PathParam type ContentPage
+    3    PathParam type GroupSeat
+    3    PathParam type Media
+    3    PathParam type ScheduleEvent
+    2    PathParam type BlogCommentStatus
+    2    PathParam type BlogTag
+    2    PathParam type BookingRequest
+    2    PathParam type CalendarBooking
+    2    PathParam type FaqItem
+    2    PathParam type FeatureListItem
+    2    PathParam type GalleryImage
+    2    PathParam type GalleryItem
+    2    PathParam type Inquiry
+    2    PathParam type InquiryField
+    2    PathParam type MailTemplate
+    2    PathParam type McpLoginAttempt
+    2    PathParam type Offering
+    2    PathParam type Release
+    2    PathParam type RequirementDraft
+    2    PathParam type ScheduleSeries
+    2    PathParam type Shop
+    2    PathParam type YouTubeItem
+    2    QueryParam type JavaBoolean
+    1    PathParam type BlogCommentReport
+    1    PathParam type Boolean
+    1    PathParam type CourseGrant
+    1    PathParam type FaqSectionContent
+    1    PathParam type FeatureListSectionContent
+    1    PathParam type GallerySectionContent
+    1    PathParam type GroupWaiting
+    1    PathParam type HeroSectionContent
+    1    PathParam type InquiryFormSectionContent
+    1    PathParam type MailMessage
+    1    PathParam type ManagedProperty
+    1    PathParam type McpConnection
+    1    PathParam type NewsletterConsent
+    1    PathParam type OffersSectionContent
+    1    PathParam type PreparedChange[Audio]
+    1    PathParam type PreparedChange[Biography]
+    1    PathParam type PreparedChange[BlogComment]
+    1    PathParam type PreparedChange[BlogCommentReply]
+    1    PathParam type PreparedChange[BlogPost]
+    1    PathParam type PreparedChange[BlogPostsSectionContent]
+    1    PathParam type PreparedChange[BookingRequest]
+    1    PathParam type PreparedChange[CalendarAvailability]
+    1    PathParam type PreparedChange[CalendarBooking]
+    1    PathParam type PreparedChange[CalendarEventType]
+    1    PathParam type PreparedChange[CallToActionSectionContent]
+    1    PathParam type PreparedChange[Commission]
+    1    PathParam type PreparedChange[CommissionTerms]
+    1    PathParam type PreparedChange[ContentPage]
+    1    PathParam type PreparedChange[Course]
+    1    PathParam type PreparedChange[CoursesCatalogueSectionContent]
+    1    PathParam type PreparedChange[EbookAsset]
+    1    PathParam type PreparedChange[FaqItem]
+    1    PathParam type PreparedChange[FaqSectionContent]
+    1    PathParam type PreparedChange[FeatureListItem]
+    1    PathParam type PreparedChange[FeatureListSectionContent]
+    1    PathParam type PreparedChange[GalleryCollectionSectionContent]
+    1    PathParam type PreparedChange[GalleryImage]
+    1    PathParam type PreparedChange[GalleryItem]
+    1    PathParam type PreparedChange[GallerySectionContent]
+    1    PathParam type PreparedChange[GoogleApplicationSettings]
+    1    PathParam type PreparedChange[GoogleReviewsSectionContent]
+    1    PathParam type PreparedChange[GoogleReviewsSettings]
+    1    PathParam type PreparedChange[GroupOfferSectionContent]
+    1    PathParam type PreparedChange[GroupTerms]
+    1    PathParam type PreparedChange[HeroSectionContent]
+    1    PathParam type PreparedChange[Inquiry]
+    1    PathParam type PreparedChange[InquiryField]
+    1    PathParam type PreparedChange[InquiryFormSectionContent]
+    1    PathParam type PreparedChange[MailTemplate]
+    1    PathParam type PreparedChange[ManagedProperty]
+    1    PathParam type PreparedChange[MixcloudChannel]
+    1    PathParam type PreparedChange[MixcloudSectionContent]
+    1    PathParam type PreparedChange[ModuleOffer]
+    1    PathParam type PreparedChange[MusicCatalogueSectionContent]
+    1    PathParam type PreparedChange[NewsletterCampaign]
+    1    PathParam type PreparedChange[NewsletterSequence]
+    1    PathParam type PreparedChange[NewsletterSequenceStep]
+    1    PathParam type PreparedChange[NewsletterSignupSectionContent]
+    1    PathParam type PreparedChange[NewsletterStatement]
+    1    PathParam type PreparedChange[Offering]
+    1    PathParam type PreparedChange[OffersSectionContent]
+    1    PathParam type PreparedChange[ProfileBiographySectionContent]
+    1    PathParam type PreparedChange[ProfileContactSectionContent]
+    1    PathParam type PreparedChange[ProfilePicture]
+    1    PathParam type PreparedChange[QuoteSectionContent]
+    1    PathParam type PreparedChange[Release]
+    1    PathParam type PreparedChange[ReleasesSectionContent]
+    1    PathParam type PreparedChange[RequirementDraft]
+    1    PathParam type PreparedChange[RichTextSectionContent]
+    1    PathParam type PreparedChange[ScheduleBookingSectionContent]
+    1    PathParam type PreparedChange[ScheduleCalendarSectionContent]
+    1    PathParam type PreparedChange[ScheduleEvent]
+    1    PathParam type PreparedChange[ScheduleSectionContent]
+    1    PathParam type PreparedChange[ScheduleSeries]
+    1    PathParam type PreparedChange[SelfCheckSectionContent]
+    1    PathParam type PreparedChange[Shop]
+    1    PathParam type PreparedChange[ShopProduct]
+    1    PathParam type PreparedChange[ShopProductsSectionContent]
+    1    PathParam type PreparedChange[SiteProfile]
+    1    PathParam type PreparedChange[SiteSettings]
+    1    PathParam type PreparedChange[StructuredPage]
+    1    PathParam type PreparedChange[StructuredPageRevision]
+    1    PathParam type PreparedChange[SubjectSectionContent]
+    1    PathParam type PreparedChange[SystemSettings]
+    1    PathParam type PreparedChange[TextImageSectionContent]
+    1    PathParam type PreparedChange[User]
+    1    PathParam type PreparedChange[VideoAsset]
+    1    PathParam type PreparedChange[YouTubeItem]
+    1    PathParam type PreparedChange[YouTubeSectionContent]
+    1    PathParam type RichTextSectionContent
+    1    PathParam type StructuredPageRevision
+    1    PathParam type SubjectSectionContent
+    1    PathParam type TicketStatus
+    1    PathParam type YouTubeSectionContent
+    1    QueryParam type Long
+    1  @QueryParam +@DefaultValue
+
+== Types of @Context parameters ==
+
+== Types of entity parameters (no binding annotation; top 60) ==
+    9  Upload
+    8  JsonObject
+    2  McpConsentCommand
+    2  NewsletterTokenRequest
+    2  PreparedChange[BlogCommentReport]
+    2  TicketWrite
+    1  AdministrationRequest
+    1  BeginVideoUpload
+    1  BlogTagUpdate
+    1  BlogTagWrite
+    1  CalendarBookingRequest
+    1  CalendarConnectionsCommand
+    1  CheckoutCommand
+    1  CommentWrite
+    1  CommissionDelivery
+    1  CommissionOrder
+    1  EmailConfirmationLink
+    1  GroupBooking
+    1  GroupRepeat
+    1  GroupWaitingRequest
+    1  InquirySubmission
+    1  ManualCourseGrant
+    1  MediaFetchRequest
+    1  NewsletterCampaignSchedule
+    1  NewsletterSignupRequest
+    1  OllamaChatRequest
+    1  OpenAiChatRequest
+    1  PasswordChange
+    1  PasswordRegistration
+    1  PasswordResetCompletion
+    1  PasswordResetRequest
+    1  PayPalSettingsCommand
+    1  PreparedChange[BlogComment]
+    1  PreparedChange[BlogCommentReply]
+    1  PreparedChange[BlogPost]
+    1  PreparedChange[BookingRequest]
+    1  PreparedChange[CalendarAvailability]
+    1  PreparedChange[CalendarEventType]
+    1  PreparedChange[ContentPage]
+    1  PreparedChange[Course]
+    1  PreparedChange[GalleryImage]
+    1  PreparedChange[GroupSeat]
+    1  PreparedChange[MailTemplate]
+    1  PreparedChange[Media]
+    1  PreparedChange[ModuleOffer]
+    1  PreparedChange[NewsletterCampaign]
+    1  PreparedChange[NewsletterSequence]
+    1  PreparedChange[NewsletterSequenceStep]
+    1  PreparedChange[NewsletterStatement]
+    1  PreparedChange[Offering]
+    1  PreparedChange[Release]
+    1  PreparedChange[RequirementDraft]
+    1  PreparedChange[ScheduleEvent]
+    1  PreparedChange[ScheduleSeries]
+    1  PreparedChange[Shop]
+    1  PreparedChange[ShopProduct]
+    1  PreparedChange[StructuredPage]
+    1  PublishCanonRequest
+    1  RefundCommand
+    1  RevokeCourseGrant
+   distinct entity parameter types: 63
+
+== @Valid on resource method parameters: 0; constraint annotations on them: ==
+
+== @Produces / @Consumes values ==
+  402  Produces Array("application/json"
+  150  Consumes Array("application/json"
+    7  Produces Array("image/jpeg"
+    6  Produces "image/gif"
+    6  Produces "image/png"
+    6  Produces "image/webp"
+    5  Consumes Array("application/x-www-form-urlencoded"
+    3  Consumes Array(MediaType.APPLICATION_JSON
+    3  Produces Array(Audio.ContentType
+    3  Produces Array(EbookAsset.ContentType
+    2  Consumes Array(Audio.ContentType
+    2  Consumes Array(EbookAsset.ContentType
+    2  Produces Array("application/pdf"
+    2  Produces Array("text/markdown"
+    2  Produces Array(MediaType.APPLICATION_JSON
+    1  Consumes "application/json"
+    1  Consumes "application/reports+json"
+    1  Consumes "image/gif"
+    1  Consumes "image/png"
+    1  Consumes "image/webp"
+    1  Consumes "text/plain"
+    1  Consumes Array("application/csp-report"
+    1  Consumes Array("application/octet-stream"
+    1  Consumes Array("image/jpeg"
+    1  Consumes Array(MediaType.WILDCARD
+    1  Produces "application/problem+json"
+    1  Produces Array("audio/mpeg"
+    1  Produces Array("text/calendar"
+    1  Produces Array("video/mp4"
+
+== Path templates (class and method @Path values) ==
+  360  template variable
+  201  no template variable
+
+== Providers and their kinds (main) ==
+       application/backend/src/main/scala/com/anjunar/stack/backend/FeatureGateFilter.scala FeatureGateFilter: ContainerRequestFilter
+       application/backend/src/main/scala/com/anjunar/stack/backend/ServerApplication.scala ServerApplication: Application
+       features/audio/rest/src/main/scala/com/anjunar/stack/audio/rest/AudioRejectedMapper.scala AudioRejectedMapper: ExceptionMapper[AudioRejected]
+       features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogRejectedMapper.scala BlogRejectedMapper: ExceptionMapper[BlogRejected]
+       features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarRejectedMapper.scala CalendarRejectedMapper: ExceptionMapper[CalendarRejected]
+       features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionRejectedMapper.scala CommissionRejectedMapper: ExceptionMapper[CommissionRejected]
+       features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredContentRejectedMapper.scala StructuredContentRejectedMapper: ExceptionMapper[StructuredContentRejected]
+       features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookRejectedMapper.scala EbookRejectedMapper: ExceptionMapper[EbookRejected]
+       features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleRejectedMapper.scala GoogleRejectedMapper: ExceptionMapper[GoogleRejected]
+       features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupRejectedMapper.scala GroupRejectedMapper: ExceptionMapper[GroupRejected]
+       features/mcp/rest/src/main/scala/com/anjunar/stack/mcp/rest/McpAccessDeniedMapper.scala McpAccessDeniedMapper: ExceptionMapper[McpAccessDenied]
+       features/monitoring/rest/src/main/scala/com/anjunar/stack/monitoring/rest/RequestMonitoringFilter.scala RequestMonitoringFilter: ContainerRequestFilter, ContainerResponseFilter
+       features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudClient.scala JsonContentType: ClientResponseFilter
+       features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudRejectedMapper.scala MixcloudRejectedMapper: ExceptionMapper[MixcloudRejected]
+       features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterRejectedMapper.scala NewsletterRejectedMapper: ExceptionMapper[NewsletterRejected]
+       features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/PaymentsRejectedMapper.scala PaymentsRejectedMapper: ExceptionMapper[PaymentsRejected]
+       features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleRejectedMapper.scala ScheduleRejectedMapper: ExceptionMapper[ScheduleRejected]
+       features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopRejectedMapper.scala ShopRejectedMapper: ExceptionMapper[ShopRejected]
+       features/support/rest/src/main/scala/com/anjunar/stack/support/rest/RequirementMarkdownWriter.scala RequirementMarkdownWriter: MessageBodyWriter[RequirementDraft]
+       features/support/rest/src/main/scala/com/anjunar/stack/support/rest/SupportRejectionMappers.scala TicketRejectedMapper: ExceptionMapper[TicketRejected]
+       features/support/rest/src/main/scala/com/anjunar/stack/support/rest/SupportRejectionMappers.scala RequirementRejectedMapper: ExceptionMapper[RequirementRejected]
+       features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/RateLimitFilter.scala RateLimitFilter: ContainerRequestFilter
+       features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/SecurityInterceptor.scala SecurityInterceptor: ContainerRequestFilter
+       features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/UserRejectedMapper.scala UserRejectedMapper: ExceptionMapper[UserRejected]
+       features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/PlaybackCookieFilter.scala PlaybackCookieFilter: ContainerResponseFilter
+       features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoRejectedMapper.scala VideoRejectedMapper: ExceptionMapper[VideoRejected]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/BeanConstraintViolationExceptionMapper.scala BeanConstraintViolationExceptionMapper: ExceptionMapper[ConstraintViolationException]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/EntityChangeRejectedMapper.scala EntityChangeRejectedMapper: ExceptionMapper[EntityChangeRejected]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/EntityParamConverterProvider.scala EntityParamConverterProvider: ParamConverterProvider
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/ErrorRequestExceptionMapper.scala ErrorRequestExceptionMapper: ExceptionMapper[ErrorRequestException]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/JsonNodeMessageBodyReader.scala JsonNodeMessageBodyReader: MessageBodyReader[JsonNode]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/JsonNodeMessageBodyWriter.scala JsonNodeMessageBodyWriter: MessageBodyWriter[JsonNode]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/MapperMessageBodyReader.scala MapperMessageBodyReader: MessageBodyReader[Any]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/MapperMessageBodyWriter.scala MapperMessageBodyWriter: MessageBodyWriter[Any]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/PreparedChangeMessageBodyReader.scala PreparedChangeMessageBodyReader: MessageBodyReader[PreparedChange[?]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/PreparedChangeParamConverterProvider.scala PreparedChangeParamConverterProvider: ParamConverterProvider
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/ProcessGateFilter.scala ProcessGateFilter: ContainerRequestFilter, ContainerResponseFilter
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/ProcessRejectedMapper.scala ProcessRejectedMapper: ExceptionMapper[ProcessRejected]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/ThrowableExceptionMapper.scala ThrowableExceptionMapper: ExceptionMapper[Throwable]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/TransactionFilter.scala TransactionFilter: ContainerRequestFilter, ContainerResponseFilter, WriterInterceptor
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/UploadBodyReader.scala UploadBodyReader: MessageBodyReader[Upload]
+       platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/WebApplicationExceptionMapper.scala WebApplicationExceptionMapper: ExceptionMapper[WebApplicationException]
+
+== org.jboss.resteasy imports ==
+    9  org.jboss.resteasy.client.jaxrs.ResteasyClient
+    9  org.jboss.resteasy.client.jaxrs.ResteasyClientBuilder
+    9  org.jboss.resteasy.client.jaxrs.ResteasyWebTarget
+    5  org.jboss.resteasy.mock.MockDispatcherFactory (test)
+    5  org.jboss.resteasy.mock.MockHttpRequest (test)
+    5  org.jboss.resteasy.mock.MockHttpResponse (test)
+    1  org.jboss.resteasy.core.ResteasyContext
+
+== Resource methods, full list (file, class, method, HTTP, class path + method path, result) ==
+GET     "" ""                                                                  ApplicationController.main : Application   [application/backend/src/main/scala/com/anjunar/stack/backend/ApplicationController.scala]
+POST    "/security/csp-report"                                                 ContentSecurityPolicyReportController.report : Unit   [application/backend/src/main/scala/com/anjunar/stack/backend/ContentSecurityPolicyReportController.scala]
+GET     "/adventure/canon"                                                     AdventureCanonController.review : CanonReviewView   [features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/AdventureCanonController.scala]
+POST    "/adventure/canon" "/check"                                            AdventureCanonController.checkDraft : CanonCheckView   [features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/AdventureCanonController.scala]
+GET     "/adventure/canon" "/check/{revision}"                                 AdventureCanonController.checkRevision : CanonCheckView   [features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/AdventureCanonController.scala]
+POST    "/adventure/canon" "/import"                                           AdventureCanonController.importDraft : CanonReviewRow   [features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/AdventureCanonController.scala]
+POST    "/adventure/canon" "/publish"                                          AdventureCanonController.publish : CanonPublicationView   [features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/AdventureCanonController.scala]
+GET     "/adventure/credits"                                                   AdventureCreditsController.summary : CreditsView   [features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/AdventureCreditsController.scala]
+GET     "/adventure/credits" "/months"                                         AdventureCreditsController.months : CreditMonthsView   [features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/AdventureCreditsController.scala]
+POST    "/api/chat"                                                            OllamaChatApi.chat : Response   [features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/OllamaChatApi.scala]
+POST    "/chat/completions"                                                    OpenAiChatApi.chat : Response   [features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/OpenAiChatApi.scala]
+GET     "/audio/files"                                                         AudioController.list : Page[Audio]   [features/audio/rest/src/main/scala/com/anjunar/stack/audio/rest/AudioController.scala]
+POST    "/audio/files"                                                         AudioController.upload : Audio   [features/audio/rest/src/main/scala/com/anjunar/stack/audio/rest/AudioController.scala]
+GET     "/audio/files" "/{id}/metadata"                                        AudioController.read : Audio   [features/audio/rest/src/main/scala/com/anjunar/stack/audio/rest/AudioController.scala]
+PUT     "/audio/files" "/{id}"                                                 AudioController.update : Audio   [features/audio/rest/src/main/scala/com/anjunar/stack/audio/rest/AudioController.scala]
+DELETE  "/audio/files" "/{id}"                                                 AudioController.delete : Unit   [features/audio/rest/src/main/scala/com/anjunar/stack/audio/rest/AudioController.scala]
+GET     "/audio/files" "/{id}"                                                 AudioController.stream : Content   [features/audio/rest/src/main/scala/com/anjunar/stack/audio/rest/AudioController.scala]
+HEAD    "/audio/files" "/{id}"                                                 AudioController.head : Content   [features/audio/rest/src/main/scala/com/anjunar/stack/audio/rest/AudioController.scala]
+GET     "/audio/files" "/{id}/download"                                        AudioController.download : Content   [features/audio/rest/src/main/scala/com/anjunar/stack/audio/rest/AudioController.scala]
+POST    "/blog/posts/post" "/{post}/comment"                                   BlogCommentController.create : BlogComment   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala]
+PUT     "/blog/posts/post" "/{post}/comment/{comment}"                         BlogCommentController.update : BlogComment   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala]
+DELETE  "/blog/posts/post" "/{post}/comment/{comment}"                         BlogCommentController.delete : Unit   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala]
+POST    "/blog/posts/post" "/{post}/comment/{comment}/reply"                   BlogCommentController.reply : BlogCommentReply   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala]
+PUT     "/blog/posts/post" "/{post}/comment/{comment}/reply/{reply}"           BlogCommentController.updateReply : BlogCommentReply   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala]
+DELETE  "/blog/posts/post" "/{post}/comment/{comment}/reply/{reply}"           BlogCommentController.deleteReply : Unit   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala]
+POST    "/blog/posts/post" "/{post}/comment/{comment}/moderation/{status}"     BlogCommentController.moderate : Unit   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala]
+POST    "/blog/posts/post" "/{post}/comment/{comment}/reply/{reply}/moderation/{status}" BlogCommentController.moderateReply : Unit   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala]
+POST    "/blog/posts/post" "/{post}/comment/{comment}/report"                  BlogCommentController.report : Unit   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala]
+POST    "/blog/posts/post" "/{post}/comment/{comment}/reply/{reply}/report"    BlogCommentController.reportReply : Unit   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala]
+GET     "/blog/posts/post" "/{post}/comments"                                  BlogCommentsController.list : Table[BlogCommentRow]   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentsController.scala]
+POST    "/blog/content-sync" "/pull"                                           BlogContentSyncController.pull : BlogContentSyncResult   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogContentSyncController.scala]
+POST    "/blog/content-sync" "/push"                                           BlogContentSyncController.push : BlogContentSyncResult   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogContentSyncController.scala]
+POST    "/blog/content-sync" "/import"                                         BlogContentSyncController.package : BlogContentSyncResult   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogContentSyncController.scala]
+POST    "/blog/content-sync" "/export"                                         BlogContentSyncController.package : BlogContentSyncResult   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogContentSyncController.scala]
+GET     "/blog/moderation"                                                     BlogModerationController.queue : Table[BlogModerationItem]   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogModerationController.scala]
+POST    "/blog/moderation" "/reports/{report}/dismiss"                         BlogModerationController.dismiss : Unit   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogModerationController.scala]
+GET     "/blog/posts/post" "/{id}"                                             BlogPostController.read : BlogPost   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostController.scala]
+GET     "/blog/posts/post" "/slug/{slug}"                                      BlogPostController.readBySlug : BlogPost   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostController.scala]
+GET     "/blog/posts/post" "/{id}/editor"                                      BlogPostController.editor : BlogPost   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostController.scala]
+POST    "/blog/posts/post"                                                     BlogPostController.create : BlogPost   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostController.scala]
+PUT     "/blog/posts/post" "/{id}"                                             BlogPostController.update : BlogPost   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostController.scala]
+DELETE  "/blog/posts/post" "/{id}"                                             BlogPostController.delete : Unit   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostController.scala]
+GET     "/blog/posts"                                                          BlogPostsController.list : Page[BlogPostRow]   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostsController.scala]
+GET     "/blog/posts" "/administration"                                        BlogPostsController.administration : Page[BlogPostRow]   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostsController.scala]
+POST    "/blog/posts" "/administration/actions"                                BlogPostsController.administer : AdministrationResult   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostsController.scala]
+GET     "/blog/tags"                                                           BlogTagsController.list : Page[BlogTag]   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogTagsController.scala]
+GET     "/blog/tags" "/slug/{slug}"                                            BlogTagsController.readBySlug : BlogTag   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogTagsController.scala]
+POST    "/blog/tags"                                                           BlogTagsController.create : BlogTag   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogTagsController.scala]
+PUT     "/blog/tags" "/{id}"                                                   BlogTagsController.update : BlogTag   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogTagsController.scala]
+DELETE  "/blog/tags" "/{id}"                                                   BlogTagsController.delete : Unit   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogTagsController.scala]
+GET     "/content/structured/blog-posts" "/slot/{id}"                          StructuredBlogPostsController.public : BlogPostsSectionContent   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/StructuredBlogPostsController.scala]
+GET     "/content/structured/blog-posts" "/slot/{id}/editor"                   StructuredBlogPostsController.editorSlot : BlogPostsSectionContent   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/StructuredBlogPostsController.scala]
+PUT     "/content/structured/blog-posts" "/{id}"                               StructuredBlogPostsController.update : BlogPostsSectionContent   [features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/StructuredBlogPostsController.scala]
+GET     "/calendar/availability"                                               CalendarAvailabilityController.read : CalendarAvailability   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarAvailabilityController.scala]
+POST    "/calendar/availability"                                               CalendarAvailabilityController.create : CalendarAvailability   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarAvailabilityController.scala]
+PUT     "/calendar/availability" "/{id}"                                       CalendarAvailabilityController.update : CalendarAvailability   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarAvailabilityController.scala]
+GET     "/calendar/bookings" "/slots"                                          CalendarBookingsController.slots : CalendarSlotsView   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarBookingsController.scala]
+POST    "/calendar/bookings" "/event-types/{id}"                               CalendarBookingsController.book : CalendarBookingView   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarBookingsController.scala]
+GET     "/calendar/bookings" "/token/{token}"                                  CalendarBookingsController.byToken : CalendarBookingView   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarBookingsController.scala]
+POST    "/calendar/bookings" "/token/{token}/cancel"                           CalendarBookingsController.cancelByToken : CalendarBookingView   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarBookingsController.scala]
+GET     "/calendar/bookings" "/token/{token}/ics"                              CalendarBookingsController.ics : String   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarBookingsController.scala]
+GET     "/calendar/bookings"                                                   CalendarBookingsController.list : Page[CalendarBooking]   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarBookingsController.scala]
+GET     "/calendar/bookings" "/{id}"                                           CalendarBookingsController.read : CalendarBooking   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarBookingsController.scala]
+POST    "/calendar/bookings" "/{id}/cancel"                                    CalendarBookingsController.cancel : CalendarBooking   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarBookingsController.scala]
+PUT     "/calendar/bookings" "/{id}"                                           CalendarBookingsController.update : CalendarBooking   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarBookingsController.scala]
+GET     "/calendar/connections"                                                CalendarConnectionsController.editor : CalendarConnectionsView   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarConnectionsController.scala]
+PUT     "/calendar/connections"                                                CalendarConnectionsController.save : CalendarConnectionsView   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarConnectionsController.scala]
+GET     "/calendar/event-types"                                                CalendarEventTypesController.list : Page[CalendarEventType]   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarEventTypesController.scala]
+GET     "/calendar/event-types" "/slug/{slug}"                                 CalendarEventTypesController.bySlug : CalendarEventType   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarEventTypesController.scala]
+GET     "/calendar/event-types" "/{id}"                                        CalendarEventTypesController.read : CalendarEventType   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarEventTypesController.scala]
+POST    "/calendar/event-types"                                                CalendarEventTypesController.create : CalendarEventType   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarEventTypesController.scala]
+PUT     "/calendar/event-types" "/{id}"                                        CalendarEventTypesController.update : CalendarEventType   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarEventTypesController.scala]
+DELETE  "/calendar/event-types" "/{id}"                                        CalendarEventTypesController.delete : Unit   [features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarEventTypesController.scala]
+POST    "/commissions" "/products/{id}"                                        CommissionsController.order : Commission   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionsController.scala]
+GET     "/commissions" "/mine"                                                 CommissionsController.mine : Page[Commission]   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionsController.scala]
+GET     "/commissions"                                                         CommissionsController.list : Page[Commission]   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionsController.scala]
+GET     "/commissions" "/{id}"                                                 CommissionsController.read : Commission   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionsController.scala]
+POST    "/commissions" "/{id}/cancel"                                          CommissionsController.cancel : Commission   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionsController.scala]
+POST    "/commissions" "/{id}/start"                                           CommissionsController.start : Commission   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionsController.scala]
+POST    "/commissions" "/{id}/deliver"                                         CommissionsController.deliver : Commission   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionsController.scala]
+PUT     "/commissions" "/{id}"                                                 CommissionsController.update : Commission   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionsController.scala]
+GET     "/commissions/terms" "/products/{id}"                                  CommissionTermsController.read : CommissionTerms   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionTermsController.scala]
+POST    "/commissions/terms" "/products/{id}/prepare"                          CommissionTermsController.prepare : CommissionTerms   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionTermsController.scala]
+PUT     "/commissions/terms" "/{id}"                                           CommissionTermsController.update : CommissionTerms   [features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionTermsController.scala]
+GET     "/content/pages"                                                       ContentPagesController.list : Page[ContentPage]   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/ContentPagesController.scala]
+GET     "/content/pages" "/home"                                               ContentPagesController.home : ContentPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/ContentPagesController.scala]
+GET     "/content/pages" "/slug/{slug}"                                        ContentPagesController.bySlug : ContentPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/ContentPagesController.scala]
+GET     "/content/pages" "/preview/{id}"                                       ContentPagesController.preview : ContentPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/ContentPagesController.scala]
+GET     "/content/pages" "/{id}"                                               ContentPagesController.read : ContentPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/ContentPagesController.scala]
+POST    "/content/pages"                                                       ContentPagesController.create : ContentPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/ContentPagesController.scala]
+PUT     "/content/pages" "/{id}"                                               ContentPagesController.update : ContentPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/ContentPagesController.scala]
+DELETE  "/content/pages" "/{id}"                                               ContentPagesController.delete : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/ContentPagesController.scala]
+GET     "/content/marketing"                                                   MarketingContentController.paths : MarketingContentPaths   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/MarketingContentController.scala]
+GET     "/content/structured/cta" "/slot/{id}"                                 StructuredCallToActionController.public : CallToActionSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredCallToActionController.scala]
+GET     "/content/structured/cta" "/slot/{id}/editor"                          StructuredCallToActionController.editorSlot : CallToActionSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredCallToActionController.scala]
+PUT     "/content/structured/cta" "/{id}"                                      StructuredCallToActionController.update : CallToActionSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredCallToActionController.scala]
+GET     "/content/structured/faq" "/slot/{id}"                                 StructuredFaqController.public : FaqSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFaqController.scala]
+GET     "/content/structured/faq" "/slot/{id}/editor"                          StructuredFaqController.editor : FaqSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFaqController.scala]
+PUT     "/content/structured/faq" "/{id}"                                      StructuredFaqController.update : FaqSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFaqController.scala]
+POST    "/content/structured/faq" "/{id}/items"                                StructuredFaqController.add : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFaqController.scala]
+PUT     "/content/structured/faq" "/items/{id}"                                StructuredFaqController.updateItem : FaqItem   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFaqController.scala]
+PUT     "/content/structured/faq" "/items/{id}/position/{position}"            StructuredFaqController.move : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFaqController.scala]
+DELETE  "/content/structured/faq" "/items/{id}"                                StructuredFaqController.remove : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFaqController.scala]
+GET     "/content/structured/features" "/slot/{id}"                            StructuredFeaturesController.public : FeatureListSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFeaturesController.scala]
+GET     "/content/structured/features" "/slot/{id}/editor"                     StructuredFeaturesController.editor : FeatureListSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFeaturesController.scala]
+PUT     "/content/structured/features" "/{id}"                                 StructuredFeaturesController.update : FeatureListSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFeaturesController.scala]
+POST    "/content/structured/features" "/{id}/items"                           StructuredFeaturesController.add : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFeaturesController.scala]
+PUT     "/content/structured/features" "/items/{id}"                           StructuredFeaturesController.updateItem : FeatureListItem   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFeaturesController.scala]
+PUT     "/content/structured/features" "/items/{id}/position/{position}"       StructuredFeaturesController.move : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFeaturesController.scala]
+DELETE  "/content/structured/features" "/items/{id}"                           StructuredFeaturesController.remove : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFeaturesController.scala]
+GET     "/content/structured/gallery" "/slot/{id}"                             StructuredGalleryController.public : GallerySectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredGalleryController.scala]
+GET     "/content/structured/gallery" "/slot/{id}/editor"                      StructuredGalleryController.editor : GallerySectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredGalleryController.scala]
+PUT     "/content/structured/gallery" "/{id}"                                  StructuredGalleryController.update : GallerySectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredGalleryController.scala]
+POST    "/content/structured/gallery" "/{id}/items"                            StructuredGalleryController.add : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredGalleryController.scala]
+PUT     "/content/structured/gallery" "/items/{id}"                            StructuredGalleryController.updateItem : GalleryItem   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredGalleryController.scala]
+PUT     "/content/structured/gallery" "/items/{id}/position/{position}"        StructuredGalleryController.move : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredGalleryController.scala]
+DELETE  "/content/structured/gallery" "/items/{id}"                            StructuredGalleryController.remove : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredGalleryController.scala]
+GET     "/content/structured/hero" "/slot/{id}"                                StructuredHeroController.public : HeroSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredHeroController.scala]
+GET     "/content/structured/hero" "/{id}"                                     StructuredHeroController.editor : HeroSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredHeroController.scala]
+GET     "/content/structured/hero" "/slot/{id}/editor"                         StructuredHeroController.editorSlot : HeroSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredHeroController.scala]
+PUT     "/content/structured/hero" "/{id}"                                     StructuredHeroController.update : HeroSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredHeroController.scala]
+GET     "/content/structured/pages"                                            StructuredPagesController.list : Page[StructuredPage]   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+GET     "/content/structured/pages" "/home"                                    StructuredPagesController.home : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+GET     "/content/structured/pages" "/slug/{slug}"                             StructuredPagesController.slug : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+GET     "/content/structured/pages" "/slug/{slug}/editor"                      StructuredPagesController.editorBySlug : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+GET     "/content/structured/pages" "/subject/{kind}"                          StructuredPagesController.subject : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+GET     "/content/structured/pages" "/subject/{kind}/editor"                   StructuredPagesController.editorSubject : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+GET     "/content/structured/pages" "/home/editor"                             StructuredPagesController.editorHome : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+GET     "/content/structured/pages" "/{id}"                                    StructuredPagesController.read : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+POST    "/content/structured/pages"                                            StructuredPagesController.create : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+PUT     "/content/structured/pages" "/{id}"                                    StructuredPagesController.update : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+POST    "/content/structured/pages" "/{id}/draft"                              StructuredPagesController.draft : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+POST    "/content/structured/pages" "/{id}/publish"                            StructuredPagesController.publish : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+POST    "/content/structured/pages" "/{id}/reset"                              StructuredPagesController.reset : StructuredPage   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+DELETE  "/content/structured/pages" "/{id}"                                    StructuredPagesController.delete : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala]
+GET     "/content/structured/quote" "/slot/{id}"                               StructuredQuoteController.public : QuoteSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredQuoteController.scala]
+GET     "/content/structured/quote" "/slot/{id}/editor"                        StructuredQuoteController.editorSlot : QuoteSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredQuoteController.scala]
+PUT     "/content/structured/quote" "/{id}"                                    StructuredQuoteController.update : QuoteSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredQuoteController.scala]
+PUT     "/content/structured/revisions" "/{id}"                                StructuredRevisionsController.update : StructuredPageRevision   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredRevisionsController.scala]
+POST    "/content/structured/revisions" "/{id}/sections/{typeKey}"             StructuredRevisionsController.addSection : StructuredSection   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredRevisionsController.scala]
+GET     "/content/structured/rich-text" "/slot/{id}"                           StructuredRichTextController.public : RichTextSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredRichTextController.scala]
+GET     "/content/structured/rich-text" "/{id}"                                StructuredRichTextController.editor : RichTextSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredRichTextController.scala]
+GET     "/content/structured/rich-text" "/slot/{id}/editor"                    StructuredRichTextController.editorSlot : RichTextSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredRichTextController.scala]
+PUT     "/content/structured/rich-text" "/{id}"                                StructuredRichTextController.update : RichTextSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredRichTextController.scala]
+POST    "/content/structured/sections" "/{id}/draft"                           StructuredSectionsController.draft : StructuredSection   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSectionsController.scala]
+PUT     "/content/structured/sections" "/{id}/position/{position}"             StructuredSectionsController.move : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSectionsController.scala]
+PUT     "/content/structured/sections" "/{id}/enabled/{value}"                 StructuredSectionsController.enabled : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSectionsController.scala]
+PUT     "/content/structured/sections" "/{id}/anchor"                          StructuredSectionsController.anchor : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSectionsController.scala]
+DELETE  "/content/structured/sections" "/{id}"                                 StructuredSectionsController.delete : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSectionsController.scala]
+GET     "/content/structured/self-check" "/slot/{id}"                          StructuredSelfCheckController.public : SelfCheckSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSelfCheckController.scala]
+GET     "/content/structured/self-check" "/slot/{id}/editor"                   StructuredSelfCheckController.editor : SelfCheckSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSelfCheckController.scala]
+PUT     "/content/structured/self-check" "/{id}"                               StructuredSelfCheckController.update : SelfCheckSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSelfCheckController.scala]
+GET     "/content/structured/subject" "/slot/{id}"                             StructuredSubjectSectionController.public : SubjectSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSubjectSectionController.scala]
+GET     "/content/structured/subject" "/{id}"                                  StructuredSubjectSectionController.editor : SubjectSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSubjectSectionController.scala]
+GET     "/content/structured/subject" "/slot/{id}/editor"                      StructuredSubjectSectionController.editorSlot : SubjectSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSubjectSectionController.scala]
+PUT     "/content/structured/subject" "/{id}"                                  StructuredSubjectSectionController.update : SubjectSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSubjectSectionController.scala]
+GET     "/content/structured/text-image" "/slot/{id}"                          StructuredTextImageController.public : TextImageSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredTextImageController.scala]
+GET     "/content/structured/text-image" "/slot/{id}/editor"                   StructuredTextImageController.editorSlot : TextImageSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredTextImageController.scala]
+PUT     "/content/structured/text-image" "/{id}"                               StructuredTextImageController.update : TextImageSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredTextImageController.scala]
+GET     "/content/structured/youtube" "/slot/{id}"                             StructuredYouTubeController.public : YouTubeSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredYouTubeController.scala]
+GET     "/content/structured/youtube" "/slot/{id}/editor"                      StructuredYouTubeController.editor : YouTubeSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredYouTubeController.scala]
+PUT     "/content/structured/youtube" "/{id}"                                  StructuredYouTubeController.update : YouTubeSectionContent   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredYouTubeController.scala]
+POST    "/content/structured/youtube" "/{id}/items"                            StructuredYouTubeController.add : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredYouTubeController.scala]
+PUT     "/content/structured/youtube" "/items/{id}"                            StructuredYouTubeController.updateItem : YouTubeItem   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredYouTubeController.scala]
+PUT     "/content/structured/youtube" "/items/{id}/position/{position}"        StructuredYouTubeController.move : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredYouTubeController.scala]
+DELETE  "/content/structured/youtube" "/items/{id}"                            StructuredYouTubeController.remove : Unit   [features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredYouTubeController.scala]
+GET     "/course-grants"                                                       CourseGrantsController.list : Page[CourseGrant]   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CourseGrantsController.scala]
+POST    "/course-grants"                                                       CourseGrantsController.manual : CourseGrant   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CourseGrantsController.scala]
+POST    "/course-grants" "/free/{id}"                                          CourseGrantsController.claimFree : CourseGrant   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CourseGrantsController.scala]
+POST    "/course-grants" "/{id}/revoke"                                        CourseGrantsController.revoke : CourseGrant   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CourseGrantsController.scala]
+GET     "/courses"                                                             CoursesController.list : Page[Course]   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CoursesController.scala]
+GET     "/courses" "/slug/{slug}"                                              CoursesController.bySlug : Course   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CoursesController.scala]
+GET     "/courses" "/mine"                                                     CoursesController.mine : Page[Course]   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CoursesController.scala]
+GET     "/courses" "/{id}"                                                     CoursesController.editor : Course   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CoursesController.scala]
+GET     "/courses" "/{id}/thumbnail"                                           CoursesController.thumbnail : Content   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CoursesController.scala]
+GET     "/courses" "/{id}/learn"                                               CoursesController.learn : Course   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CoursesController.scala]
+POST    "/courses"                                                             CoursesController.create : Course   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CoursesController.scala]
+PUT     "/courses" "/{id}"                                                     CoursesController.update : Course   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CoursesController.scala]
+GET     "/content/structured/courses-catalogue" "/slot/{id}"                   StructuredCoursesCatalogueController.public : CoursesCatalogueSectionContent   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/StructuredCoursesCatalogueController.scala]
+GET     "/content/structured/courses-catalogue" "/slot/{id}/editor"            StructuredCoursesCatalogueController.editorSlot : CoursesCatalogueSectionContent   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/StructuredCoursesCatalogueController.scala]
+PUT     "/content/structured/courses-catalogue" "/{id}"                        StructuredCoursesCatalogueController.update : CoursesCatalogueSectionContent   [features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/StructuredCoursesCatalogueController.scala]
+GET     "/dashboard"                                                           DashboardController.read : DashboardCatalogueResult   [features/dashboard/rest/src/main/scala/com/anjunar/stack/dashboard/rest/DashboardController.scala]
+GET     "/dashboard" "/modules/{moduleId}/summary"                             DashboardController.summary : DashboardSummary   [features/dashboard/rest/src/main/scala/com/anjunar/stack/dashboard/rest/DashboardController.scala]
+GET     "/dashboard/offers" "/editor"                                          ModuleOffersController.editor : ModuleOffer   [features/dashboard/rest/src/main/scala/com/anjunar/stack/dashboard/rest/ModuleOffersController.scala]
+POST    "/dashboard/offers"                                                    ModuleOffersController.create : ModuleOffer   [features/dashboard/rest/src/main/scala/com/anjunar/stack/dashboard/rest/ModuleOffersController.scala]
+PUT     "/dashboard/offers" "/{id}"                                            ModuleOffersController.update : ModuleOffer   [features/dashboard/rest/src/main/scala/com/anjunar/stack/dashboard/rest/ModuleOffersController.scala]
+GET     "/ebook/files"                                                         EbookController.list : Page[EbookAsset]   [features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookController.scala]
+POST    "/ebook/files"                                                         EbookController.upload : EbookAsset   [features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookController.scala]
+GET     "/ebook/files" "/{id}/metadata"                                        EbookController.read : EbookAsset   [features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookController.scala]
+PUT     "/ebook/files" "/{id}"                                                 EbookController.update : EbookAsset   [features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookController.scala]
+PUT     "/ebook/files" "/{id}/content"                                         EbookController.replace : EbookAsset   [features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookController.scala]
+DELETE  "/ebook/files" "/{id}"                                                 EbookController.delete : Unit   [features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookController.scala]
+GET     "/ebook/files" "/{id}"                                                 EbookController.stream : Content   [features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookController.scala]
+HEAD    "/ebook/files" "/{id}"                                                 EbookController.head : Content   [features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookController.scala]
+GET     "/ebook/files" "/{id}/download"                                        EbookController.download : Content   [features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookController.scala]
+GET     "/gallery"                                                             GalleryController.list : Page[GalleryImage]   [features/gallery/rest/src/main/scala/com/anjunar/stack/gallery/rest/GalleryController.scala]
+GET     "/gallery" "/{id}"                                                     GalleryController.read : GalleryImage   [features/gallery/rest/src/main/scala/com/anjunar/stack/gallery/rest/GalleryController.scala]
+POST    "/gallery"                                                             GalleryController.create : GalleryImage   [features/gallery/rest/src/main/scala/com/anjunar/stack/gallery/rest/GalleryController.scala]
+PUT     "/gallery" "/{id}"                                                     GalleryController.update : GalleryImage   [features/gallery/rest/src/main/scala/com/anjunar/stack/gallery/rest/GalleryController.scala]
+DELETE  "/gallery" "/{id}"                                                     GalleryController.delete : Unit   [features/gallery/rest/src/main/scala/com/anjunar/stack/gallery/rest/GalleryController.scala]
+GET     "/content/structured/gallery-collection" "/slot/{id}"                  StructuredGalleryCollectionController.public : GalleryCollectionSectionContent   [features/gallery/rest/src/main/scala/com/anjunar/stack/gallery/rest/StructuredGalleryCollectionController.scala]
+GET     "/content/structured/gallery-collection" "/slot/{id}/editor"           StructuredGalleryCollectionController.editorSlot : GalleryCollectionSectionContent   [features/gallery/rest/src/main/scala/com/anjunar/stack/gallery/rest/StructuredGalleryCollectionController.scala]
+PUT     "/content/structured/gallery-collection" "/{id}"                       StructuredGalleryCollectionController.update : GalleryCollectionSectionContent   [features/gallery/rest/src/main/scala/com/anjunar/stack/gallery/rest/StructuredGalleryCollectionController.scala]
+GET     "/content/structured/google-reviews" "/slot/{id}"                      StructuredGoogleReviewsController.public : GoogleReviewsSectionContent   [features/google/rest/src/main/scala/com/anjunar/stack/content/google/rest/StructuredGoogleReviewsController.scala]
+GET     "/content/structured/google-reviews" "/slot/{id}/editor"               StructuredGoogleReviewsController.editor : GoogleReviewsSectionContent   [features/google/rest/src/main/scala/com/anjunar/stack/content/google/rest/StructuredGoogleReviewsController.scala]
+PUT     "/content/structured/google-reviews" "/{id}"                           StructuredGoogleReviewsController.update : GoogleReviewsSectionContent   [features/google/rest/src/main/scala/com/anjunar/stack/content/google/rest/StructuredGoogleReviewsController.scala]
+GET     "/v1/accounts"                                                         GoogleAccountsApi.accounts : GoogleAccountsResponse   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleAccountsApi.scala]
+GET     "/google/application"                                                  GoogleApplicationController.editor : GoogleApplicationSettings   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleApplicationController.scala]
+PUT     "/google/application" "/{id}"                                          GoogleApplicationController.update : GoogleApplicationSettings   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleApplicationController.scala]
+GET     "/v4/accounts/{account}/locations/{location}/reviews"                  GoogleBusinessProfileApi.reviews : GoogleReviewsResponse   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleBusinessProfileApi.scala]
+GET     "/v1/accounts/{account}/locations"                                     GoogleLocationsApi.locations : GoogleLocationsResponse   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleLocationsApi.scala]
+GET     "/google/login" "start"                                                GoogleLoginController.start : Response   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleLoginController.scala]
+GET     "/google/login" "callback"                                             GoogleLoginController.callback : Response   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleLoginController.scala]
+POST    "/token"                                                               GoogleOAuthApi.refresh : GoogleTokenResponse   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleOAuthApi.scala]
+POST    "/token"                                                               GoogleOAuthApi.exchange : GoogleTokenResponse   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleOAuthApi.scala]
+GET     "/google/oauth"                                                        GoogleOAuthController.status : GoogleConnectionStatus   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleOAuthController.scala]
+POST    "/google/oauth" "start"                                                GoogleOAuthController.start : GoogleAuthorization   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleOAuthController.scala]
+GET     "/google/oauth" "callback"                                             GoogleOAuthController.callback : Response   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleOAuthController.scala]
+GET     "/google/oauth" "locations"                                            GoogleOAuthController.locations : GoogleLocations   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleOAuthController.scala]
+DELETE  "/google/oauth"                                                        GoogleOAuthController.disconnect : Unit   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleOAuthController.scala]
+GET     "/google/reviews"                                                      GoogleReviewsController.published : GoogleReviews   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleReviewsController.scala]
+GET     "/google/reviews" "/all"                                               GoogleReviewsController.all : GoogleReviews   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleReviewsController.scala]
+GET     "/google/reviews" "/settings"                                          GoogleReviewsController.settings : GoogleReviewsSettings   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleReviewsController.scala]
+PUT     "/google/reviews" "/settings/{id}"                                     GoogleReviewsController.updateSettings : GoogleReviewsSettings   [features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleReviewsController.scala]
+POST    "/group/seats" "/products/{id}"                                        GroupSeatsController.book : GroupSeat   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupSeatsController.scala]
+POST    "/group/seats" "/products/{id}/enrol"                                  GroupSeatsController.enrol : GroupSeat   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupSeatsController.scala]
+GET     "/group/seats" "/mine"                                                 GroupSeatsController.mine : Page[GroupSeat]   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupSeatsController.scala]
+GET     "/group/seats"                                                         GroupSeatsController.list : Page[GroupSeat]   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupSeatsController.scala]
+GET     "/group/seats" "/{id}"                                                 GroupSeatsController.read : GroupSeat   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupSeatsController.scala]
+POST    "/group/seats" "/{id}/cancel"                                          GroupSeatsController.cancel : GroupSeat   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupSeatsController.scala]
+POST    "/group/seats" "/{id}/release"                                         GroupSeatsController.release : GroupSeat   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupSeatsController.scala]
+GET     "/group/terms"                                                         GroupTermsController.list : Page[GroupTerms]   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupTermsController.scala]
+GET     "/group/terms" "/offers"                                               GroupTermsController.offers : Page[GroupTerms]   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupTermsController.scala]
+GET     "/group/terms" "/products/{id}"                                        GroupTermsController.read : GroupTerms   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupTermsController.scala]
+POST    "/group/terms" "/products/{id}/prepare"                                GroupTermsController.prepare : GroupTerms   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupTermsController.scala]
+POST    "/group/terms" "/products/{id}/repeat"                                 GroupTermsController.repeat : GroupTerms   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupTermsController.scala]
+PUT     "/group/terms" "/{id}"                                                 GroupTermsController.update : GroupTerms   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupTermsController.scala]
+POST    "/group/waiting" "/products/{id}"                                      GroupWaitingController.join : GroupWaiting   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupWaitingController.scala]
+GET     "/group/waiting" "/mine"                                               GroupWaitingController.mine : Page[GroupWaiting]   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupWaitingController.scala]
+GET     "/group/waiting"                                                       GroupWaitingController.list : Page[GroupWaiting]   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupWaitingController.scala]
+POST    "/group/waiting" "/{id}/leave"                                         GroupWaitingController.remove : GroupWaiting   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupWaitingController.scala]
+GET     "/content/structured/group-offer" "/slot/{id}"                         StructuredGroupOfferController.public : GroupOfferSectionContent   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/StructuredGroupOfferController.scala]
+GET     "/content/structured/group-offer" "/slot/{id}/editor"                  StructuredGroupOfferController.editorSlot : GroupOfferSectionContent   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/StructuredGroupOfferController.scala]
+PUT     "/content/structured/group-offer" "/{id}"                              StructuredGroupOfferController.update : GroupOfferSectionContent   [features/group/rest/src/main/scala/com/anjunar/stack/group/rest/StructuredGroupOfferController.scala]
+GET     "/content/structured/inquiry-form" "/slot/{id}"                        StructuredInquiryFormController.public : InquiryFormSectionContent   [features/inquiry/rest/src/main/scala/com/anjunar/stack/content/inquiry/rest/StructuredInquiryFormController.scala]
+GET     "/content/structured/inquiry-form" "/slot/{id}/editor"                 StructuredInquiryFormController.editor : InquiryFormSectionContent   [features/inquiry/rest/src/main/scala/com/anjunar/stack/content/inquiry/rest/StructuredInquiryFormController.scala]
+PUT     "/content/structured/inquiry-form" "/{id}"                             StructuredInquiryFormController.update : InquiryFormSectionContent   [features/inquiry/rest/src/main/scala/com/anjunar/stack/content/inquiry/rest/StructuredInquiryFormController.scala]
+POST    "/content/structured/inquiry-form" "/{id}/fields"                      StructuredInquiryFormController.add : Unit   [features/inquiry/rest/src/main/scala/com/anjunar/stack/content/inquiry/rest/StructuredInquiryFormController.scala]
+PUT     "/content/structured/inquiry-form" "/fields/{id}"                      StructuredInquiryFormController.updateItem : InquiryField   [features/inquiry/rest/src/main/scala/com/anjunar/stack/content/inquiry/rest/StructuredInquiryFormController.scala]
+PUT     "/content/structured/inquiry-form" "/fields/{id}/position/{position}"  StructuredInquiryFormController.move : Unit   [features/inquiry/rest/src/main/scala/com/anjunar/stack/content/inquiry/rest/StructuredInquiryFormController.scala]
+DELETE  "/content/structured/inquiry-form" "/fields/{id}"                      StructuredInquiryFormController.remove : Unit   [features/inquiry/rest/src/main/scala/com/anjunar/stack/content/inquiry/rest/StructuredInquiryFormController.scala]
+POST    "/inquiries" "/slot/{id}"                                              InquiriesController.submit : Unit   [features/inquiry/rest/src/main/scala/com/anjunar/stack/inquiry/rest/InquiriesController.scala]
+GET     "/inquiries"                                                           InquiriesController.list : Page[Inquiry]   [features/inquiry/rest/src/main/scala/com/anjunar/stack/inquiry/rest/InquiriesController.scala]
+GET     "/inquiries" "/{id}"                                                   InquiriesController.read : Inquiry   [features/inquiry/rest/src/main/scala/com/anjunar/stack/inquiry/rest/InquiriesController.scala]
+PUT     "/inquiries" "/{id}"                                                   InquiriesController.update : Inquiry   [features/inquiry/rest/src/main/scala/com/anjunar/stack/inquiry/rest/InquiriesController.scala]
+DELETE  "/inquiries" "/{id}"                                                   InquiriesController.delete : Unit   [features/inquiry/rest/src/main/scala/com/anjunar/stack/inquiry/rest/InquiriesController.scala]
+GET     "/mail/messages"                                                       MailMessagesController.list : Page[MailMessageView]   [features/mail/rest/src/main/scala/com/anjunar/stack/mail/rest/MailMessagesController.scala]
+GET     "/mail/messages" "/{id}/attempts"                                      MailMessagesController.attempts : Table[MailAttemptView]   [features/mail/rest/src/main/scala/com/anjunar/stack/mail/rest/MailMessagesController.scala]
+GET     "/mail/templates"                                                      MailTemplatesController.list : util.List[MailTemplate]   [features/mail/rest/src/main/scala/com/anjunar/stack/mail/rest/MailTemplatesController.scala]
+GET     "/mail/templates" "/{id}"                                              MailTemplatesController.read : MailTemplate   [features/mail/rest/src/main/scala/com/anjunar/stack/mail/rest/MailTemplatesController.scala]
+GET     "/mail/templates" "/defaults/{key}/{locale}"                           MailTemplatesController.readDefault : MailTemplate   [features/mail/rest/src/main/scala/com/anjunar/stack/mail/rest/MailTemplatesController.scala]
+POST    "/mail/templates"                                                      MailTemplatesController.create : MailTemplate   [features/mail/rest/src/main/scala/com/anjunar/stack/mail/rest/MailTemplatesController.scala]
+PUT     "/mail/templates" "/{id}"                                              MailTemplatesController.update : MailTemplate   [features/mail/rest/src/main/scala/com/anjunar/stack/mail/rest/MailTemplatesController.scala]
+POST    "/mail/templates" "/{id}/publish"                                      MailTemplatesController.publish : MailTemplate   [features/mail/rest/src/main/scala/com/anjunar/stack/mail/rest/MailTemplatesController.scala]
+POST    "/mcp/link" "claim"                                                    McpLinkController.claim : Response   [features/mcp/rest/src/main/scala/com/anjunar/stack/mcp/rest/McpLinkController.scala]
+GET     "/mcp/link" "pending/{id}"                                             McpLinkController.pending : McpLoginAttempt   [features/mcp/rest/src/main/scala/com/anjunar/stack/mcp/rest/McpLinkController.scala]
+POST    "/mcp/link" "pending/{id}/approve"                                     McpLinkController.approve : McpLoginAttempt   [features/mcp/rest/src/main/scala/com/anjunar/stack/mcp/rest/McpLinkController.scala]
+POST    "/mcp/link" "pending/{id}/cancel"                                      McpLinkController.cancel : Unit   [features/mcp/rest/src/main/scala/com/anjunar/stack/mcp/rest/McpLinkController.scala]
+GET     "/mcp/link" "preview/{ticket}"                                         McpLinkController.preview : Response   [features/mcp/rest/src/main/scala/com/anjunar/stack/mcp/rest/McpLinkController.scala]
+GET     "/mcp/link" "server"                                                   McpLinkController.server : McpServerAddress   [features/mcp/rest/src/main/scala/com/anjunar/stack/mcp/rest/McpLinkController.scala]
+GET     "/mcp/link" "connections"                                              McpLinkController.connections : util.List[McpConnection]   [features/mcp/rest/src/main/scala/com/anjunar/stack/mcp/rest/McpLinkController.scala]
+DELETE  "/mcp/link" "connections/{id}"                                         McpLinkController.revoke : Unit   [features/mcp/rest/src/main/scala/com/anjunar/stack/mcp/rest/McpLinkController.scala]
+POST    "/core/media"                                                          MediaController.upload : UploadedMedia   [features/media/rest/src/main/scala/com/anjunar/stack/media/rest/MediaController.scala]
+POST    "/core/media"                                                          MediaController.store : UploadedMedia   [features/media/rest/src/main/scala/com/anjunar/stack/media/rest/MediaController.scala]
+POST    "/core/media" "/fetch"                                                 MediaController.fetch : UploadedMedia   [features/media/rest/src/main/scala/com/anjunar/stack/media/rest/MediaController.scala]
+GET     "/core/media" "/{id}"                                                  MediaController.content : Content   [features/media/rest/src/main/scala/com/anjunar/stack/media/rest/MediaController.scala]
+GET     "/core/media" "/{id}/thumbnail"                                        MediaController.thumbnail : Content   [features/media/rest/src/main/scala/com/anjunar/stack/media/rest/MediaController.scala]
+GET     "/core/media" "/{id}/preview"                                          MediaController.preview : Content   [features/media/rest/src/main/scala/com/anjunar/stack/media/rest/MediaController.scala]
+POST    "/analytics" "/events"                                                 AnalyticsEventsController.collect : Unit   [features/monitoring/rest/src/main/scala/com/anjunar/stack/monitoring/analytics/rest/AnalyticsEventsController.scala]
+GET     "/analytics/reports" "/summary"                                        AnalyticsReportsController.summary : JsonObject   [features/monitoring/rest/src/main/scala/com/anjunar/stack/monitoring/analytics/rest/AnalyticsReportsController.scala]
+GET     "/analytics/reports" "/funnel"                                         AnalyticsReportsController.funnel : JsonObject   [features/monitoring/rest/src/main/scala/com/anjunar/stack/monitoring/analytics/rest/AnalyticsReportsController.scala]
+GET     "/core/monitoring" "/mcp"                                              MonitoringController.mcp : String   [features/monitoring/rest/src/main/scala/com/anjunar/stack/monitoring/rest/MonitoringController.scala]
+GET     "/core/monitoring" "/logs"                                             MonitoringController.logs : JsonArray   [features/monitoring/rest/src/main/scala/com/anjunar/stack/monitoring/rest/MonitoringController.scala]
+GET     "/core/monitoring" "/requests"                                         MonitoringController.requests : JsonArray   [features/monitoring/rest/src/main/scala/com/anjunar/stack/monitoring/rest/MonitoringController.scala]
+GET     "/content/structured/mixcloud" "/slot/{id}"                            StructuredMixcloudController.public : MixcloudSectionContent   [features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredMixcloudController.scala]
+GET     "/content/structured/mixcloud" "/slot/{id}/editor"                     StructuredMixcloudController.editorSlot : MixcloudSectionContent   [features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredMixcloudController.scala]
+PUT     "/content/structured/mixcloud" "/{id}"                                 StructuredMixcloudController.update : MixcloudSectionContent   [features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredMixcloudController.scala]
+GET     "/content/structured/music-catalogue" "/slot/{id}"                     StructuredMusicCatalogueController.public : MusicCatalogueSectionContent   [features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredMusicCatalogueController.scala]
+GET     "/content/structured/music-catalogue" "/slot/{id}/editor"              StructuredMusicCatalogueController.editorSlot : MusicCatalogueSectionContent   [features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredMusicCatalogueController.scala]
+PUT     "/content/structured/music-catalogue" "/{id}"                          StructuredMusicCatalogueController.update : MusicCatalogueSectionContent   [features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredMusicCatalogueController.scala]
+GET     "/content/structured/releases" "/slot/{id}"                            StructuredReleasesController.public : ReleasesSectionContent   [features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredReleasesController.scala]
+GET     "/content/structured/releases" "/slot/{id}/editor"                     StructuredReleasesController.editor : ReleasesSectionContent   [features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredReleasesController.scala]
+PUT     "/content/structured/releases" "/{id}"                                 StructuredReleasesController.update : ReleasesSectionContent   [features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredReleasesController.scala]
+GET     "{username}/cloudcasts/"                                               MixcloudApi.cloudcasts : MixcloudCloudcasts   [features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudApi.scala]
+GET     "{username}/playlists/{playlist}/cloudcasts/"                          MixcloudApi.playlist : MixcloudCloudcasts   [features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudApi.scala]
+GET     "{username}/{slug}/"                                                   MixcloudApi.cloudcast : MixcloudCloudcast   [features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudApi.scala]
+GET     "/mixcloud"                                                            MixcloudController.channel : MixcloudChannel   [features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudController.scala]
+PUT     "/mixcloud" "/{id}"                                                    MixcloudController.update : MixcloudChannel   [features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudController.scala]
+GET     "/mixcloud" "/radio"                                                   MixcloudController.radio : MixcloudRadio   [features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudController.scala]
+GET     "/mixcloud" "/radio/description"                                       MixcloudController.description : MixDescription   [features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudController.scala]
+GET     "/mixcloud" "/radio/cover"                                             MixcloudController.cover : Content   [features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudController.scala]
+POST    "/music/audio"                                                         AudioController.upload : Audio   [features/music/rest/src/main/scala/com/anjunar/stack/music/rest/AudioController.scala]
+GET     "/music/releases"                                                      ReleasesController.list : Page[Release]   [features/music/rest/src/main/scala/com/anjunar/stack/music/rest/ReleasesController.scala]
+GET     "/music/releases" "/{id}"                                              ReleasesController.read : Release   [features/music/rest/src/main/scala/com/anjunar/stack/music/rest/ReleasesController.scala]
+POST    "/music/releases"                                                      ReleasesController.create : Release   [features/music/rest/src/main/scala/com/anjunar/stack/music/rest/ReleasesController.scala]
+PUT     "/music/releases" "/{id}"                                              ReleasesController.update : Release   [features/music/rest/src/main/scala/com/anjunar/stack/music/rest/ReleasesController.scala]
+DELETE  "/music/releases" "/{id}"                                              ReleasesController.delete : Unit   [features/music/rest/src/main/scala/com/anjunar/stack/music/rest/ReleasesController.scala]
+GET     "/newsletter/campaigns"                                                NewsletterCampaignsController.list : Page[NewsletterCampaign]   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterCampaignsController.scala]
+GET     "/newsletter/campaigns" "/{id}"                                        NewsletterCampaignsController.read : NewsletterCampaign   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterCampaignsController.scala]
+POST    "/newsletter/campaigns"                                                NewsletterCampaignsController.create : NewsletterCampaign   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterCampaignsController.scala]
+PUT     "/newsletter/campaigns" "/{id}"                                        NewsletterCampaignsController.update : NewsletterCampaign   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterCampaignsController.scala]
+POST    "/newsletter/campaigns" "/{id}/schedule"                               NewsletterCampaignsController.schedule : NewsletterCampaign   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterCampaignsController.scala]
+POST    "/newsletter/campaigns" "/{id}/cancel"                                 NewsletterCampaignsController.cancel : NewsletterCampaign   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterCampaignsController.scala]
+POST    "/newsletter/campaigns" "/{id}/test"                                   NewsletterCampaignsController.testMail : Unit   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterCampaignsController.scala]
+GET     "/newsletter/options"                                                  NewsletterOptionsController.read : NewsletterOptionsView   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterOptionsController.scala]
+GET     "/newsletter" "/statement"                                             NewsletterPublicController.statement : NewsletterPublicStatement   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterPublicController.scala]
+POST    "/newsletter" "/signup"                                                NewsletterPublicController.signup : Unit   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterPublicController.scala]
+POST    "/newsletter" "/confirm"                                               NewsletterPublicController.confirm : Unit   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterPublicController.scala]
+POST    "/newsletter" "/unsubscribe"                                           NewsletterPublicController.unsubscribe : Unit   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterPublicController.scala]
+GET     "/newsletter/sequences"                                                NewsletterSequencesController.list : Page[NewsletterSequence]   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+GET     "/newsletter/sequences" "/{id}"                                        NewsletterSequencesController.read : NewsletterSequence   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+POST    "/newsletter/sequences"                                                NewsletterSequencesController.create : NewsletterSequence   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+PUT     "/newsletter/sequences" "/{id}"                                        NewsletterSequencesController.update : NewsletterSequence   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+POST    "/newsletter/sequences" "/{id}/steps"                                  NewsletterSequencesController.addStep : NewsletterSequence   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+PUT     "/newsletter/sequences" "/{id}/steps/{stepId}"                         NewsletterSequencesController.updateStep : NewsletterSequence   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+POST    "/newsletter/sequences" "/{id}/activate"                               NewsletterSequencesController.activate : NewsletterSequence   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+POST    "/newsletter/sequences" "/{id}/deactivate"                             NewsletterSequencesController.deactivate : NewsletterSequence   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+POST    "/newsletter/sequences" "/{id}/enroll/{consentId}"                     NewsletterSequencesController.enroll : Unit   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+GET     "/newsletter/sequences" "/{id}/enrollments"                            NewsletterSequencesController.enrollments : Table[NewsletterEnrollmentView]   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+POST    "/newsletter/sequences" "/{id}/enrollments/{enrollmentId}/stop"        NewsletterSequencesController.stopEnrollment : Unit   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala]
+GET     "/newsletter/statements"                                               NewsletterStatementsController.list : Page[NewsletterStatement]   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterStatementsController.scala]
+POST    "/newsletter/statements"                                               NewsletterStatementsController.create : NewsletterStatement   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterStatementsController.scala]
+PUT     "/newsletter/statements" "/{id}"                                       NewsletterStatementsController.update : NewsletterStatement   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterStatementsController.scala]
+GET     "/newsletter/statistics"                                               NewsletterStatisticsController.read : NewsletterStatistics   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterStatisticsController.scala]
+GET     "/newsletter/subscriptions"                                            NewsletterSubscriptionsController.list : Page[NewsletterSubscriptionView]   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSubscriptionsController.scala]
+POST    "/newsletter/subscriptions" "/{id}/revoke"                             NewsletterSubscriptionsController.revoke : NewsletterSubscriptionView   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSubscriptionsController.scala]
+GET     "/content/structured/newsletter-signup" "/slot/{id}"                   StructuredNewsletterSignupController.public : NewsletterSignupSectionContent   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/StructuredNewsletterSignupController.scala]
+GET     "/content/structured/newsletter-signup" "/slot/{id}/editor"            StructuredNewsletterSignupController.editorSlot : NewsletterSignupSectionContent   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/StructuredNewsletterSignupController.scala]
+PUT     "/content/structured/newsletter-signup" "/{id}"                        StructuredNewsletterSignupController.update : NewsletterSignupSectionContent   [features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/StructuredNewsletterSignupController.scala]
+GET     "/content/structured/offers" "/slot/{id}"                              StructuredOffersController.public : OffersSectionContent   [features/offerings/rest/src/main/scala/com/anjunar/stack/content/offerings/rest/StructuredOffersController.scala]
+GET     "/content/structured/offers" "/{id}"                                   StructuredOffersController.editor : OffersSectionContent   [features/offerings/rest/src/main/scala/com/anjunar/stack/content/offerings/rest/StructuredOffersController.scala]
+GET     "/content/structured/offers" "/slot/{id}/editor"                       StructuredOffersController.editorSlot : OffersSectionContent   [features/offerings/rest/src/main/scala/com/anjunar/stack/content/offerings/rest/StructuredOffersController.scala]
+PUT     "/content/structured/offers" "/{id}"                                   StructuredOffersController.update : OffersSectionContent   [features/offerings/rest/src/main/scala/com/anjunar/stack/content/offerings/rest/StructuredOffersController.scala]
+GET     "/offerings"                                                           OfferingsController.list : Page[Offering]   [features/offerings/rest/src/main/scala/com/anjunar/stack/offerings/rest/OfferingsController.scala]
+GET     "/offerings" "/slug/{slug}"                                            OfferingsController.bySlug : Offering   [features/offerings/rest/src/main/scala/com/anjunar/stack/offerings/rest/OfferingsController.scala]
+GET     "/offerings" "/{id}"                                                   OfferingsController.read : Offering   [features/offerings/rest/src/main/scala/com/anjunar/stack/offerings/rest/OfferingsController.scala]
+POST    "/offerings"                                                           OfferingsController.create : Offering   [features/offerings/rest/src/main/scala/com/anjunar/stack/offerings/rest/OfferingsController.scala]
+PUT     "/offerings" "/{id}"                                                   OfferingsController.update : Offering   [features/offerings/rest/src/main/scala/com/anjunar/stack/offerings/rest/OfferingsController.scala]
+DELETE  "/offerings" "/{id}"                                                   OfferingsController.delete : Unit   [features/offerings/rest/src/main/scala/com/anjunar/stack/offerings/rest/OfferingsController.scala]
+GET     "/payments/checkouts"                                                  CheckoutController.list : Page[CheckoutView]   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/CheckoutController.scala]
+GET     "/payments/checkouts" "/admin"                                         CheckoutController.adminList : Page[CheckoutView]   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/CheckoutController.scala]
+GET     "/payments/checkouts" "/availability"                                  CheckoutController.availability : CheckoutAvailability   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/CheckoutController.scala]
+POST    "/payments/checkouts"                                                  CheckoutController.create : CheckoutView   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/CheckoutController.scala]
+GET     "/payments/checkouts" "/{id}"                                          CheckoutController.status : CheckoutView   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/CheckoutController.scala]
+POST    "/payments/checkouts" "/{id}/cancel"                                   CheckoutController.cancel : CheckoutView   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/CheckoutController.scala]
+POST    "/payments/checkouts" "/{id}/return"                                   CheckoutController.returned : CheckoutView   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/CheckoutController.scala]
+POST    "/payments/checkouts" "/{id}/reconcile"                                CheckoutController.reconcile : CheckoutView   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/CheckoutController.scala]
+POST    "/payments/checkouts" "/{id}/refund"                                   CheckoutController.refund : CheckoutView   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/CheckoutController.scala]
+GET     "/payments/paypal/settings"                                            PayPalSettingsController.editor : PayPalSettingsView   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/PayPalSettingsController.scala]
+PUT     "/payments/paypal/settings"                                            PayPalSettingsController.save : PayPalSettingsView   [features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/PayPalSettingsController.scala]
+GET     "/profile"                                                             ProfileController.read : SiteProfile   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/ProfileController.scala]
+PUT     "/profile" "/{id}"                                                     ProfileController.update : SiteProfile   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/ProfileController.scala]
+GET     "/profile" "/biography"                                                ProfileController.biography : Biography   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/ProfileController.scala]
+GET     "/profile" "/biography/editor"                                         ProfileController.biographyEditor : Biography   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/ProfileController.scala]
+PUT     "/profile" "/biography/{id}"                                           ProfileController.updateBiography : Biography   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/ProfileController.scala]
+GET     "/profile/pictures" "/{key}"                                           ProfilePictureController.read : ProfilePicture   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/ProfilePictureController.scala]
+GET     "/profile/pictures" "/editor/{key}"                                    ProfilePictureController.editor : ProfilePicture   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/ProfilePictureController.scala]
+PUT     "/profile/pictures" "/{id}"                                            ProfilePictureController.update : ProfilePicture   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/ProfilePictureController.scala]
+GET     "/content/structured/profile-biography" "/slot/{id}"                   StructuredProfileBiographyController.public : ProfileBiographySectionContent   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/StructuredProfileBiographyController.scala]
+GET     "/content/structured/profile-biography" "/slot/{id}/editor"            StructuredProfileBiographyController.editorSlot : ProfileBiographySectionContent   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/StructuredProfileBiographyController.scala]
+PUT     "/content/structured/profile-biography" "/{id}"                        StructuredProfileBiographyController.update : ProfileBiographySectionContent   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/StructuredProfileBiographyController.scala]
+GET     "/content/structured/profile-contact" "/slot/{id}"                     StructuredProfileContactController.public : ProfileContactSectionContent   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/StructuredProfileContactController.scala]
+GET     "/content/structured/profile-contact" "/slot/{id}/editor"              StructuredProfileContactController.editorSlot : ProfileContactSectionContent   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/StructuredProfileContactController.scala]
+PUT     "/content/structured/profile-contact" "/{id}"                          StructuredProfileContactController.update : ProfileContactSectionContent   [features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/StructuredProfileContactController.scala]
+GET     "/content/structured/schedule-booking" "/slot/{id}"                    StructuredScheduleBookingController.public : ScheduleBookingSectionContent   [features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleBookingController.scala]
+GET     "/content/structured/schedule-booking" "/slot/{id}/editor"             StructuredScheduleBookingController.editorSlot : ScheduleBookingSectionContent   [features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleBookingController.scala]
+PUT     "/content/structured/schedule-booking" "/{id}"                         StructuredScheduleBookingController.update : ScheduleBookingSectionContent   [features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleBookingController.scala]
+GET     "/content/structured/schedule-calendar" "/slot/{id}"                   StructuredScheduleCalendarController.public : ScheduleCalendarSectionContent   [features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleCalendarController.scala]
+GET     "/content/structured/schedule-calendar" "/slot/{id}/editor"            StructuredScheduleCalendarController.editorSlot : ScheduleCalendarSectionContent   [features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleCalendarController.scala]
+PUT     "/content/structured/schedule-calendar" "/{id}"                        StructuredScheduleCalendarController.update : ScheduleCalendarSectionContent   [features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleCalendarController.scala]
+GET     "/content/structured/schedule" "/slot/{id}"                            StructuredScheduleController.public : ScheduleSectionContent   [features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleController.scala]
+GET     "/content/structured/schedule" "/slot/{id}/editor"                     StructuredScheduleController.editor : ScheduleSectionContent   [features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleController.scala]
+PUT     "/content/structured/schedule" "/{id}"                                 StructuredScheduleController.update : ScheduleSectionContent   [features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleController.scala]
+POST    "/schedule/booking-requests"                                           BookingRequestsController.submit : Unit   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/BookingRequestsController.scala]
+GET     "/schedule/booking-requests"                                           BookingRequestsController.list : Page[BookingRequest]   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/BookingRequestsController.scala]
+PUT     "/schedule/booking-requests" "/{id}"                                   BookingRequestsController.update : BookingRequest   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/BookingRequestsController.scala]
+DELETE  "/schedule/booking-requests" "/{id}"                                   BookingRequestsController.delete : Unit   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/BookingRequestsController.scala]
+POST    "/schedule/booking-requests" "/{id}/event"                             BookingRequestsController.createEvent : ScheduleEvent   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/BookingRequestsController.scala]
+GET     "/schedule/events"                                                     ScheduleEventsController.list : Page[ScheduleEvent]   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleEventsController.scala]
+GET     "/schedule/events" "/{id}"                                             ScheduleEventsController.read : ScheduleEvent   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleEventsController.scala]
+GET     "/schedule/events" "/{id}/editor"                                      ScheduleEventsController.editor : ScheduleEvent   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleEventsController.scala]
+POST    "/schedule/events"                                                     ScheduleEventsController.create : ScheduleEvent   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleEventsController.scala]
+PUT     "/schedule/events" "/{id}"                                             ScheduleEventsController.update : ScheduleEvent   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleEventsController.scala]
+DELETE  "/schedule/events" "/{id}"                                             ScheduleEventsController.delete : Unit   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleEventsController.scala]
+GET     "/schedule/series"                                                     ScheduleSeriesController.list : Page[ScheduleSeries]   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleSeriesController.scala]
+GET     "/schedule/series" "/{id}"                                             ScheduleSeriesController.read : ScheduleSeries   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleSeriesController.scala]
+POST    "/schedule/series"                                                     ScheduleSeriesController.create : ScheduleSeries   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleSeriesController.scala]
+PUT     "/schedule/series" "/{id}"                                             ScheduleSeriesController.update : ScheduleSeries   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleSeriesController.scala]
+DELETE  "/schedule/series" "/{id}"                                             ScheduleSeriesController.delete : Unit   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleSeriesController.scala]
+POST    "/schedule/twitch-sync"                                                TwitchScheduleSyncController.sync : TwitchScheduleSyncResult   [features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/TwitchScheduleSyncController.scala]
+GET     "/shop/library"                                                        ShopLibraryController.mine : util.List[ShopLibraryItem]   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopLibraryController.scala]
+GET     "/shop/products"                                                       ShopProductsController.list : Page[ShopProduct]   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopProductsController.scala]
+GET     "/shop/products" "/{id}"                                               ShopProductsController.read : ShopProduct   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopProductsController.scala]
+GET     "/shop/products" "/{id}/editor"                                        ShopProductsController.editor : ShopProduct   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopProductsController.scala]
+POST    "/shop/products"                                                       ShopProductsController.create : ShopProduct   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopProductsController.scala]
+PUT     "/shop/products" "/{id}"                                               ShopProductsController.update : ShopProduct   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopProductsController.scala]
+POST    "/shop/products" "/{id}/claim"                                         ShopProductsController.claim : ShopProduct   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopProductsController.scala]
+DELETE  "/shop/products" "/{id}"                                               ShopProductsController.delete : Unit   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopProductsController.scala]
+GET     "/shop/resources"                                                      ShopResourcesController.resources : util.List[ShopResourceView]   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopResourcesController.scala]
+GET     "/shop/shops"                                                          ShopsController.list : Page[Shop]   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopsController.scala]
+GET     "/shop/shops" "/{id}"                                                  ShopsController.read : Shop   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopsController.scala]
+POST    "/shop/shops"                                                          ShopsController.create : Shop   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopsController.scala]
+PUT     "/shop/shops" "/{id}"                                                  ShopsController.update : Shop   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopsController.scala]
+DELETE  "/shop/shops" "/{id}"                                                  ShopsController.delete : Unit   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopsController.scala]
+GET     "/content/structured/shop-products" "/slot/{id}"                       StructuredShopProductsController.public : ShopProductsSectionContent   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/StructuredShopProductsController.scala]
+GET     "/content/structured/shop-products" "/slot/{id}/editor"                StructuredShopProductsController.editorSlot : ShopProductsSectionContent   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/StructuredShopProductsController.scala]
+PUT     "/content/structured/shop-products" "/{id}"                            StructuredShopProductsController.update : ShopProductsSectionContent   [features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/StructuredShopProductsController.scala]
+GET     "/support/requirements"                                                RequirementsController.list : Page[RequirementDraft]   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/RequirementsController.scala]
+GET     "/support/requirements" "{id}"                                         RequirementsController.read : RequirementDraft   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/RequirementsController.scala]
+POST    "/support/requirements"                                                RequirementsController.create : RequirementDraft   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/RequirementsController.scala]
+PUT     "/support/requirements" "{id}"                                         RequirementsController.update : RequirementDraft   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/RequirementsController.scala]
+GET     "/support/requirements" "{id}/markdown"                                RequirementsController.markdown : RequirementDraft   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/RequirementsController.scala]
+GET     "/support"                                                             TicketsController.list : TicketListView   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/TicketsController.scala]
+GET     "/support" "/admin"                                                    TicketsController.adminList : TicketListView   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/TicketsController.scala]
+POST    "/support"                                                             TicketsController.create : TicketView   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/TicketsController.scala]
+GET     "/support" "/{id}"                                                     TicketsController.detail : TicketView   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/TicketsController.scala]
+PUT     "/support" "/{id}"                                                     TicketsController.update : TicketView   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/TicketsController.scala]
+GET     "/support" "/admin/{id}"                                               TicketsController.adminDetail : TicketView   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/TicketsController.scala]
+POST    "/support" "/{id}/comments"                                            TicketsController.comment : TicketView   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/TicketsController.scala]
+POST    "/support" "/{id}/status/{status}"                                     TicketsController.status : TicketView   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/TicketsController.scala]
+GET     "/support" "/media/{id}"                                               TicketsController.media : Content   [features/support/rest/src/main/scala/com/anjunar/stack/support/rest/TicketsController.scala]
+GET     "/core/avv"                                                            AvvController.status : JsonObject   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/AvvController.scala]
+GET     "/core/avv" "/document"                                                AvvController.document : Content   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/AvvController.scala]
+POST    "/core/avv" "/accept"                                                  AvvController.accept : JsonObject   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/AvvController.scala]
+GET     "/core/avv" "/history"                                                 AvvController.history : JsonObject   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/AvvController.scala]
+GET     "/core/avv" "/history/{id}/document"                                   AvvController.acceptedDocument : Content   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/AvvController.scala]
+GET     "/core/properties/property" "/{ownerId}/{propertyName}"                ManagedPropertyController.readByOwner : ManagedProperty   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/ManagedPropertyController.scala]
+GET     "/core/properties/property" "/{id}"                                    ManagedPropertyController.read : ManagedProperty   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/ManagedPropertyController.scala]
+PUT     "/core/properties/property" "/{id}"                                    ManagedPropertyController.update : ManagedProperty   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/ManagedPropertyController.scala]
+GET     "/core/marketing"                                                      MarketingController.setup : MarketingSetup   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/MarketingController.scala]
+GET     "/core/settings" "/site"                                               SettingsController.site : SiteSettings   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/SettingsController.scala]
+PUT     "/core/settings" "/site/{id}"                                          SettingsController.updateSite : SiteSettings   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/SettingsController.scala]
+GET     "/core/settings" "/system"                                             SettingsController.system : SystemSettings   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/SettingsController.scala]
+PUT     "/core/settings" "/system/{id}"                                        SettingsController.updateSystem : SystemSettings   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/SettingsController.scala]
+GET     "/core/users/takeover" "/sites"                                        TakeoverController.sites : JsonArray   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/TakeoverController.scala]
+GET     "/core/users/takeover" "/sites/{site}/users"                           TakeoverController.users : JsonObject   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/TakeoverController.scala]
+POST    "/core/users/takeover" "/sites/{site}/users/{id}"                      TakeoverController.start : JsonObject   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/TakeoverController.scala]
+GET     "/core/users/takeover" "/redeem/{token}"                               TakeoverController.redeem : Response   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/TakeoverController.scala]
+GET     "/core/users/takeover"                                                 TakeoverController.status : JsonObject   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/TakeoverController.scala]
+POST    "/core/users/takeover" "/administrator"                                TakeoverController.grantAdministrator : JsonObject   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/TakeoverController.scala]
+GET     "/core/users/administration"                                           UserAdministrationController.list : Page[AdministeredUserRow]   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserAdministrationController.scala]
+POST    "/core/users/administration" "/{id}/administrator"                     UserAdministrationController.grantAdministrator : AdministeredUserRow   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserAdministrationController.scala]
+DELETE  "/core/users/administration" "/{id}/administrator"                     UserAdministrationController.revokeAdministrator : AdministeredUserRow   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserAdministrationController.scala]
+POST    "/core/users/administration" "/{id}/confirmation"                      UserAdministrationController.confirm : AdministeredUserRow   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserAdministrationController.scala]
+POST    "/core/users/administration" "/{id}/lock"                              UserAdministrationController.lock : AdministeredUserRow   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserAdministrationController.scala]
+DELETE  "/core/users/administration" "/{id}/lock"                              UserAdministrationController.unlock : AdministeredUserRow   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserAdministrationController.scala]
+GET     "/core/users/user" "/{id}"                                             UserController.read : User   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserController.scala]
+PUT     "/core/users/user" "/{id}"                                             UserController.update : User   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserController.scala]
+DELETE  "/core/users/user" "/{id}"                                             UserController.delete : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserController.scala]
+GET     "/core/users"                                                          UsersController.list : Page[UserRow]   [features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UsersController.scala]
+POST    "/security/confirm"                                                    ConfirmController.confirm : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/ConfirmController.scala]
+POST    "/security/confirm" "/link"                                            ConfirmController.confirmLink : EmailConfirmationResult   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/ConfirmController.scala]
+POST    "/security/confirm" "/resend"                                          ConfirmController.resend : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/ConfirmController.scala]
+GET     "/security/login/destination"                                          LoginLandingController.destination : JsonObject   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/LoginLandingController.scala]
+POST    "/security/logout"                                                     LogoutController.logout : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/LogoutController.scala]
+POST    "/security/login"                                                      PasswordLoginController.login : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/PasswordLoginController.scala]
+POST    "/security/register"                                                   PasswordRegisterController.register : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/PasswordRegisterController.scala]
+POST    "/security/password-reset" "/request"                                  PasswordResetController.request : Response   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/PasswordResetController.scala]
+POST    "/security/password-reset" "/complete"                                 PasswordResetController.complete : Response   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/PasswordResetController.scala]
+GET     "/security/methods"                                                    SignInMethodsController.methods : SignInMethodsView   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/SignInMethodsController.scala]
+POST    "/security/methods" "/passkey/options"                                 SignInMethodsController.passkeyOptions : Response   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/SignInMethodsController.scala]
+POST    "/security/methods" "/passkey/finish"                                  SignInMethodsController.passkeyFinish : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/SignInMethodsController.scala]
+POST    "/security/methods" "/password/deactivate"                             SignInMethodsController.deactivatePassword : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/SignInMethodsController.scala]
+POST    "/security/methods" "/password/change"                                 SignInMethodsController.changePassword : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/SignInMethodsController.scala]
+GET     "users"                                                                TwitchHelixApi.users : TwitchUsers   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchHelixApi.scala]
+GET     "users"                                                                TwitchHelixApi.usersByLogin : TwitchUsers   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchHelixApi.scala]
+GET     "schedule"                                                             TwitchHelixApi.schedule : TwitchScheduleResponse   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchHelixApi.scala]
+POST    "schedule/segment"                                                     TwitchHelixApi.createSegment : TwitchScheduleResponse   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchHelixApi.scala]
+PATCH   "schedule/segment"                                                     TwitchHelixApi.updateSegment : TwitchScheduleResponse   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchHelixApi.scala]
+DELETE  "schedule/segment"                                                     TwitchHelixApi.deleteSegment : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchHelixApi.scala]
+GET     "/security/twitch" "start"                                             TwitchLoginController.start : Response   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchLoginController.scala]
+GET     "/security/twitch" "callback"                                          TwitchLoginController.callback : Response   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchLoginController.scala]
+POST    "token"                                                                TwitchOAuthApi.token : TwitchToken   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchOAuthApi.scala]
+GET     "validate"                                                             TwitchOAuthApi.validate : TwitchValidatedToken   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchOAuthApi.scala]
+POST    "token"                                                                TwitchOAuthApi.appToken : TwitchToken   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchOAuthApi.scala]
+POST    "/security/login" "/options"                                           WebAuthnLoginController.options : JsonObject   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/WebAuthnLoginController.scala]
+POST    "/security/login" "/finish"                                            WebAuthnLoginController.finish : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/WebAuthnLoginController.scala]
+POST    "/security/register" "/options"                                        WebAuthnRegisterController.options : Response   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/WebAuthnRegisterController.scala]
+POST    "/security/register" "/finish"                                         WebAuthnRegisterController.finish : Unit   [features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/WebAuthnRegisterController.scala]
+GET     "/core/videos" "/{id}/info"                                            VideoPlaybackController.read : VideoAsset   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoPlaybackController.scala]
+POST    "/core/videos" "/{id}/playback"                                        VideoPlaybackController.lease : PlaybackLease   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoPlaybackController.scala]
+GET     "/core/videos" "/{id}/hls/{generation}/{name}"                         VideoPlaybackController.resource : Content   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoPlaybackController.scala]
+HEAD    "/core/videos" "/{id}/hls/{generation}/{name}"                         VideoPlaybackController.head : Content   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoPlaybackController.scala]
+GET     "/core/videos" "/{id}/download"                                        VideoPlaybackController.download : Content   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoPlaybackController.scala]
+GET     "/core/videos" "/{id}/download/audio"                                  VideoPlaybackController.downloadAudio : Content   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoPlaybackController.scala]
+GET     "/core/videos" "/{id}/thumbnail"                                       VideoPlaybackController.thumbnail : Content   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoPlaybackController.scala]
+GET     "/core/videos"                                                         VideoUploadsController.list : Page[VideoAsset]   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoUploadsController.scala]
+POST    "/core/videos"                                                         VideoUploadsController.begin : VideoAsset   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoUploadsController.scala]
+GET     "/core/videos" "/{id}/metadata"                                        VideoUploadsController.metadata : VideoAsset   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoUploadsController.scala]
+PUT     "/core/videos" "/{id}"                                                 VideoUploadsController.update : VideoAsset   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoUploadsController.scala]
+DELETE  "/core/videos" "/{id}"                                                 VideoUploadsController.discard : Unit   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoUploadsController.scala]
+PUT     "/core/videos" "/{id}/chunks"                                          VideoUploadsController.chunk : VideoAsset   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoUploadsController.scala]
+POST    "/core/videos" "/{id}/complete"                                        VideoUploadsController.complete : VideoAsset   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoUploadsController.scala]
+POST    "/core/videos" "/{id}/retry"                                           VideoUploadsController.retry : VideoAsset   [features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoUploadsController.scala]
+

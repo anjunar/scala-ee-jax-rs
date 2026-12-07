@@ -1,0 +1,1569 @@
+# Scala EE JAX-RS — Architecture Document
+
+| | |
+|---|---|
+| Status | Draft 0.3: the first architecture, written on 2026-12-06 at the owner's request, with his decisions of 2026-12-06 and 2026-12-07 on eight of its eighteen questions (E-RS4), revised by the client's part of RS0: the survey of the client (E-RS5) and experiments 1, 2 and 8 (E-RS6), which ran on HotSpot, in a native image, on Node.js with both backends and, for the client, in a headless browser. The owner has put the client's proxies first for scala-ee-ui (2026-12-07); the server waits. Nothing is built beyond RS0's throwaway code. Beyond those decisions, his request (marked **[R]**) and what the sibling documents have already fixed (marked **[D]** with the citation), everything this document adds is a proposal **[P]** until the owner accepts it. The project has two sides: the server's runtime, and a client, which the owner asked for on the same day for the browser side of scalajs-ui 2.0 (E-RS3, part 1). What scalajs-ui 2.0 needs of the client is written in its own architecture and answered here point by point (12.9). Four decisions shape the design, and the owner has made them **[D]** (17.3): the implementation begins with the client, which is needed first (Q-RS4); the REST layer stands on the servlet container, behind a seam that leaves the HTTP core open (Q-RS1); a provider that has to wait returns a `Future` (Q-RS2); and the glue between the JSON mapper and HTTP is a module of this project (Q-RS3). Four smaller questions are decided with them: Jakarta REST 4.0 is the model (Q-RS5), accessors follow Servlet's style (Q-RS6), the names stand (Q-RS12), and the client keeps the synchronous invoker where the platform can block (Q-RS17). Ten questions are open, none of which the client's first phase needs (17.3.5); the sections that depend on one say so. Draft 0.2 ran no experiment; draft 0.3 adds RS0's first part, whose results are marked **[V]** where they replace an assumption, and the survey's readings of the specification and of Fetch where they replace **(k)** in the client's sections (11). It rests on a survey of the application's use of JAX-RS and RESTEasy (E-RS1) and of its client side (E-RS3), on readings of RESTEasy's sources, of the Jakarta REST API's sources and of the application's REST glue (E-RS2), on the siblings' documents and sources, and on public pages read on the day (E-RS2, part 3). The text of the Jakarta REST specification was **not** read for this draft; what rests on the author's knowledge of it is marked **(k)**. The first step of the roadmap replaces every (k) by a reading (18.1). |
+| Project | Scala EE JAX-RS, a member of the Scala EE family; directory and build name `scala-ee-jax-rs`, organisation `com.anjunar`; root package `com.anjunar.scalaee.rs`, artifacts `scala-ee-jax-rs-*` (the names are decided, Q-RS12) |
+| Date | 2026-12-07 |
+| Responds to | The owner's request of 2026-12-06, passed on by the project's coordinator and given here in substance, not in his words (cited as "request"): an architecture for a new `scala-ee-jax-rs`, after the pattern of Scala EE CDI (modelled on Weld) and Scala EE Servlet (modelled on Undertow); the natural model is RESTEasy, because the application uses almost nothing but JAX-RS; a rebuilt Jakarta REST API with Scala types and the familiar names, as was decided for the Servlet API; integration with Servlet, CDI, the JSON mapper, Validation and the Property Policy. And his word of the same day, in the planning of scalajs-ui 2.0, that its browser side uses a "jax-rs-client" of Scala EE (E-RS3, part 1), passed on as: a JAX-RS client fit for Scala.js and for browsers, after the Jakarta REST client API. And his message in this project's thread, while the draft was written, that the implementation begins with the client (E-RS4, section 1) |
+| Builds on | Scala EE Servlet, draft 0.5 and, for the state of its container, 0.6 ("Servlet", cited by section; above all 4, 7, 10, 11 and 12), with the sources of `scala-ee-http` and `scala-ee-servlet-api`; Scala EE CDI, draft 0.37 ("CDI"; 7, 9, 10.6, 11, 12) and the sources of its API; Scala EE Reflection 1.0 ("Refl.") and its guides; Scala EE JSON Mapper, draft 0.11 and, for its bridge to the Policy, 0.12 ("JM"; 7, 9.7, 14, 15, 16); the Property Policy, draft 0.7 ("Policy"; 10, 11); Scala EE Validation, draft 0.15 ("Val."; 3.4, 7.3); the ORM draft 0.2 ("ORM"); the architecture of scalajs-ui 2.0, draft 0.3 of 2026-12-06 ("scalajs-ui"; 9, 10, 18.4), with its material. The system it replaces, read on 2026-12-06: RESTEasy 7.0.5.Final with the Jakarta REST API 4.0.0, as `anjunar-stack` (`38b80ce8`, "the application") uses them on the JVM, and the application's own wrapper of `fetch` in the browser |
+| Scope | The REST runtime (the resource model, matching, parameter binding, entity providers, filters and interceptors, exception mapping, content negotiation, asynchronous processing), the client (its API, proxies over annotated traits, engines, what a browser changes), the public API in Scala types, the execution model on every platform, deployment and its validation, the integration with Reflection, Servlet, CDI, the JSON layer and mapper, Validation, the Property Policy and the ORM, the modules, the decisions, risks and questions, the proof of concept and the roadmap |
+| Not in scope | An implementation; the migration of the application; the application's business-process glue (`RestProcess`, its MCP binding) beyond what this layer has to offer it (2.2, 12.8); WebSocket (Servlet Q-S6); authentication and authorisation beyond a seam (Q-RS10); scalajs-ui 2.0, the client's first user, which has an architecture of its own |
+
+## How to read this document
+
+Every non-trivial statement carries one of these markers, as in the sibling documents. Section 17 collects the risks, assumptions and questions.
+
+| Marker | Meaning |
+|---|---|
+| **[R]** | Requirement: the owner's request, or a rule of the family. |
+| **[D]** | Decided: a decision recorded in a sibling document, cited, or the owner's decision on a question of this document (Q-RS*n*), recorded in his words in E-RS4. This document decides nothing itself. |
+| **[P]** | Proposal of this document. It becomes a decision when the owner accepts it; the larger ones have a decision record (ADR-RS*nn*, section 16), each *Proposed* until his answer to the question it names makes it *Accepted*. Later sections build on proposals as working assumptions. |
+| **[V]** | Verified: this project's evidence (Appendix A) or a sibling's, cited by its id (`E-S…` Servlet, `E-C…` CDI, `E-J…` JSON mapper, `E-PP…` Policy, `E-V…` Validation, `E-U…` scalajs-ui). |
+| **(src)** | Read in source code on 2026-12-06 (E-RS2, with its number K1 to K31 where it helps); **(doc)** read in a sibling document or on a public page. A reading is not an experiment. |
+| **(k)** | The author's knowledge of the Jakarta REST specification, not re-read. RS0 replaces each by a reading or corrects it (18.1). |
+| **[A]** | Assumption: designed for, not yet verified. Each names the phase that verifies it (17.2). |
+| **[Q-RSn]** | Question for the owner, with options and a recommendation (17.3). |
+| **[E]** | Experimental: may ship behind an explicit opt-in, may be removed. |
+| **[U]** | Explicitly unsupported in 1.0. |
+
+Identifiers carry the letters RS for this project, since R and RR are taken by risks and by requirements on Reflection in the siblings: ADR-RS*nn*, Q-RS*n*, A-RS*n*, R-RS*n* (risks), E-RS*n* (evidence), B-RS*n* (budgets), XR-RS*n* (requirements on the sibling projects), RR-RS*n* (requirements on Reflection). The phases are RS0 to RS7 for the server and CL1 and CL2 for the client. "Spec" is the Jakarta RESTful Web Services specification 4.0, cited by chapter where the author is sure of the chapter. F1 to F20 are the findings of the two surveys (E-RS1, E-RS3).
+
+**Names used throughout.** A *resource class* is a class whose methods answer requests; a *resource method* is such a method, with its HTTP method, path and media types. A *provider* is an object the application adds to the processing of a request: a filter, an interceptor, a body reader or writer, an exception mapper, a parameter converter. An *entity* is the body of a request or a response as an object. The *resource model* is the description of all resource classes, their methods and parameters, built once when the application is deployed. The *pipeline* is the fixed order of *stages* a request passes: filters, matching, binding of parameters, the call, the writing of the response. The *floor* is what the REST layer receives its requests from: the servlet container or the HTTP core. The *client* is the part of this project that sends requests, and an *engine* is what it sends them through: `fetch`, or the JDK's HTTP client. The *glue* is the code between this layer and another member of the family, such as the JSON mapper. "Jakarta REST" is the specification's short name; "JAX-RS" is its old one, which the request and this project's name use.
+
+## Contents
+
+1. [Executive summary](#1-executive-summary)
+2. [Starting point](#2-starting-point)
+3. [Goals, non-goals, and the assumptions of JAX-RS and of RESTEasy challenged](#3-goals-non-goals-and-the-assumptions-of-jax-rs-and-of-resteasy-challenged)
+4. [Module architecture](#4-module-architecture)
+5. [The resource model](#5-the-resource-model)
+6. [Matching](#6-matching)
+7. [The request pipeline](#7-the-request-pipeline)
+8. [The execution model](#8-the-execution-model)
+9. [Deployment](#9-deployment)
+10. [Public API: Jakarta REST in Scala types](#10-public-api-jakarta-rest-in-scala-types)
+11. [The client](#11-the-client)
+12. [Integration](#12-integration)
+13. [Platforms](#13-platforms)
+14. [Security of the layer itself](#14-security-of-the-layer-itself)
+15. [Performance and budgets](#15-performance-and-budgets)
+16. [Decision records](#16-decision-records)
+17. [Risks, assumptions and open questions](#17-risks-assumptions-and-open-questions)
+18. [Roadmap and acceptance criteria](#18-roadmap-and-acceptance-criteria)
+
+Appendices: [A — Evidence](#appendix-a--evidence), [B — Sources](#appendix-b--sources), [C — Change log](#appendix-c--change-log)
+
+---
+
+## 1. Executive summary
+
+Scala EE JAX-RS is a REST layer for Scala 3 with the concepts, names and semantics of Jakarta REST 4.0, the JAX-RS of Jakarta EE 11, built the way RESTEasy is built **[R]**: a resource model made when the application is deployed, a dispatcher that matches a request to a resource method, injectors that bind the method's parameters, providers around the call, and an adapter to the server below. Beside the server's runtime it has a client for the JVM, Node.js and the browser, which the owner asked for on the day of his request for scalajs-ui 2.0 **[R]** (11). It differs from RESTEasy in what the family's rules and the other platforms require:
+
+| RESTEasy | Scala EE JAX-RS |
+|---|---|
+| Builds its resource model by reflection: annotations, generic types, constructors, fields and setters are read through `java.lang.reflect`, and a resource method is called by `Method.invoke` **(src)** (K5, K7) | The model is built from Reflection's registry. Application code is called through Reflection's dispatchers or CDI's method invokers. No run-time reflection, no metadata file in a native image **[R]** (5, 12.1) |
+| The model is internal. `ResourceInfo` gives a `java.lang.reflect.Method`, and whoever needs more reads the annotations again **(src)** (K3) | The model is a public, immutable value. The application's links, its MCP tools and its checks read what the runtime dispatches by **[P]** (5.4, 10.7) |
+| A mistake in a resource class shows when the server starts, or with the first request that reaches it | The model is validated when it is built. With CDI the same problems fail the application's build through `cdiValidate` **[P]** (9.4) |
+| "The current request" is a stack in a thread-local **(src)** (K2) | The request is passed through the pipeline. What has to be injectable is a request-scoped bean of CDI **[P]** (8.4, 12.3) |
+| Providers are synchronous. Waiting blocks a thread, or uses RESTEasy's own suspend and resume **(src)** (K12) | A stage may complete later, on every platform; a synchronous provider costs nothing extra **[D]** (8.2, Q-RS2) |
+| The Jakarta REST API is Java: `null`, `Class` with `Type` and an annotation array, `MultivaluedMap`, `CompletionStage`, `Locale`, `Date` | The same names in the same roles, in Scala types, as CDI and Servlet did with their APIs **[R]** (10) |
+| Stands on a servlet container, or on one of several other servers behind its own SPI **(src)** (K18) | Stands on Scala EE Servlet in 1.0, behind an internal seam that leaves the HTTP core open as a second floor **[D]** (9.5, Q-RS1) |
+| Brings providers for Jackson, JSON-B, JAXB, XML sources, images, data sources **(src)** (K13) | `String`, bytes, streams and forms in the runtime; JSON through `scala-ee-json`; the JSON mapper in a module of its own, which is decided **[D]** (Q-RS3); the rest **[P]** (7.3, 12.4) |
+| A client that requires the server's core, blocks a thread for a call and makes its proxies with `java.lang.reflect.Proxy` **(src)** (K29, K30) | A client beside the server, on a common module. A call returns a `Future`: through `fetch` in a browser and on Node.js, through the JDK's client on the JVM. Proxies over annotated traits come from Reflection **[P]** (11) |
+| Sub-resource locators, server-sent events, multipart | Not in the first release (Q-RS9); the application uses none of them in JAX-RS **[V]** (E-RS1, F2, F3, F7) |
+
+**What the foundations already fix.** The request names the model, and the siblings fix the rest: no run-time reflection, no bytecode generation, only Scala annotations, the JVM, a native image without metadata files and Scala.js from one source, the smallest coherent foundation, MIT. Servlet has prepared the floor: one servlet under a prefix, the body as a stream or as a whole, asynchronous completion with a `Future`, an in-memory engine for tests, and the rule that every turn of a request runs on the request's own execution (Servlet 12.7, 7.1) **[D]**. CDI has built the piece RESTEasy never had: method invokers, so that a framework calls an application's method on a bean with interception and without reflection (CDI 10.6) **[D]** **[V]** (CDI, phase C5). The mapper takes and gives trees and has forms of every call that take a `Type` "for glue that learns its types at run time" (JM 15.1) **[D]**. Validation has no method validation, by the owner's decision, and says what a REST layer should do instead (Val. 3.4) **[D]**. Servlet recommends that the mapper's glue live in the REST layer (Servlet Q-S9), and will not freeze its API before a REST spike has run on it (Servlet R-S8).
+
+**What this document proposes [P].**
+
+1. **RESTEasy's structure, kept** (5 to 7): a resource model, a registry that matches, an invoker per resource method that holds its filters and injectors ready, a provider registry ordered by priority, a dispatcher, an adapter to the server. A RESTEasy user finds his way in the code, a JAX-RS user in the API.
+2. **The model from the registry, built once** (5): everything RESTEasy asks `java.lang.reflect` at deployment is asked of Reflection at deployment, and everything it decides per request by type (which converter, which reader, which filters) is decided then. A request does no lookup by class.
+3. **A public resource model** (5.4): the application re-derives the JAX-RS contract of its resource methods in three places today, because RESTEasy keeps its model to itself (2.2). Here the model is API.
+4. **Deployment in a closed world, validated** (9): discovery through the registry, or an explicit list; no scanning, no `Application.getSingletons`. Every problem of the model is found at deployment and reported together: a path parameter that is not in the template, a parameter no converter can make, two methods that match the same requests, a result type no writer can write.
+5. **The Jakarta REST API in Scala types** (10): `@Path`, `@GET`, `@PathParam`, `Response`, `UriInfo`, `ContainerRequestFilter`, `MessageBodyWriter`, `ExceptionMapper` and the rest by their names; `Option` for `null`, Scala collections, Reflection's `Type` where Jakarta passes a class, a generic type and annotations, `Future` for `CompletionStage`.
+6. **Stages that may wait** (8.2): each of the six extension points at which the application reaches its database today has a counterpart that returns a `Future`. On the JVM nobody needs them; on Node.js they are what makes a transaction filter or an entity loaded by its id possible without direct style (Q-RS2).
+7. **Injection through CDI** (12.3): resource classes and providers are beans; the context types (`UriInfo`, `HttpHeaders`, `ResourceInfo`, `SecurityContext`) are request-scoped beans, injected with `@Inject`, which is the direction Jakarta REST 5.0 takes as well **(doc)** (K20, K25). `@Context` remains on parameters, so that the runtime also works without CDI.
+8. **Three additions that Jakarta REST lacks and the application built around RESTEasy** (10.7): parameter binders, for a parameter that is more than one converted string (a loaded entity, a prepared change); the public model with invocation outside HTTP; and the validation of 4.
+9. **The mapper's glue as a module** (12.4): body reader and writer over `JsonMapper`, the view of a resource method named by an annotation, prepared changes as parameters, problems as responses (Q-RS3). It is the successor of eight classes of the application.
+10. **Conformance by logs, comparison with RESTEasy** (18.3): programs whose output is compared on HotSpot, in a native image and on Node.js, and the same requests sent to RESTEasy on Undertow, with every difference recorded.
+11. **A client on every platform** (11): Jakarta REST's client API with a `Future` as the result of a call, proxies over annotated traits as in RESTEasy, and engines for `fetch` and for the JDK's client behind one seam. A proxy is planned and checked when it is created, like a resource method at deployment. In the browser it replaces a wrapper of `fetch` and 25 hand-written service classes (E-RS3, F14); on the JVM RESTEasy's proxies for nine outside APIs (F13). It shares the API, the providers and the JSON modules with the server and does not contain it. scalajs-ui 2.0 has written down what it needs from it (scalajs-ui 9.2, XR-U5); 12.9 answers each point.
+
+**What is missing in the family** (12, 17.4). The floor is being built: the servlet container itself is done since 2026-12-06 (Servlet's phase S2), asynchronous processing is its S4 and its CDI module its S5, and this project's runtime needs none of them before its own phase RS4 (18.2). The entity behind a path parameter (`@PathParam("id") post: BlogPost`, the application's most frequent parameter **[V]**, E-RS1, F4) needs something that loads it; that is the ORM, which is two undecided drafts, so the layer offers the SPI and the application supplies the loader until then (XR-RS6). Two small values the API needs, `LanguageTag` and `UserPrincipal`, live in the Servlet API, which a REST API should not need (XR-RS1). The mapper's document still keeps the glue in the application (JM 16.5), which the decision on Q-RS3 changes (XR-RS3). And the family's conformance runs know HotSpot, a native image and Node.js; the client adds a browser to them (18.3, A-RS11).
+
+**The four decisions that shape the design** (17.3). The owner has made all four **[D]** (E-RS4):
+
+| | Question | Decided | Mainly affects |
+|---|---|---|---|
+| Q-RS1 | What does the REST layer stand on: the servlet container, the HTTP core, or both? | As recommended: the servlet container in 1.0, behind an internal seam as in RESTEasy; the core as a second floor only if RS0 measures a cost worth it | 4, 9.5, 12.2, 12.3; Servlet R-S8 |
+| Q-RS2 | How does a provider wait where nothing can block? | As recommended: counterparts that return a `Future` for six extension points, on every platform; direct style on WebAssembly beside them | 7, 8, 10; the ORM; the size of RS3 |
+| Q-RS3 | Is the glue between the JSON mapper and HTTP a module of this project? | As recommended, yes: `scala-ee-jax-rs-json-mapper`, with views, prepared changes and problems; entity loading behind an SPI | 4, 7.2, 12.4; JM 16.5; the ORM |
+| Q-RS4 | The REST phase of scalajs-ui 2.0 cannot start without the client (scalajs-ui XR-U5). Is the client built ahead of the server? | In his own words: the implementation begins with the client, which is needed first. Proposed within that: the client's part of RS0, the client's two phases, then the server's. scalajs-ui 2.0 uses the client from the local repository, as it uses the other members. What the family's joint publication then contains of this project is Q-RS11 | 4, 11, 18.2; scalajs-ui 2.0; Q-RS11 |
+
+**The largest risks** (17.1): the matching and negotiation rules are intricate, and a small deviation from the specification changes which method answers (R-RS1); stages that may wait double a part of the provider API and must not slow the synchronous path (R-RS2); the floor and the ORM are unfinished, so this project's later phases depend on others' (R-RS3); the mapper's glue ties the layer to questions the mapper and the ORM have not answered (R-RS5); and a publication of the client with the family fixes an API whose server half no application has used yet (R-RS12).
+
+**Next step.** The first part of RS0 (18.1): the survey's chapters on the client and the experiments the client needs. The owner has said that the work begins with the client, and his yes to the recommendations answered every question its first phase needs (E-RS4). The client's two phases follow, then the rest of RS0 and the server's phases (18.2). The client's second phase needs Q-RS13, Q-RS15 and Q-RS18 answered. RS0's sixth experiment, which precedes the server's phases, is the REST spike Servlet waits for (Servlet R-S8, A-S9).
+
+---
+
+## 2. Starting point
+
+### 2.1 RESTEasy
+
+RESTEasy 7.0.5.Final is what the application runs **[V]** (E-RS1; Servlet E-S1): `resteasy-core`, `resteasy-core-spi`, `resteasy-cdi`, `resteasy-undertow`, `resteasy-undertow-cdi`, and `resteasy-client` with the Jackson provider in four features. It implements Jakarta REST 4.0. What its sources show **(src)** (E-RS2):
+
+* **A core that knows no server.** `SynchronousDispatcher` works on `HttpRequest` and `HttpResponse` of RESTEasy's own SPI; servlet containers, Undertow, the JDK's server and others are adapters (K1, K18). The embedded server the application starts is one Undertow servlet deployment with RESTEasy's dispatcher servlet and Weld's listener (K17).
+* **A model, a registry, invokers.** The resource classes are read into `ResourceClass` and `ResourceMethod` values by reflection (K7). The registry is a tree of literal path segments with sorted expressions at its nodes (K8, K9). For each resource method an invoker holds what a request needs: the injectors of its parameters, the filters and interceptors bound to it, its `ResourceInfo` (K3).
+* **One pass per request**: context objects into a thread-local, pre-matching filters, matching, post-matching filters, parameters, validation, the call by `Method.invoke`, the response filters, the writer interceptors and the body writer; an exception goes to the mapper of its nearest superclass (K1 to K5, K11).
+* **Providers in one registry**, the application's before the built-in ones, then by priority (K10). The built-in ones reach from strings to images and XML sources (K13); one of them was a vulnerability this year (K27).
+* **Additions of its own for waiting**: a filter may suspend its context, a context value may arrive as a `CompletionStage`, and so may any argument (K5, K12). Jakarta REST has `CompletionStage` results and `AsyncResponse`, nothing for providers **(k)**.
+* **CDI as a module**: resources become `@RequestScoped`, providers `@ApplicationScoped`; the context types are produced as beans; the parameter annotations are made qualifiers (K15, K16). The newest releases move further in this direction and back: 7.0.6 reverted an "enhanced CDI integration", and 8.0.0.Alpha1 builds Jakarta REST 5.0's (K26).
+* **A default that leaked**: until 7.0.6 an exception no mapper handled was answered with its message in the body (K26). This project's default is in 7.6.
+* **A client in the same house**: Jakarta REST's client API, proxies over annotated interfaces as RESTEasy's own addition, and engines that block a thread for a call. The client's module requires the server's core (K28 to K30).
+
+### 2.2 How the application uses it
+
+The application's web layer is JAX-RS **[V]** (E-RS1; the F numbers are that file's):
+
+| | Count | Finding |
+|---|---|---|
+| F1 | 123 resource classes, 504 resource methods | GET 245, POST 135, PUT 89, DELETE 31, HEAD 3, PATCH 1. No resource class declares a CDI scope |
+| F2 | 0 sub-resource locators | |
+| F3 | 422 results are an entity type, 68 `Unit`, 14 `Response` | No `CompletionStage`, no `AsyncResponse`, no server-sent events |
+| F4 | 349 `@PathParam`, 82 entity bodies, 68 `@BeanParam`, 31 `@QueryParam`, 18 `@FormParam`, 18 `@HeaderParam`, 1 `@CookieParam`, 1 `@MatrixParam` | Most path parameters are typed as an entity (`post: BlogPost`) or as a prepared change of one (`change: PreparedChange[BlogPost]`, about 75) |
+| F5 | `@Context` only on fields of providers | `UriInfo` 23, `ResourceInfo` 9, `Request` 3, `HttpHeaders` 3 |
+| F6 | 0 `@Valid`, 0 constraints on resource method parameters | The mapper validates what it reads |
+| F7 | `application/json` in 402 `@Produces` and 150 `@Consumes` | Besides it images, audio, PDF, markdown, calendar, MP4, form-urlencoded; no multipart |
+| F8 | 360 path variables | None with a regular expression |
+| F9 | 24 exception mappers, 7 filters, 7 body readers and writers, 1 writer interceptor, 2 parameter converter providers | One filter is `@PreMatching` |
+| F10 | `@AdminOnly` 306, `@EntityGraph` 230, `@Public` 114, `@MembersOnly` 54, `@RateLimited` 45 | The application's own annotations on resource methods; no `@RolesAllowed` |
+| F11 | RESTEasy's client proxies for nine outside APIs; its mock dispatcher in tests; its embedded server in `main` | |
+
+A resource method looks like this **(src)**:
+
+```scala
+@GET @Path("/{id}") @Produces(Array("application/json")) @Public @EntityGraph("BlogPost.full")
+def read(@PathParam("id") post: BlogPost): BlogPost = BlogPostProcess.read(post)
+```
+
+What the glue around RESTEasy shows **(src)** (E-RS2, part 4) is more telling than the counts. Each row is something the application built because RESTEasy does not offer it, or bends because RESTEasy offers only something else:
+
+| The application | Does | Asks of a REST layer |
+|---|---|---|
+| `EntityParamConverterProvider` | Turns the string of a path parameter into an entity by `entityManager.find` | A parameter converter that may load, and so may wait (8.2) |
+| `PreparedChangeParamConverterProvider` | For `@PathParam("id") change: PreparedChange[T]`: loads the target by the id, then **reads the request body inside the parameter converter**, through an injected `HttpServletRequest`, and prepares the change | A parameter that is bound from several parts of the request: a binder (7.2, 10.7) |
+| `MapperMessageBodyReader`, `MapperMessageBodyWriter`, `RestMethodSupport` | Read the name of the entity graph from the resource method's `@EntityGraph` through `ResourceInfo` and `java.lang.reflect`, on every request | The resource method's annotations as typed values, known at deployment (5) |
+| `RestEndpoint`, `LinkBuilder`, `RestActions` | Each derives the JAX-RS contract of a resource method again: its HTTP method and path, the source of every parameter, its media types. `LinkBuilder` does so in a macro and by `Class.forName` at run time; `RestActions` binds parameters by reflection to call a resource method as an MCP tool | The model as a public value, and a way to call a resource method outside HTTP (5.4, 10.7) |
+| `ResteasyComponentExtension` | A CDI extension that collects the `@Path` and `@Provider` classes and adds `@Inject` to their constructors, so that `Application.getClasses` can list them | Discovery in a closed world; constructors as injection points (9.1, 12.3) |
+| `TransactionFilter` | Begins a transaction in a request filter, flushes in a response filter, and ends it in a writer interceptor, **after the body is written**, because the mapper reads lazy relations while it writes | A stage after the entity is written, which may wait (8.2) |
+| `ProcessGateFilter` | Loads the entities of the path again by their ids, and replaces the response's entity by a hull with its declared type (`GenericEntity`) | Bound parameters visible to later stages; the declared type of an entity carried with it (7.5) |
+| `ContentAnswers` | `ETag`, ranges, `HEAD`; notes that "RESTEasy drops Content-Length with every new entity" | A `Content-Length` the application sets is kept (7.3) |
+| `SecurityInterceptor`, `EndpointPolicy`, `FeatureGateFilter`, `RateLimitFilter` | Read the method's policy annotation, which is meta-annotated with the roles, and decide | Meta-annotations of a resource method as values; a check at deployment that every method has a policy (5, 12.6) |
+| `ServerApplication` | Disables RESTEasy's Jackson provider, its PATCH filter and one exception mapper | No built-in provider that has to be switched off (7.3) |
+| `RequirementSearch` (a `@BeanParam`) | `val`s with `@QueryParam` and `@DefaultValue`, set by reflection | Bean parameters through the constructor (7.2) |
+
+`RestProcess` and `RestPresentation` bind resource classes to business processes, build links from what a caller may do and wrap entities in hulls. They are the application's business engine and stay there (12.8); what they need from this layer is the model.
+
+**The client side** was surveyed when the client became part of the project **[V]** (E-RS3). The JVM calls outside services through RESTEasy's client; the browser calls the application's own resources with no client library at all:
+
+| | Finding |
+|---|---|
+| F13 | JVM: nine outside APIs through RESTEasy's proxies over annotated traits. The methods block and return an entity or `Response`. Bodies are JSON by Jackson, or forms from `@FormParam` parameters. Timeouts of 1 to 10 seconds. One client response filter |
+| F14 | Browser: `HttpJson`, a wrapper of `fetch`, with 106 call sites in 42 files; 25 `Http…Service` classes; the path literal `"/service/` in 106 files, put together and encoded by hand |
+| F15 | Every call of the browser: `credentials: "same-origin"`, an `Accept` that includes `application/problem+json`, `Accept-Language` from the page, an optional `AbortSignal`. A status outside 2xx becomes an exception that carries field errors (97 uses in 50 files) |
+| F16 | Links that the server sends (`RestLink`) in 120 files |
+| F17 | Uploads through `XMLHttpRequest` in three services, because `fetch` reports no progress of a request's body. No multipart |
+| F18 | One WebSocket, one `sendBeacon`, no `EventSource` |
+| F19 | The same bundle is rendered on the server in an embedded Node.js, where the global `fetch` is wrapped: `GET` and `HEAD` only, the own `/service/` only |
+| F20 | scalajs-ui has a request value of its own for remote lists, which 16 files of the frontend import |
+
+What a client of this project has to give the browser is in 11; the 25 classes are its measure.
+
+### 2.3 What the sibling projects fix
+
+| Fixed by | What |
+|---|---|
+| The family **[R]** | Scala 3.9.0 LTS with 3.10.1 as Next, sbt 2.1, JDK 25, Scala.js 1.23, Node.js 26; a `projectMatrix` for the JVM and Scala.js; native images with `--exact-reachability-metadata` and no metadata file; no run-time reflection, no bytecode generation, only Scala annotations; no `lazy val` in library code; conformance programs whose logs are compared on every target; MIT; nothing is published until every member is at 1.0 (Q-RS11) |
+| Reflection 1.0 **[D]** | The registry and its queries (`annotatedWith`, `metaAnnotatedWith`, `memberAnnotatedWith`, `subtypesOf`); descriptors with `Method.invoke`, `Constructor.newInstance`, parameters with their names, types and annotations; annotations as typed instances, with their meta-annotations; `annotations` as the effective view, which inherits from base classes, traits and overridden members; `Type` and `TypeToken`; `ProxyFactory.newTargetless`, which its guide names for REST clients, and the directive `@proxied`, by which an annotation requests a proxy shape for the traits that carry it (K31) |
+| Servlet **[D]** | The floor (12.2): `scala-ee-http` and, since the day of this draft, the container, built and verified on every target (Servlet, draft 0.6); three contracts for a servlet, of which B (the body buffered) is the default on Node.js with the JavaScript backend and C (asynchronous) works everywhere (Servlet 7.3, Q-S1); every turn of a request on its own execution (7.1); the accessor style of the API (Q-S8). Proposed there and open: UTF-8 as the default encoding (Q-S11), no declarative security (Q-S7), the mapper's glue in the REST layer (Q-S9) |
+| CDI **[D]** | Beans, scopes, interceptors through Reflection's generated proxies; method invokers (10.6); `Unmanaged`; portable extensions with `addStereotype`, `addAnnotatedType`, `configureAnnotatedType`, `addBean`; `cdiValidate`, which runs the bootstrap at build time; the request and session contexts driven by the web module |
+| The JSON mapper **[D]** | `write`, `read`, `prepareNew`, `prepare`, `merge`, `patch`, `schema`, each also with a `Type`; views as values in companions; `PreparedChange`; the JSON form of problems; a `@Singleton` bean; `JsonMapper.permitAll` for clients (JM 7.3, 9.7, 14.3, 15.1, 16.3) |
+| Validation **[D]** | No method validation; "validate a request object rather than parameters" (Val. 3.4); the JSON form of a violation (Val. 7.3) |
+| The Policy **[D]** | The caller is a value; a session per request; `prepare` before a mapper call that needs facts, asynchronous on Node.js; `describe` for links, which are the glue's (Policy 10, 11.5) |
+| scalajs-ui 2.0 **[R]** | Its browser side uses Reflection, CDI, Validation, Property and this project's client (E-RS3, part 1). Its architecture, draft 0.3 of 2026-12-06, fixes **[D]**: REST through this client, with the JSON mapper as its provider for JSON (its ADR-U08, Q-U15); resource interfaces for the browser written in the frontend for now (its Q-U16); an application assembled with CDI, in which REST clients are beans (its Q-U3); a module `scalajs-ui-rest` of its own for what a user interface adds to a client (its 9.3); no release before the family's (its Q-U14). It states nine needs (its 9.2, XR-U5), which 12.9 answers one by one. Its REST phase U5 waits for the client; its phases U1 to U4 do not (its R-U9) |
+
+### 2.4 The request, challenged
+
+* **Is JAX-RS the right model at all?** A REST layer for Scala could be routes as values, as in the libraries that describe an endpoint by a typed expression. The request names the model, the family adopts Jakarta's concepts so that a Java EE developer finds his way, and the application has 504 methods in this style. The model is kept. What the other style does better, the endpoint as a value that can be inspected, is taken into the design as the public resource model (5.4).
+* **"The API with Scala types and the familiar names"** is taken as CDI and Servlet took it: names in the same roles, no compatibility with Jakarta's API, no TCK. A resource class of the application changes its imports, its `null` checks and a few names (A-RS6).
+* **"RESTEasy as the model"** is taken for the structure of the runtime, not for RESTEasy's own API. The application uses three pieces of that API: the client proxy, the mock dispatcher and the embedded server (F11). Each has a successor here (11.3, the test kit, 9.5), under names of this project.
+* **"A client after the Jakarta REST client API"** is taken with the one change a browser forces: the result of a call is a `Future`. Jakarta's blocking invoker stays for the platforms that can block (11.2, Q-RS17). Proxies over annotated traits are not Jakarta's but RESTEasy's, and they are what both sides of the application need (F13, F14), so they are part of the client from the start.
+* **The name.** `scala-ee-jax-rs` is the request's. The specification has been called Jakarta REST for years, and the package cannot contain a hyphen; `com.anjunar.scalaee.rs` follows `jakarta.ws.rs` (Q-RS12).
+
+---
+
+## 3. Goals, non-goals, and the assumptions of JAX-RS and of RESTEasy challenged
+
+### 3.1 Goals
+
+| | Goal |
+|---|---|
+| G-RS1 | **A JAX-RS developer finds his way** **[R]**: Jakarta REST 4.0's names in the same roles, its matching and negotiation rules, its order of filters and interceptors |
+| G-RS2 | **One source for every platform** **[R]**: the JVM, a native image without metadata, Node.js linked to JavaScript and to WebAssembly; the client also in a browser |
+| G-RS3 | **No run-time reflection** **[R]**: the model from Reflection's registry, application code through dispatchers and invokers |
+| G-RS4 | **Mistakes are found before the first request**, and with CDI before the application is packaged (9.4) |
+| G-RS5 | **The resource model is a public value** (5.4): what the runtime knows about a resource method, application code can read |
+| G-RS6 | **Every stage may wait, on every platform** (8.2), and the synchronous path does not pay for it |
+| G-RS7 | **The application's resource classes move with small changes**, and its glue becomes smaller, not larger (A-RS6; 12.8) |
+| G-RS8 | **Use the family, build only what is missing** **[R]**: HTTP is Servlet's, injection is CDI's, JSON is the mapper's, validation is Validation's. This project builds the REST runtime and thin modules where two members meet |
+| G-RS9 | **Not slower than RESTEasy on the JVM** for the application's kind of request (15.2) |
+| G-RS10 | **A call from the browser is declared, not put together** **[R]** (11.3): a trait with the annotations a resource class has, checked when its proxy is created; no path built by hand, and a client that does not bring the server into the bundle |
+
+### 3.2 Non-goals
+
+| | Non-goal |
+|---|---|
+| N-RS1 | Compatibility with Jakarta's API, its TCK, or resource classes annotated with `jakarta.ws.rs` |
+| N-RS2 | XML, JAXB, JSON-B, Jackson, image and data-source providers |
+| N-RS3 | EJB, managed beans, `@Context` on fields and setters, `ContextResolver` (10.4) |
+| N-RS4 | Authentication mechanisms and declarative security (Q-RS10) |
+| N-RS5 | A hypermedia engine, the binding of resource classes to business processes, MCP: the application's (12.8) |
+| N-RS6 | WebSocket (Servlet Q-S6); HTTP itself (Servlet) |
+| N-RS7 | An OpenAPI generator in 1.0. The public model is what one would be written on |
+| N-RS8 | Sub-resource locators, server-sent events and multipart in the first release, if the owner agrees (Q-RS9) |
+| N-RS9 | A toolkit for HTTP in the browser: cookies, caches, retries, OAuth flows, generated clients (11.8) |
+
+### 3.3 The assumptions, challenged
+
+| JAX-RS or RESTEasy assumes | What is true of it | Here |
+|---|---|---|
+| The implementation finds classes by scanning, or the application lists them in `Application.getClasses` | Scanning needs a class path to read. The application lists its classes through a CDI extension (2.2) | Reflection's registry is the list (9.1) |
+| Annotations, generic types and members are read at run time; `ResourceInfo` hands out a `java.lang.reflect.Method` | It makes every provider that looks at the method a user of reflection | Descriptors and typed annotations, resolved at deployment (5) |
+| Request-bound objects are injected into singletons as proxies over a thread-local **(src)** (K2) | Sound where a request has a thread | Request-scoped beans of CDI, whose contexts the floor binds per turn (8.4) |
+| A provider returns when it is done | True on the JVM since virtual threads. On Node.js a provider that loads from a database cannot return its result | Counterparts that return a `Future` (8.2, Q-RS2) |
+| A resource class has a constructor without parameters and fields that are injected | Scala classes take their dependencies in the primary constructor; the application adds `@Inject` to constructors by an extension | The constructor is the injection point, as in CDI (CDI 6) (9.3, 12.3) |
+| An absent parameter is `null`, or `0` for a primitive | A missing `limit` that silently becomes 0 is a known trap | `Option[T]` is absent as `None`, a collection as empty, `@DefaultValue` as given; any other parameter is required, and its absence is a 400 (7.2). A recorded difference |
+| A type is a `Class`, a `Type` and an array of annotations, passed side by side | Three views of one thing, of which the second needs reflection to be useful | Reflection's `Type`, and the annotations as a sequence (10.1) |
+| The value types of the API parse and print through the implementation, found by a service lookup **(src)** (K22) | It lets the API be implemented twice. It is also a lookup by class name at run time | The value types are complete classes of the API (10.1) |
+| Parameters and results are validated by an interceptor of Bean Validation | The family has no method validation **[D]** (Val. 3.4), and the application uses none here (F6) | Object validation of an entity on request, by a small module (12.5) |
+| `@RolesAllowed` and the container decide who may call | The application has its own annotations, 520 uses, and a filter (F10) | A seam: `SecurityContext`, set by the application's filter (12.6, Q-RS10) |
+| An exception nobody maps becomes the container's error page | RESTEasy wrote the message into the body until last month (K26) | A 500 without an entity; the exception goes to the floor's error report (7.6) |
+| A client call blocks until the response is there; the forms that do not are additions. A client is the server's core with an engine (K28, K30) | A browser cannot block, and a browser program should not contain a dispatcher | A `Future` first, blocking where the platform can; a common module below both sides (11.2, 11.4, 4.1) |
+
+---
+
+## 4. Module architecture
+
+### 4.1 Modules
+
+| Module | Platforms | Depends on | Content |
+|---|---|---|---|
+| `scala-ee-jax-rs-api` | JVM, Scala.js | `scala-ee-reflection-api`, `scala-ee-annotation` | The Jakarta REST API in Scala types (10, 11.2): the annotations with `@reflect`, `core`, `container`, `ext`, `client`, the exceptions, and the types of the resource model (5.1). Its value types (`MediaType`, `Response`, `UriBuilder`, `CacheControl`, `EntityTag`, `Cookie`, `NewCookie`, `Link`, `Variant`) are complete: they parse and print themselves. Nothing of HTTP's engines, so that it links in a browser |
+| `scala-ee-jax-rs-common` | JVM, Scala.js | the API, `scala-ee-reflection-api` | What the server's runtime and the client both need, and nothing of either: the reading of annotated members into the model's terms (5.2, 5.3), parameter conversion in both directions (7.2), the provider registry with its order and selection, the built-in entity providers (7.3), the mechanism for stages that wait (8.2). Not API |
+| `scala-ee-jax-rs` | JVM, Scala.js | the common module | The server's runtime (5 to 9): the resource model and its validation, matching, the pipeline, the seam to the floor (9.5) |
+| `scala-ee-jax-rs-client` | JVM, Scala.js (Node.js and browsers) | the common module | The client (11): `ClientBuilder`, targets and invocations, proxies over `@RestClient` traits, the seam to an engine, and the engines for `fetch` and for the JDK's client |
+| `scala-ee-jax-rs-client-cdi` | JVM, Scala.js | the client, `scala-ee-cdi-api` | The client and its proxies as beans; a trait's problems as CDI's (11.7) |
+| `scala-ee-jax-rs-servlet` | JVM, Scala.js | the runtime, `scala-ee-servlet-api`, `scala-ee-servlet`, `scala-ee-http` | The adapter to the floor (9.5, Q-RS1): `RestServlet`, its registration from an initializer, `SeBootstrap` |
+| `scala-ee-jax-rs-cdi` | JVM, Scala.js | the runtime, the adapter, `scala-ee-cdi-api`, `scala-ee-servlet-cdi` | Resource classes and providers as beans, invocation through CDI's invokers, the context types as beans, deployment problems as CDI's, the REST servlet in the deployment that Servlet's CDI module starts (12.3) |
+| `scala-ee-jax-rs-json` | JVM, Scala.js | the common module, `scala-ee-json` | `Json` as an entity, read and written, for the server and for the client; `JsonSyntaxException` as a 400 (12.4) |
+| `scala-ee-jax-rs-json-mapper` | JVM, Scala.js | `scala-ee-jax-rs-json`, `scala-ee-json-mapper` | Entities through the mapper, on both sides: the view of a method, problems written and read back. For the server: prepared changes as parameters, the SPI for loading an entity and for preparing a call (12.4, Q-RS3) |
+| `scala-ee-jax-rs-validation` | JVM, Scala.js | the runtime, `scala-ee-validation`, `scala-ee-json` | `@Valid` on an entity or a bean parameter, violations as a response in Validation's JSON form (12.5) |
+| `scala-ee-jax-rs-testkit` | JVM, Scala.js | the runtime, the client | An application run without a server: requests as values, responses as values, no socket and no test framework. The successor of RESTEasy's mock dispatcher (F11). And the engine that joins a client to such an application in one process (11.4) |
+| `…-tests`, `…-cdi-tests`, `…-client-tests`, `…-bench`, `spikes/resteasy-compare` | | | Conformance programs, suites, the client's run in a browser, benchmarks, the comparison with RESTEasy; not published |
+
+**[P]** Notes:
+
+* **Two products in one repository**: the server's runtime and the client, on one API. Unlike Servlet there is no product below them: HTTP is Servlet's on the server and the platform's on the client.
+* **The client does not contain the server** (ADR-RS13). RESTEasy's client requires its core **(src)** (K30); Jersey divides itself into a common, a server and a client part **(k)**. Here the common module holds what both sides need, and neither side depends on the other. A browser program then links the API, the common module and the client, and no dispatcher (B-RS8).
+* **The API depends on no HTTP artifact.** A trait that carries `@Path` has to compile for a browser, which is what a client proxy is made of (11.3); it costs the two small types of XR-RS1.
+* **The runtime depends on no floor, the client on no engine's library.** Each is written against its own seam (9.5, 11.4), as RESTEasy's core is **(src)** (K18). The server's first three phases need no servlet container (18.2), and the client needs none at all.
+* **No module for the Policy.** What the Policy needs of a request is done by the application's beans and by the mapper's bridge (12.6).
+* **No sbt plugin.** Reflection's plugin describes the classes; with CDI its plugin validates (9.4). A `restValidate` for builds without CDI is a candidate for later **[E]**.
+* **No Jakarta artifact and no RESTEasy** in any published module. `spikes/resteasy-compare` depends on both and is never published.
+* **Scala Native** has no rows in 1.0 **[U]**, as in Servlet.
+
+### 4.2 Dependency directions
+
+```text
+              scala-ee-reflection-api          scala-ee-annotation
+                         ▲                             ▲
+                         └────── scala-ee-jax-rs-api ──────┘
+                                         ▲
+                               scala-ee-jax-rs-common
+                          ▲              ▲              ▲
+                          │              │              │
+              scala-ee-jax-rs          -json          scala-ee-jax-rs-client
+               (the runtime)             ▲               ▲            ▲
+              ▲      ▲      ▲       -json-mapper         │            │
+              │      │      │                       -client-cdi       │
+     -validation     │   -servlet                                     │
+                     │      ▲                                         │
+                     │    -cdi                                        │
+                     └──────────────────── -testkit ──────────────────┘
+
+     to the siblings:   -json ▶ scala-ee-json        -json-mapper ▶ scala-ee-json-mapper
+                        -validation ▶ scala-ee-validation, scala-ee-json
+                        -servlet ▶ scala-ee-servlet-api, scala-ee-servlet, scala-ee-http
+                        -cdi ▶ scala-ee-cdi-api, scala-ee-servlet-cdi
+                        -client-cdi ▶ scala-ee-cdi-api
+```
+
+**[P]** Rules, in the family's manner:
+
+* The runtime knows nothing of servlets, CDI, JSON, the mapper, Validation, the Policy or the ORM. Each meets it through an SPI the runtime defines, in a module that depends on both sides. The same holds for the client and its engines.
+* The runtime and the client do not depend on each other. Only the test kit knows both.
+* Application code compiles against `scala-ee-jax-rs-api`, which holds the model's types as well. The entry points are classes of the modules that implement them: `RestApplication` of the runtime, `SeBootstrap` of the servlet adapter, `ClientBuilder` of the client. Nothing is found by a service lookup.
+* Shared code uses no `java.lang.reflect`, no thread, no `java.time`, no `java.io.File`; a scan of the class files checks it, as in the siblings.
+* No `lazy val` in library code (CDI 13.1).
+
+### 4.3 Packages
+
+| Package | Content |
+|---|---|
+| `com.anjunar.scalaee.rs` | `Path`, `GET` and the other method annotations, `HttpMethod`, `Consumes`, `Produces`, the parameter annotations, `DefaultValue`, `Encoded`, `ApplicationPath`, `NameBinding`; `WebApplicationException` and its subclasses |
+| `com.anjunar.scalaee.rs.core` | `Application`, `Response`, `MediaType`, `UriInfo`, `UriBuilder`, `HttpHeaders`, `Request`, `SecurityContext`, `Context`, `MultivaluedMap`, `GenericEntity`, `EntityTag`, `CacheControl`, `Cookie`, `NewCookie`, `Link`, `Variant`, `PathSegment`, `Form`, `StreamingOutput`, `Configuration`, `Feature`, `FeatureContext` |
+| `com.anjunar.scalaee.rs.container` | `ContainerRequestContext`, `ContainerResponseContext`, the filters, `PreMatching`, `ResourceInfo`, `DynamicFeature`, `AsyncResponse`, `Suspended`, and the counterparts that wait (8.2) |
+| `com.anjunar.scalaee.rs.ext` | `Provider`, `MessageBodyReader`, `MessageBodyWriter`, `ExceptionMapper`, `ParamConverter`, `ParamConverterProvider`, `ReaderInterceptor`, `WriterInterceptor` and their contexts, `Providers`, `ParameterBinder` (10.7) |
+| `com.anjunar.scalaee.rs.client` | `Client`, `WebTarget`, `Invocation`, `Entity`, the client filters and their contexts, `RestClient`, `Cancellation` (11.2 to 11.4), in the API; `ClientBuilder`, the engines and their SPI in the client's module |
+| `com.anjunar.scalaee.rs.model` | The public resource model (5.4), in the API; not part of Jakarta REST |
+| `com.anjunar.scalaee.rs.runtime` | `RestApplication` and its builder, the deployment report, the SPI of the floor and of instances (9) |
+| `com.anjunar.scalaee.rs.common` | What the runtime and the client share (4.1); not API |
+| `com.anjunar.scalaee.rs.servlet`, `.cdi`, `.client.cdi`, `.json`, `.json.mapper`, `.validation`, `.testing` | The modules of 4.1 |
+| `com.anjunar.scalaee.rs.sse` | Later (Q-RS9) |
+| `…internal` in each | Not API |
+
+### 4.4 Build
+
+As the siblings **[R]**: sbt 2.1, Scala 3.9.0 LTS with 3.10.1 as Next, JDK 25, Scala.js 1.23, Node.js 26, a `projectMatrix` with rows for the JVM and Scala.js; the siblings' artifacts are consumed as published, from the local Ivy repository until the family is on Maven Central. Conformance programs are `main` programs whose logs are compared with golden files on HotSpot, in a native image built with `--exact-reachability-metadata` and no metadata file, and on Node.js, linked to JavaScript and, where a stage waits in direct style, to WebAssembly (13). The client's programs run in a browser as well, which is a target the family's builds do not have yet (18.3, A-RS11).
+
+---
+
+## 5. The resource model
+
+All of this section is **[P]** (ADR-RS02).
+
+### 5.1 What it is
+
+The resource model is an immutable value that describes everything the runtime dispatches by. RESTEasy has the same thing in its SPI (`ResourceClass`, `ResourceMethod`, `Parameter` with its `ParamType`) **(src)** (K7); here it is built from Reflection and is public.
+
+```scala
+package com.anjunar.scalaee.rs.model
+
+final class ResourceModel:
+  def applicationPath: String
+  def resources: Seq[ResourceClass]
+  def methods: Seq[ResourceMethod]                       // all of them, in a stable order
+  def find(descriptor: ClassDescriptor[?]): Option[ResourceClass]
+  def find(method: Method[?]): Option[ResourceMethod]    // by Reflection's method descriptor
+
+final class ResourceClass:
+  def descriptor: ClassDescriptor[?]
+  def path: PathTemplate
+  def methods: Seq[ResourceMethod]
+  def annotations: Seq[Annotation]
+
+final class ResourceMethod:
+  def resource: ResourceClass
+  def method: Method[?]                                  // Reflection's descriptor
+  def httpMethod: String
+  def path: PathTemplate                                 // the class's template and the method's, joined
+  def consumes: Seq[MediaType]
+  def produces: Seq[MediaType]
+  def parameters: Seq[ResourceParameter]
+  def result: ResultKind                                 // Empty, Entity(tpe), Response, Later(of), Streaming
+  def annotations: Seq[Annotation]                       // effective and typed, meta-annotations included
+  def nameBindings: Seq[ClassDescriptor[?]]
+
+final class ResourceParameter:
+  def index: Int
+  def name: String
+  def tpe: Type
+  def source: ParameterSource
+  def defaultValue: Option[String]
+  def encoded: Boolean
+  def annotations: Seq[Annotation]
+
+enum ParameterSource:
+  case Path(name: String)
+  case Query(name: String)
+  case Header(name: String)
+  case Cookie(name: String)
+  case Matrix(name: String)
+  case Form(name: String)
+  case Bean(parameters: Seq[ResourceParameter])
+  case Context
+  case Entity
+  case Suspended
+  case Bound(binder: ClassDescriptor[?])                 // a parameter binder (10.7)
+```
+
+A `PathTemplate` knows its text, its variables with their patterns, and how to expand itself with values, which is what a link needs.
+
+These types are part of the API artifact, so that `ResourceInfo` can hand out a `ResourceMethod` (5.4) and application code that reads the model needs no implementation module. The server's runtime builds the values (5.2). The client describes a method of a `@RestClient` trait in the same terms, a template and parameters with their sources (11.3), which is what makes the two sides comparable.
+
+### 5.2 How it is built
+
+Once, when the application is deployed (9), from Reflection's registry:
+
+| RESTEasy asks `java.lang.reflect` **(src)** (K7) | This runtime asks Reflection **(doc)** (Refl. guides) |
+|---|---|
+| The classes it was given, for `@Path` | `registry.annotatedWith[Path]`, or the descriptors the application listed (9.1) |
+| Each public method, for an annotation that carries `@HttpMethod` | The class's methods; an annotation's own annotations are part of its typed instance, and `memberMetaAnnotatedWith[HttpMethod]` finds the classes from the index |
+| The annotations of an overridden method or of an interface's method, by its own walk over superclasses and interfaces | `declaredAnnotations` and `Method.overridden`, by the specification's rule; Reflection's effective view `annotations` merges where the specification replaces (5.3) |
+| Parameter annotations, parameter types and generic types | `Parameter.annotations`, `Parameter.tpe`, a `Type` with its arguments |
+| Parameter names, which are not in the class file unless it was compiled for them | `Parameter.name`, always there (Q-RS13) |
+| The generic return type, to tell `List<Post>` from `List<User>` | `Method.returnType`, a `Type`; `Future[T]` is seen and unwrapped at deployment |
+| Constructors, fields and setters to inject | The primary constructor's parameters; no fields, no setters (9.3) |
+| The provider's type argument (`ExceptionMapper<E>`, `MessageBodyWriter<T>`), from its generic interfaces | `ClassDescriptor.baseTypes`, with their arguments |
+
+### 5.3 Annotation inheritance
+
+Jakarta REST lets a method inherit its annotations from the method it overrides or implements, unless it carries a Jakarta REST annotation of its own, in which case it inherits none **(k)** (Spec, annotation inheritance). The application uses the first half for its client traits, where the annotations are on a trait's methods. Reflection's effective view merges where the specification replaces **(doc)**. The model therefore reads `declaredAnnotations` first and falls back to those of `Method.overridden`, so that the specification's rule holds **[A]** (A-RS2). An annotation on a class is not inherited by a subclass in Jakarta REST **(k)**; a root resource class is one that declares `@Path` itself or, to keep abstract base controllers possible, inherits it and is concrete. Which of the two the specification means is read in RS0.
+
+### 5.4 The model as API
+
+The application derives the contract of its resource methods three times, by reflection, by a macro and by `Class.forName` (2.2). With the model public:
+
+| Today **(src)** | With the model |
+|---|---|
+| `RestEndpoint`: HTTP method, path, the source of every parameter, the policy, the entity graph, consumed and produced types, the result type | `ResourceMethod`, and its `annotations` for the application's own |
+| `LinkBuilder`: a macro reads the annotations at compile time and looks the method up by name at run time | `model.find(method)` and `path.expand(values)`; a typed front for it is in 10.7 |
+| `RestActions`: binds path entities, query and bean parameters by reflection to call a resource method as an MCP tool | The parameters with their sources and types; the call through the invoker of 10.7 |
+| `RestMethodSupport`, `SecurityInterceptor`: read `@EntityGraph` and the policy annotation from `ResourceInfo.getResourceMethod` on every request | `resourceInfo.resource.annotations`, typed values computed once |
+| A test that every resource method carries exactly one policy annotation | A check over `model.methods` at deployment (9.4) |
+
+`ResourceInfo`, Jakarta's name, stays: `resourceClass` is a `ClassDescriptor[?]`, `resourceMethod` Reflection's `Method[?]`, and `resource` the model's `ResourceMethod`.
+
+### 5.5 What is fixed per resource method at deployment
+
+As RESTEasy's `ResourceMethodInvoker` holds its injectors and filters **(src)** (K3), each resource method gets a plan: for every parameter its converter or binder; for the entity parameter the body readers that can read its type, by media type; for the result the body writers that can write its declared type; the request filters, response filters and interceptors bound to it, in order; whether any of them may wait (8.2). A request selects among what is in the plan and never searches the provider registry by class. What cannot be planned is a response whose entity has another class than the method declared (a `Response` built by hand, an exception mapper's entity); for those the writers are selected by `isInstance` at run time, from the same ordered list.
+
+---
+
+## 6. Matching
+
+**[P]** (ADR-RS03) The algorithm is the specification's **(k)** (Spec ch. 3, "Matching requests to resource methods"), which RESTEasy follows by default **(src)** (K8, K9):
+
+1. **The class.** The request path is matched against the templates of the root resource classes. Candidates are ordered by the number of literal characters, then of variables, then of variables with a pattern of their own, each descending. The classes of the best template go on.
+2. **The method.** The rest of the path is matched against the method templates of those classes, ordered the same way.
+3. **The request.** Among the methods of the best template: the HTTP method (else 405 with `Allow`), the request's media type against `@Consumes` (else 415), `Accept` against `@Produces` (else 406); the survivors are ordered by the specificity of the consumed type, then of the produced type with the client's `q` and the server's `qs`. `HEAD` falls back to `GET` and `OPTIONS` is answered from the model where no method declares them.
+
+The implementation is RESTEasy's idea, a tree over literal segments, made at deployment:
+
+* A template is compiled into segments: a literal, a variable with the default pattern (one segment), a variable with a pattern, or a mix (`{name}.{ext}`). A variable with the default pattern is matched without a regular expression engine; the application has no other kind **[V]** (E-RS1, F8). A pattern uses `java.util.regex`, whose dialect on Scala.js is a subset **[A]** (A-RS5); a pattern outside it is a deployment problem on that platform.
+* The sort keys of steps 1 to 3 are computed once. A request walks the tree by its segments, so the time of a match grows with the length of the path and not with the number of resource methods (B-RS3). There is no cache to tune, where RESTEasy has one **(src)** (K9).
+* **The specification's rule is kept where it surprises**: step 2 looks only at the classes of step 1's best template and does not go back to the next best. A request can therefore get a 404 although a class further down the order would have matched. RESTEasy offers a switch for wider matching **(src)** (K8); this runtime does not, and reports at deployment the templates that shadow one another.
+* **Ambiguity is a deployment problem.** Two resource methods with the same template and HTTP method whose consumed and produced types overlap would be chosen between by an unspecified order. RESTEasy warns, or fails with a switch; here the deployment fails (9.4).
+
+What is compared with what (the encoded path or the decoded, matrix parameters, a trailing slash, an empty segment) follows the specification and is read in RS0; the comparison with RESTEasy on a corpus of templates and requests is part of the conformance work (18.3, R-RS1).
+
+---
+
+## 7. The request pipeline
+
+All of this section is **[P]** (ADR-RS04). The order is Jakarta REST's **(k)** (Spec ch. 6) and RESTEasy's **(src)** (K1, K3).
+
+### 7.1 The stages
+
+| | Stage | Jakarta REST's part | May answer instead | May wait (8.2) |
+|---|---|---|---|---|
+| 1 | Pre-matching request filters, by ascending priority | `@PreMatching ContainerRequestFilter`; may change the method and the URI | `abortWith` | Yes |
+| 2 | Matching (6); `UriInfo` and `ResourceInfo` are known from here on | | 404, 405, 406, 415 | No |
+| 3 | The request filters bound to the method, by ascending priority | `ContainerRequestFilter`: global, name-bound, from a `DynamicFeature` | `abortWith` | Yes |
+| 4 | The resource instance (9.3) | | | No |
+| 5 | The parameters: converted strings, bound values, context values; then the entity, through the reader interceptors and one body reader | `ParamConverter`, `ReaderInterceptor`, `MessageBodyReader` | 400, 404 | Yes |
+| 6 | Object validation, if its module is there (12.5) | | 400 | No |
+| 7 | The call, through Reflection's dispatcher or CDI's invoker | | An exception | The result may be a `Future` |
+| 8 | The result becomes a response (7.5) | | | |
+| 9 | The response filters, by descending priority | `ContainerResponseFilter` | | Yes |
+| 10 | The writer interceptors and one body writer | `WriterInterceptor`, `MessageBodyWriter` | | Interceptors: yes |
+| 11 | Completion: the instance is released, completion callbacks run | `CompletionCallback` | | |
+
+An exception at any stage leaves the order and goes to 7.6; the response it produces passes stages 9 and 10 once and is not mapped again, as in RESTEasy **(src)** (K1). A response made by `abortWith` passes 9 and 10 as well **(k)**.
+
+### 7.2 Parameters
+
+**Converted strings.** `@PathParam`, `@QueryParam`, `@HeaderParam`, `@CookieParam`, `@MatrixParam` and `@FormParam` name a string, or several, of the request. The converter of a parameter is chosen at deployment (5.5), in RESTEasy's order **(src)** (K6) with the family's means:
+
+1. A `ParamConverterProvider` of the application that answers for the type, by priority.
+2. The built-in conversions: `String`, the numeric types, `Boolean`, `Char`, `BigInt`, `BigDecimal`, `java.util.UUID`, and the cases of a Scala `enum` by name.
+3. A described class with a companion method `valueOf(String)`, `fromString(String)` or `parse(String)`, or a constructor with one `String` parameter, called through Reflection.
+4. `Option[T]`, `Seq[T]`, `List[T]`, `Vector[T]` and `Set[T]` of any of these.
+
+A parameter no rule can make is a deployment problem, where RESTEasy fails when the resource class is first registered.
+
+**Absent values** (3.3). `Option[T]` is `None`, a collection is empty, `@DefaultValue` is converted like a value that was sent. Any other parameter is required: a request without it is answered 400, with the parameter's name (ADR-RS11, Q-RS14). A value that does not convert is 404 for path, query and matrix parameters and 400 for the others, as the specification has it **(k)**.
+
+**Names.** `@PathParam("id") id: UUID` may be written `@PathParam id: UUID`: the name defaults to the parameter's, which Reflection knows (Q-RS13). RESTEasy has the same convenience under its own annotations **(src)** (K16).
+
+**Bean parameters.** `@BeanParam search: RequirementSearch` is bound through the class's primary constructor, whose parameters carry the parameter annotations. `var` members with such an annotation are set after construction; a `val` in the class body cannot be, and is a deployment problem. The application's 68 bean parameters annotate `val`s that RESTEasy sets by reflection (2.2); they become constructor parameters.
+
+**Bound values** (10.7). A parameter binder supplies a parameter from the request as a whole: the matched path values, the headers, the entity, the resource method. It is the honest form of what the application's `PreparedChangeParamConverterProvider` does inside a parameter converter (2.2). A binder is chosen by the parameter's type and annotations at deployment, like a converter, and may wait.
+
+**Context values.** `@Context` on a parameter gives `UriInfo`, `HttpHeaders`, `Request`, `SecurityContext`, `ResourceInfo`, `Providers`, `Configuration`, `Application`, and what the floor adds (the servlet request). Elsewhere these are injected by CDI (12.3, Q-RS7).
+
+**The entity.** At most one parameter without a binding annotation is the entity. Two of them, or one beside `@FormParam` parameters, is a deployment problem.
+
+### 7.3 Entities
+
+* **Selection** is the specification's **(k)** (Spec ch. 4): the providers whose media types fit, the most specific first, the application's before the built-in ones and then by priority **(src)** (K10); the first whose `isReadable` or `isWriteable` accepts the type. The type is one argument, Reflection's `Type`, with the annotations of the parameter or of the method.
+* **Built in**: `String`, `Array[Byte]`, `InputStream`, `StreamingOutput`, `Form` and a `Map[String, Seq[String]]` for `application/x-www-form-urlencoded`, numbers and `Boolean` as `text/plain`. Nothing that parses XML, nothing that needs a file system, nothing an application would have to switch off (2.2, K13, K27).
+* **The request body is read as a whole before the readers run**, up to the floor's entity limit, and a reader gets a stream over memory. JSON needs the whole document anyway (JM 15.1: the mapper takes trees). The exception is a parameter typed `InputStream`, which asks for the body as it arrives (8.5).
+* **The response body** is written to a stream of the runtime's. Up to a threshold it is buffered, so that `Content-Length` is known and a failing writer can still become an error response; beyond it the response is committed and streamed. A `Content-Length` the application set is kept, which RESTEasy does not do when a filter replaces the entity (2.2, `ContentAnswers`).
+* **Interceptors** wrap the reader and the writer, with `proceed()`, as in Jakarta REST. Compression is not an interceptor here: it is the HTTP core's `EncodingHandler` (Servlet 5.4).
+* **The declared type travels with the entity.** A response filter that replaces the entity gives its type (`setEntity(entity, tpe, annotations, mediaType)`), as the application does with `GenericEntity` today.
+
+### 7.4 Filters and interceptors
+
+`ContainerRequestFilter`, `ContainerResponseFilter`, `ReaderInterceptor` and `WriterInterceptor` as in Jakarta REST. Which of them apply to a resource method is decided at deployment and stored in its plan (5.5): the global ones; those bound by name, that is by an annotation which itself carries `@NameBinding`, found through the annotation's meta-annotations; and those a `DynamicFeature` registers when it is shown the method's `ResourceInfo`. Request filters and reader interceptors run by ascending `@Priority`, response filters and writer interceptors by descending **(k)**; the constants are Jakarta's **(src)** (K21). The application's filters use the range from 900 to 5100 (E-RS2, part 4).
+
+`ContainerRequestContext` and `ContainerResponseContext` keep their members in Scala types: the method, the URI info, headers, cookies, the acceptable media types and languages, the entity stream, properties, the security context, `abortWith`; the status, the headers, the entity with its type and annotations.
+
+### 7.5 Results and responses
+
+| The resource method returns | The response |
+|---|---|
+| `Unit` | 204 |
+| `Response` | As built; its entity, if any, with the type it was given, else its run-time class |
+| A value of type `T` | 200 with the entity and the declared type `T`, so that `Seq[BlogPost]` is written as that and not as a `List` |
+| `Option[T]` | `Some(x)` as `x`; `None` as 204, which is what Jakarta REST does with `null`. A missing resource is `NotFoundException`, as today (Q-RS15) |
+| `Future[U]` | When it completes, as `U` by the rows above; a failure goes to 7.6 |
+| `StreamingOutput` | 200, written through the stream (8.5) |
+| Nothing, with a `@Suspended AsyncResponse` parameter | When `resume` is called |
+
+The produced media type is the one matching chose (6); a method without `@Produces` gets the type of the writer that accepts the entity **(k)**.
+
+### 7.6 Exceptions
+
+* **Mapping.** An exception is answered by the `ExceptionMapper` whose exception class is the nearest to its own **(k)**. RESTEasy walks `getSuperclass` **(src)** (K11); here the mappers are ordered at deployment so that a subclass's mapper comes before its superclass's, and the first whose class `isInstance` of the exception is used. Exceptions form a chain of classes, so the result is the same, and no class is walked at run time.
+* **`WebApplicationException`** with a response that has an entity is answered with that response, without a mapper; without an entity a mapper may answer, else its response is used **(k)** **(src)** (K11).
+* **Nothing wraps.** RESTEasy wraps a resource method's exception in `ApplicationException` because `Method.invoke` wraps it **(src)** (K5). Reflection's dispatchers let it pass unchanged (Refl. ADR-014), so a mapper sees the exception that was thrown.
+* **Unmapped.** A 500 without an entity; the exception is given to the floor's error report and logged there. No message, no class name and no stack trace reach the client by default (14; K26). An application that wants a body registers a mapper for `Throwable`, as the application has (F9).
+* **After the response is committed** an exception cannot become a response; the request is failed on the floor, which closes the connection.
+* **A mapper that throws** gives a 500 as above; it is not mapped again.
+
+### 7.7 Content negotiation and preconditions
+
+`Accept`, `Accept-Language`, `Accept-Encoding` and `Accept-Charset` are parsed once per request, with their `q` values. `Request.selectVariant` and `Variant` are kept. `Request.evaluatePreconditions` with an `EntityTag` or a last-modified instant implements `If-Match`, `If-None-Match`, `If-Modified-Since` and `If-Unmodified-Since` **(k)**; the application does its own in `ContentAnswers` and could use this instead. Ranges are not Jakarta REST's and not this layer's; the HTTP core's resource handler has them for files (Servlet 5.4).
+
+---
+
+## 8. The execution model
+
+### 8.1 One request, one execution
+
+The floor decides what a request runs on, and this layer adds no thread, no pool and no executor **[D]** (Servlet 7.1, ADR-S03):
+
+| Platform | A request runs on | May a stage block? |
+|---|---|---|
+| JVM, native image | The connection's virtual thread | Yes |
+| Node.js, JavaScript backend | The event loop, in one or more turns | No |
+| Node.js, WebAssembly backend with JSPI | The event loop, each request inside its own `js.async` block | Yes, where it waits on a promise through the family's suspension primitive (Servlet 7.4) |
+
+A later turn of a request, whatever starts it, runs where the request runs: the runtime hands every continuation to the floor's `execute` (Servlet 7.1). So a request begins and ends on the same execution, and what the floor binds per turn (CDI's contexts) is bound for every stage.
+
+### 8.2 Stages that wait
+
+**The problem.** Jakarta REST's providers are synchronous. On the JVM that is no limit since virtual threads. On Node.js with the JavaScript backend a provider cannot wait, and six of the application's providers do exactly that, because each reaches the database (2.2):
+
+| Extension point | Jakarta REST's form | The counterpart **[P]** | The application uses it to |
+|---|---|---|---|
+| Request filter | `ContainerRequestFilter.filter(context): Unit` | `AsyncContainerRequestFilter.filter(context): Future[Unit]` | Begin a transaction; admit a gate with the path's entities |
+| Response filter | `ContainerResponseFilter.filter(request, response): Unit` | `AsyncContainerResponseFilter`, returning `Future[Unit]` | Flush; later, prepare the Policy's facts for the entity (12.6) |
+| Parameter converter | `ParamConverter[T].fromString(value): T` | `AsyncParamConverter[T].fromString(value): Future[T]` | Load an entity by its id |
+| Parameter binder (10.7) | `ParameterBinder[T].bind(context): T` | `AsyncParameterBinder[T].bind(context): Future[T]` | Load the target, read the body, prepare the change |
+| Body reader | `MessageBodyReader[T].readFrom(…): T` | `AsyncMessageBodyReader[T].readFrom(…): Future[T]` | Let the mapper's resolver load what a document refers to (JM 9.4, A-J10) |
+| Writer interceptor | `WriterInterceptor.aroundWriteTo(context): Unit` | `AsyncWriterInterceptor`, whose `context.proceed()` and result are `Future[Unit]` | End the transaction after the body is written |
+
+**The design**, proposed here and decided by the owner **[D]** (ADR-RS05, Q-RS2). Jakarta's traits keep their shape, and each of the six has a counterpart that returns a `Future`, on every platform. A provider implements one of the two. Body writers and exception mappers stay synchronous: a writer turns an object into bytes, and what it may need loaded is loaded in a response filter before it (12.4, 12.6); a mapper turns an exception into a response.
+
+**How the runtime runs them.** The pipeline is a loop over the plan of 5.5. A synchronous stage is called and the loop goes on. A stage that returns a `Future` that is already complete is continued at once; one that is not ends the turn, and the loop continues from the floor's `execute` when the future completes. The synchronous path pays one type test per stage and allocates nothing for the mechanism (B-RS4, R-RS2). Whether a resource method's plan contains a stage that may wait is known at deployment and stands in the deployment report (9.4).
+
+**Chains.** Reader interceptors and the body reader are one chain, writer interceptors and the writer another: each calls `proceed()` and may act on its return. Where one member waits, `proceed()` cannot hand its result to a synchronous member. The rule, as RS0's client measured it **[V]** (E-RS6, F-RS0-8): a chain with a waiting member runs in its waiting form up to its last waiting member; a synchronous member after that one needs nothing, because nothing it calls waits. A synchronous member before it has to wait inside its own `proceed()`: it is called blocking where the platform can block (the JVM, a native image, WebAssembly with JSPI), and is a deployment problem where it cannot (the JavaScript backend, a browser), found when the client or the application is built. RS0's fourth experiment checks the same rule on the server's chains (A-RS4).
+
+**What it does not replace.** Direct style on WebAssembly remains the other way (Servlet Q-S1): there a synchronous provider waits as on the JVM, and nothing of this subsection is needed. Which of the two an application on Node.js uses follows the ORM's answer to its Q-O5, which is open; this layer holds under either, as Servlet's three contracts do.
+
+**The client** uses the same mechanism for its two filters and for the interceptors it shares with the server (11.4). A call of the client always ends in a `Future`, so nothing has to be decided there about turns.
+
+### 8.3 Resource methods
+
+| A resource method | JVM | Node.js, JavaScript | Node.js, WebAssembly with JSPI |
+|---|---|---|---|
+| Returns its result and may block | Yes | Yes, as long as it does not wait | Yes |
+| Returns a `Future` | Yes | Yes | Yes |
+| Takes a `@Suspended AsyncResponse` | Yes | Yes | Yes |
+| Writes a `StreamingOutput` | Each write waits for the client | Written through; Node buffers what the client has not taken, up to the floor's limit (Servlet 7.3) | Each write waits |
+
+All 504 resource methods of the application are synchronous (F3) and stay as they are on the JVM. The dependent instances CDI creates for a call are destroyed when a `Future` result completes (CDI 10.6) **(src)**.
+
+### 8.4 Request-bound state
+
+* **The runtime keeps none in a thread-local.** The pipeline carries one request object from stage to stage; RESTEasy's `ResteasyContext` has no counterpart (K2).
+* **What application code injects** (`UriInfo`, `HttpHeaders`, `ResourceInfo`, `SecurityContext`) is request-scoped in CDI. The floor binds CDI's contexts around every turn and unbinds them across a suspension (Servlet 7.4, 12.2), so these beans are correct on every platform without anything of this layer's.
+* **Without CDI** there is no injection into singletons, only `@Context` parameters, which need no binding.
+* **Property's batches and the mapper's phase 2 must not contain a suspension point** on Node.js (Servlet XR-S3). The mapper's glue therefore waits before `apply()` and after it, never inside (12.4).
+
+### 8.5 Bodies and streams
+
+* **In.** The body is read whole, up to `maxEntitySize`, before the readers run (7.3): on the JVM a blocking read, on Node.js through the floor's receiver. A parameter typed `InputStream` asks for the stream instead: on the JVM and on WebAssembly it reads as the client sends; on the JavaScript backend it is a stream over the buffered body, and the deployment report says so. An upload larger than memory allows needs the first two (Servlet 7.3). The application's `UploadBodyReader` is of this kind.
+* **Out.** 7.3. A `StreamingOutput` and a writer beyond the threshold write to the floor's stream.
+* **Server-sent events** are not in the first release (Q-RS9); Servlet has what they need (Servlet 10.4).
+
+---
+
+## 9. Deployment
+
+All of this section is **[P]** (ADR-RS06).
+
+### 9.1 Discovery
+
+A REST application is a closed set of resource classes and providers:
+
+* **By discovery**: the classes with `@Path`, the classes with `@Provider`, and the subclasses of `Application`, from Reflection's registry. This is the default, and what the application's CDI extension does by hand today (2.2).
+* **By list**: an `Application` subclass whose `classes` returns descriptors, or the builder of 9.2. A list replaces discovery, as in Jakarta REST **(k)**.
+
+`@ApplicationPath` on the `Application` subclass gives the prefix. `Application.getSingletons` is not taken over; 4.0 deprecates it **(src)** (K23). No class is found by name, and nothing is read from `META-INF/services`.
+
+### 9.2 Programmatic deployment
+
+```scala
+val application = RestApplication.builder
+  .discover()                                   // or .resources(descriptors*) and .providers(descriptors*)
+  .register(new RequestLogFilter)               // an instance
+  .path("/service")
+  .property("scalaee.rs.response.buffer", 64 * 1024)
+  .build()                                      // builds and validates the model; throws DeploymentException
+
+application.model                               // 5.4
+application.report                              // the routes with their plans, as text
+```
+
+`Feature` and `FeatureContext.register` are kept as the way a library adds its providers; `Configuration` is the read-only view of what was registered.
+
+### 9.3 Instances and lifecycle
+
+The runtime creates nothing itself; an `InstanceFactory` of its SPI does, as in Servlet 8.3:
+
+| | Without CDI | With CDI (12.3) |
+|---|---|---|
+| A resource class | One instance per request, through its primary constructor, whose parameters are bound like a resource method's (`@PathParam`, `@Context`, …) | A bean. Without a scope of its own, one instance per request (Q-RS8) |
+| A provider | One instance per application, through a constructor without parameters; or the instance that was registered | A bean, one instance per application |
+| Callbacks | None | `@PostConstruct`, `@PreDestroy`, interceptors |
+
+There is no injection into fields or setters (10.4).
+
+### 9.4 Validation at deployment
+
+Building the model checks it, and all problems are reported together in one `DeploymentException`, each with the class, the method and, where Reflection has it, the source position:
+
+| Problem | RESTEasy |
+|---|---|
+| A `@PathParam` names a variable that is not in the method's template | The parameter is `null` at run time |
+| A parameter's type has no converter and no binder (7.2) | Fails when the class is registered |
+| An entity parameter's type has no body reader for the consumed media types; a result type has no body writer for the produced ones (5.5) | 415 or 500 with the first such request |
+| Two resource methods match the same requests (6) | A warning, or a failure with a switch |
+| A template or a media type that does not parse; a pattern outside the platform's dialect | Fails at registration, or at the first match |
+| Two entity parameters; an entity parameter beside `@FormParam` | Fails at registration |
+| A resource method that is not public, or generic | Ignored, or fails |
+| A provider class that implements no provider trait; a `@NameBinding` annotation that binds nothing | Ignored |
+| `@Context` on a field or a setter; a `val` with a parameter annotation (7.2) | Works by reflection |
+| A sub-resource locator (Q-RS9) | Supported |
+| A synchronous interceptor in a chain that waits, on a platform that cannot block (8.2) | — |
+
+With CDI the same problems are CDI deployment problems, and `cdiValidate` runs the bootstrap at build time (CDI 12.5): a wrong path parameter fails the build of the application's module (12.3). The application can add checks of its own over the model, such as "every resource method carries one policy annotation", as a `ModelValidator` provider.
+
+The **deployment report** lists each route with its HTTP method, template, media types, parameter sources, filters and interceptors in order, the instance's lifecycle, and whether its plan may wait.
+
+### 9.5 The floor
+
+The runtime meets its server through one internal seam, as RESTEasy's core does through `HttpRequest` and `HttpResponse` **(src)** (K18):
+
+```scala
+package com.anjunar.scalaee.rs.runtime.spi
+
+trait RestExchange:                           // one request, as the floor gives it
+  def method: String
+  def rawPath: String                         // below the application's path, not decoded
+  def rawQuery: Option[String]
+  def baseUri: URI
+  def headers: Map[String, Seq[String]]
+  def canBlock: Boolean
+  def body: RequestBody                       // whole, up to a limit, as a Future; or a stream where canBlock
+  def response: ResponseSink                  // status, headers, bytes, a stream, the end
+  def execute(body: => Unit): Unit            // a later turn on the request's execution
+  def attribute[T](key: ExchangeKey[T]): Option[T]   // what the floor carries: its request, the security seam
+```
+
+**The servlet adapter** (ADR-RS01). That the floor is the servlet container is decided **[D]** (Q-RS1); the adapter's shape is **[P]**. `scala-ee-jax-rs-servlet` has one servlet, `RestServlet`, in the role of RESTEasy's `HttpServlet30Dispatcher` **(src)** (K17): mapped to the application's path, asynchronous. A request whose plan cannot wait is answered within `service`; one that may uses the Servlet API's asynchronous contract and `completeWith` (Servlet 7.3 contract C, 10.1). The servlet request is an attribute of the exchange and injectable (12.2). The adapter registers itself from a `ServletContainerInitializer`, found as Reflection's subtype (Servlet 11.3).
+
+**Why the servlet container first.** The application runs RESTEasy in a servlet deployment beside three servlets and Weld's listener (K17), and injects the servlet request in 37 files (Servlet E-S1). CDI's request and session contexts are driven by Servlet's CDI module (Servlet 12.2), and a REST layer on the core alone would have to drive them a second time. Servlet waits for a REST spike on its container before it freezes its API (Servlet R-S8). The seam keeps the other floor possible: an adapter on `scala-ee-http` is a second implementation of `RestExchange` and no change of the runtime.
+
+**Starting.** With CDI, Servlet's CDI module starts the server on `Startup` (Servlet 12.2, Q-S10) and this project's CDI module adds the REST servlet to that deployment through a `DeploymentCustomizer` bean: `main` is one line (10.5). Without CDI, `SeBootstrap.start(application, configuration)`, Jakarta REST's name for it, builds a server and a deployment with the one servlet and returns when it listens; it is the successor of RESTEasy's embedded server, which the application starts today (F11).
+
+---
+
+## 10. Public API: Jakarta REST in Scala types
+
+All of this section is **[P]** (ADR-RS07). The rule is CDI's and Servlet's (CDI 11, Servlet 11): same names in the same roles, Scala types, legacy removed.
+
+### 10.1 Type mapping
+
+| Jakarta REST (Java) | Scala EE JAX-RS | Reason |
+|---|---|---|
+| `null` for "absent" (`getHeaderString`, `getMediaType`, `getLanguage`, `getEntity`, a parameter that was not sent) | `Option` | No nulls in the API |
+| `List`, `Set`, `Map`, and a `MultivaluedMap<String, String>` that is only read (`getQueryParameters`, `getPathParameters`, `getRequestHeaders`) | `Seq`, `Set`, `Map[String, Seq[String]]` | Scala collections, as Servlet 11.1 |
+| A `MultivaluedMap` that is written to (a response's headers, `Form`) | `MultivaluedMap[K, V]`, a small mutable class of the API: `add`, `putSingle`, `getFirst: Option[V]`, `apply(key): Seq[V]`; header names compare without case | The name a JAX-RS developer types; Scala's library has nothing with these semantics |
+| Getters without parameters, setters | Members and assignable members: `requestContext.method`, `responseContext.status = 404`. Getters with parameters keep their names: `getHeaderString(name)` | Decided for Servlet (Q-S8) and for this project **[D]** (Q-RS6) |
+| `Class<?> type, Type genericType, Annotation[] annotations`, side by side in readers, writers, converter providers and interceptor contexts | `tpe: Type, annotations: Seq[Annotation]`, Reflection's | One description of a type (3.3) |
+| `GenericEntity<T>`, subclassed anonymously to capture `T`; `GenericType<T>` | `GenericEntity[T](entity)(using TypeToken[T])`; `TypeToken[T]` | No reflection on a superclass's type argument |
+| `Class<T>` for a resource or a provider (`Application.getClasses`, `register(Class)`, `UriBuilder.fromResource`, `ResourceInfo.getResourceClass`) | `ClassDescriptor[T]` | As CDI 11.1 |
+| `java.lang.reflect.Method` (`ResourceInfo.getResourceMethod`, `UriBuilder.path(Method)`) | Reflection's `Method[?]` | |
+| `CompletionStage<T>` | `Future[T]` | Scala's type, on every platform |
+| `AsyncResponse`, `CompletionCallback`, `TimeoutHandler`, `TimeUnit` | Kept by name; durations are `FiniteDuration` | |
+| `java.util.Locale` | `LanguageTag` | `Locale` does not link on Scala.js without a further library (Servlet 11.1); XR-RS1 |
+| `java.util.Date` (`lastModified`, `expires`, `evaluatePreconditions`, a cookie's expiry) | Epoch milliseconds, `Long`, as the Servlet API's date headers | No `java.time` in shared code (Servlet 5.2) |
+| `java.security.Principal` | `UserPrincipal` | Servlet 11.1; XR-RS1 |
+| `java.net.URI`, `InputStream`, `OutputStream` | Kept | In Scala.js's library **[A]** (A-RS5; the streams **[V]**, Servlet E-S5) |
+| Annotation arrays: `@Produces({"a", "b"})` | A repeated parameter: `@Produces("a", "b")` | Reflection's annotation model |
+| `RuntimeDelegate`, `HeaderDelegate`, `valueOf` and `toString` through them **(src)** (K22) | Gone. `MediaType.parse(text)`, `mediaType.render`; `toString` is for people | A complete API (3.3); 4.0 deprecates those `valueOf` and `toString` itself (K23) |
+| `Response.Status`, `Response.Status.Family` | Scala enums | |
+| `@Priority` of `jakarta.annotation` | `Priority` of `scala-ee-annotation`, the one CDI uses **(src)** | One annotation in the family |
+| Checked `IOException` in readers and writers | Unchecked | Scala has no checked exceptions |
+
+### 10.2 Annotations
+
+`@Path(value)`; `@GET`, `@POST`, `@PUT`, `@DELETE`, `@PATCH`, `@HEAD`, `@OPTIONS`, each carrying `@HttpMethod(name)`, which an application may put on an annotation of its own; `@Consumes(values*)`, `@Produces(values*)`; `@PathParam`, `@QueryParam`, `@HeaderParam`, `@CookieParam`, `@MatrixParam`, `@FormParam`, each with an optional name (Q-RS13); `@BeanParam`; `@DefaultValue(value)`; `@Encoded`; `@Context`, on parameters (Q-RS7); `@Suspended`; `@ApplicationPath(value)`; `@Provider`; `@PreMatching`; `@NameBinding`; `@ConstrainedTo(runtimeType)`, which keeps a provider to the server or to the client. All are Scala annotation classes with `@reflect`, so that their carriers are roots under `reflectionScope := Annotated` (Refl. guide 2).
+
+One annotation is not Jakarta's: `@RestClient`, which marks a trait as the description of a remote service (11.3). It carries Reflection's `@proxied` directive besides `@reflect`, so that the build writes the trait's proxy shape (K31).
+
+### 10.3 Traits and classes
+
+| Name | Role | Notes |
+|---|---|---|
+| `Application`, `Configuration`, `Feature`, `FeatureContext`, `DynamicFeature` | 9.1, 9.2, 7.4 | |
+| `Response`, `Response.ResponseBuilder`, `Response.Status` | 7.5 | Immutable once built; the builder as in Jakarta |
+| `MediaType`, `Variant`, `EntityTag`, `CacheControl`, `Cookie`, `NewCookie`, `Link`, `PathSegment`, `Form` | Value types | Case classes or final classes with builders; they parse and render themselves |
+| `UriInfo`, `UriBuilder`, `HttpHeaders`, `Request`, `SecurityContext` | Context types | Traits, so that CDI can put them behind client proxies (12.3) |
+| `ContainerRequestContext`, `ContainerResponseContext`, `ContainerRequestFilter`, `ContainerResponseFilter`, `ResourceInfo` | 7.4 | With the counterparts of 8.2 |
+| `MessageBodyReader[T]`, `MessageBodyWriter[T]`, `ReaderInterceptor`, `WriterInterceptor` and their contexts | 7.3 | |
+| `ExceptionMapper[E]` | 7.6 | |
+| `ParamConverter[T]`, `ParamConverterProvider`, `ParameterBinder[T]` | 7.2, 10.7 | `ParamConverter.toString` is what the client uses for a parameter (11.3) |
+| `AsyncResponse`, `CompletionCallback`, `TimeoutHandler`, `StreamingOutput` | 7.5, 8.3 | |
+| `Providers` | Lookup of readers, writers and mappers by an application's provider | Read-only |
+| `SeBootstrap` | 9.5 | In the servlet adapter's module |
+| `Client`, `WebTarget`, `Invocation`, `Invocation.Builder`, `SyncInvoker`, `RxInvoker`, `Entity`, `ClientRequestContext`, `ClientResponseContext`, `ClientRequestFilter`, `ClientResponseFilter`, `ResponseProcessingException` | 11.2 | In the package `…rs.client`, as in Jakarta; with the counterparts of 8.2 for the two filters |
+| `RuntimeType`, `Configurable[C]` | 11.2, 11.6 | `SERVER` and `CLIENT`; what `Client`, `WebTarget` and `FeatureContext` share for `register` and `property` |
+| `Cancellation`, `RestClient` | 11.3, 11.4 | Not Jakarta's |
+| `ClientBuilder` | 11.2 | In the client's module, as `SeBootstrap` is in the adapter's: an entry point is a class of an implementation, and nothing is looked up |
+
+### 10.4 Legacy removed
+
+| Not in Scala EE JAX-RS | Why |
+|---|---|
+| `@Context` on fields and setters; injection of parameter annotations into fields | Injection is CDI's (12.3); Jakarta REST itself announces the end of `@Context` **(src)** (K20, K25) |
+| `ContextResolver` | A bean does it; 5.0 plans to deprecate it **(doc)** (K25) |
+| `Application.getSingletons` | Deprecated in 4.0 **(src)** (K23) |
+| `RuntimeDelegate` and the service lookups of the API | 10.1 |
+| JAXB, `Source`, `DataSource`, `File` and image providers; the `application/xml` constants as defaults | N-RS2; no file system in shared code |
+| EJB and managed-bean integration, `@ManagedAsync`-style executors | No such thing in the family |
+| `SecurityContext`'s authentication schemes as constants of the container, `@RolesAllowed` | Q-RS10 |
+| `Link.JaxbLink` and the XML adapters | JAXB |
+| `MediaType`'s members that 4.0 marks for removal **(src)** (K23) | Removed there next |
+| Sub-resource locators, `ResourceContext`, `Sse` and its types, `EntityPart` | Q-RS9 |
+| Of the client API: `AsyncInvoker`, `InvocationCallback`, `CompletionStageRxInvoker`, `RxInvokerProvider`, the executor services and the SSL settings of `ClientBuilder` | `rx()` returns a `Future` and is the one asynchronous form (11.2); TLS is the engine's (11.4) |
+
+### 10.5 An example from end to end
+
+```scala
+import com.anjunar.scalaee.rs.*, core.*
+import com.anjunar.scalaee.rs.json.mapper.UseView
+
+@Path("/blog/posts")
+final class BlogPostController(process: BlogPostProcess):       // the primary constructor is the injection point (CDI 6)
+
+  @GET @Path("/{id}") @Produces("application/json") @Public @UseView(BlogPost.full)
+  def read(@PathParam("id") post: BlogPost): BlogPost = process.read(post)    // the entity is loaded by a converter (12.4)
+
+  @GET @Produces("application/json") @Public @UseView(BlogPost.list)
+  def list(@QueryParam @DefaultValue("20") limit: Int, @QueryParam tag: Option[String]): Seq[BlogPost] =
+    process.list(limit, tag)                                    // the names default to "limit" and "tag" (Q-RS13)
+
+  @PUT @Path("/{id}") @Consumes("application/json") @Produces("application/json") @UseView(BlogPost.full)
+  def update(@PathParam("id") change: PreparedChange[BlogPost]): BlogPost = process.update(change)
+
+object Main:
+  def main(args: Array[String]): Unit =
+    SeContainerInitializer.newInstance().initialize()           // CDI starts; the server is deployed and serves (9.5)
+```
+
+Against the application's source today, a resource class loses `Array(…)` in `@Produces`, may lose the repeated names of its parameters, and names a view value where it named an entity graph by a string (12.4). `@Public` is the application's annotation, unchanged. This program is the same source on the JVM and in a native image; on Node.js it is, if what `process` does can run there (8.3).
+
+### 10.6 Exceptions
+
+`WebApplicationException` with its response, and Jakarta's subclasses by their names: `BadRequestException`, `NotAuthorizedException`, `ForbiddenException`, `NotFoundException`, `NotAllowedException`, `NotAcceptableException`, `NotSupportedException`, `InternalServerErrorException`, `ServiceUnavailableException`, with `ClientErrorException`, `ServerErrorException` and `RedirectionException` above them. `ProcessingException` for failures of the runtime itself. `DeploymentException` with the collected problems of 9.4, the name Servlet uses (Servlet 11.6). The client throws the same classes for the statuses it receives (11.3), and `ResponseProcessingException` when a response arrived and could not be read.
+
+### 10.7 What is added to Jakarta REST
+
+Jakarta's API is taken over smaller than it is (10.4) and extended in five places on the server's side; what the client adds is in 11.3 and 11.4. Each addition answers something the application built around RESTEasy (2.2), and each has a counterpart in RESTEasy's own API, which shows that the gap is not this application's alone. All are **[P]**.
+
+| Addition | What it is | The application's version today | RESTEasy's counterpart **(src)** |
+|---|---|---|---|
+| The public resource model (5) | `ResourceModel`, `ResourceMethod`, `ResourceParameter` as values; `ResourceInfo.resource` | `RestEndpoint`, `LinkBuilder`, `RestActions` | `spi.metadata` (K7), internal in practice |
+| Parameter binders (7.2) | `ParameterBinder[T]`: a provider that supplies a parameter from the whole request, chosen by the parameter's type and annotations, with the bound path values and the entity's bytes at hand | `PreparedChangeParamConverterProvider`, which reads the body in a parameter converter | `ContextInjector` (K12) |
+| Counterparts that wait (8.2) | `Async…` forms of six extension points | A blocked thread | `SuspendableContainerRequestContext`, `CompletionStage` arguments (K5, K12) |
+| Validation and report (9.4) | Problems at deployment; with CDI at build time; `ModelValidator` for an application's own rules | Tests of the application over its controllers | `resteasy.fail.fast.on.multiple.resources.matching`, for one of the problems |
+| A parameter's name from its declaration (7.2) | `@PathParam id: UUID` | — | `org.jboss.resteasy.annotations.jaxrs.PathParam` (K16) |
+
+Two further things are wanted by the application and proposed as experimental **[E]**, to be decided with the pilot (RS7), not before:
+
+* **Calling a resource method outside HTTP.** `application.invoker(resourceMethod)` creates the instance as a request would, takes arguments by position and returns the method's result, through the same dispatcher or CDI invoker and so with the same interceptors, and without matching, filters and entity providers. It is what the application's MCP tools need of `RestActions` (2.2). What a call outside a request means for request-scoped beans is the open part (A-RS7).
+* **Typed links.** `Links.to[BlogPostController](_.read(post))`: a macro of this project that turns a method reference into the model's `ResourceMethod` and the argument expressions, and expands the template at run time. It replaces the application's `LinkBuilder` macro and its lookup by `Class.forName`. Whether a link is offered at all, by what the caller may do, stays the application's (12.8).
+
+---
+
+## 11. The client
+
+**[R]** The owner's word of 2026-12-06, given while scalajs-ui 2.0 was planned: the browser side uses five members of Scala EE, the fifth of them a "jax-rs-client" (E-RS3, part 1). It was passed on as: a JAX-RS client fit for Scala.js and for browsers, after the Jakarta REST client API. So the client is a second product of this project and not a question. The architecture of scalajs-ui 2.0, written the same day, says what its first user needs of it: nine points (scalajs-ui 9.2, XR-U5), which 12.9 answers one by one. How the client is built is this section's proposal **[P]** (ADR-RS12, ADR-RS13). When it is built the owner has decided: first, before the server **[D]** (Q-RS4, E-RS4).
+
+### 11.1 Starting point
+
+**On the JVM** the application calls nine outside APIs through RESTEasy's client and its proxies **[V]** (E-RS3, F13):
+
+```scala
+@Path("/api/chat")
+trait OllamaChatApi {
+  @POST @Consumes(Array("application/json")) @Produces(Array("application/json"))
+  def chat(@HeaderParam("Authorization") authorization: String, request: OllamaChatRequest): Response
+}
+
+private lazy val ollama = target.proxy(classOf[OllamaChatApi])
+```
+
+**In the browser** it has nothing of the kind and writes the same contract by hand **[V]** (F14 to F18): one wrapper of `fetch`, `HttpJson`, with 106 call sites in 42 files, and 25 classes like this one, with the path literal `"/service/` in 106 files:
+
+```scala
+final class HttpGalleryService {
+  private val base = "/service/gallery"
+  private def encode(value: String): String = js.URIUtils.encodeURIComponent(value)
+
+  def picture(id: String): Future[GalleryImage] =
+    HttpJson.getMapped[GalleryData](s"$base/${encode(id)}").map(_.data)
+
+  def delete(item: GalleryImage): Future[Unit] =
+    HttpJson.request(s"$base/${encode(item.id.get)}", "DELETE").map(_ => ())
+}
+```
+
+The path is a string put together and encoded by hand, the HTTP method is a string, the type of the answer is named at the call, and nothing compares any of it with the resource method on the server.
+
+| The model **(src)** | What it shows | Here |
+|---|---|---|
+| Jakarta REST's client API, 18 files (K28) | `ClientBuilder`, `Client`, `WebTarget`, `Invocation.Builder`; three invokers with the same 25 methods, of which one blocks, one returns a `java.util.concurrent.Future` and one a `CompletionStage`; `Entity`; request and response filters with their contexts | The names and roles (11.2). One type for a result that comes later, `Future` |
+| RESTEasy's proxies (K29) | `ProxyBuilder` makes a `java.lang.reflect.Proxy` over an interface. For each method an invoker is built once, with one processor per parameter and an extractor for the result type. A status outside 2xx becomes the exception of that status | The same structure over Reflection's target-less proxies (11.3) |
+| RESTEasy's engines (K30) | `ClientHttpEngine.invoke` blocks a thread; the asynchronous engine is an extension of it; Apache's client is the default | An engine returns a `Future`: `fetch`, or the JDK's client (11.4) |
+| RESTEasy's modules (K30) | `resteasy-client` requires `resteasy-core`: a client carries the server's dispatcher, registry and providers | A common module below both sides (4.1); a browser program links no server |
+
+### 11.2 The API
+
+The package `com.anjunar.scalaee.rs.client` of the API artifact, by Jakarta's names. The type mapping of 10.1 applies, and besides it:
+
+| Jakarta REST (Java) **(src)** (K28) | Scala EE JAX-RS | Reason |
+|---|---|---|
+| `ClientBuilder.newBuilder()` and `newClient()`, which find the implementation by a service lookup | `ClientBuilder` is a class of the client's module, as `SeBootstrap` is of the adapter's (10.3) | Nothing is looked up by name (3.3) |
+| `rx()`, which gives a `CompletionStageRxInvoker` | `rx()` gives the invoker whose methods return a `Future`: `rx().get[T]` | 10.1. The form that works on every platform |
+| `SyncInvoker`: `get()`, `post(entity)` and the others on `Invocation.Builder`, which block | Kept, for the platforms that can block (11.4) | Jakarta's shape, and the JVM's callers of today (F13); decided **[D]** (Q-RS17) |
+| `async()` with `AsyncInvoker`, `java.util.concurrent.Future` and `InvocationCallback` | Gone | A Scala `Future` has callbacks; the Java one can only be blocked on |
+| `RxInvokerProvider`, `rx(Class)` | Gone | One result type |
+| `get(Class<T>)`, `get(GenericType<T>)`, `Response.readEntity(Class<T>)` | `get[T]`, `readEntity[T]`, with the `TypeToken[T]` the compiler gives | 10.1 |
+| `Entity.entity(value, mediaType)`, `Entity.json(value)`, `Entity.form(form)` | Kept; the entity's type is captured as a `Type` | |
+| `connectTimeout(long, TimeUnit)`, `readTimeout` | With a `FiniteDuration` | 10.1 |
+| `sslContext`, `keyStore`, `trustStore`, `hostnameVerifier` | Options of the JVM's engine, not of the shared builder | A browser has none of them |
+| `executorService`, `scheduledExecutorService` | Gone | This layer owns no pool (8.1) |
+| `Client.target(Link)`, `Client.invocation(Link)` | Kept | The application's frontend moves along links the server sends (F16) |
+| `ClientRequestFilter`, `ClientResponseFilter` and their contexts | Kept, each with a counterpart that returns a `Future`, by the mechanism of 8.2 | A filter that renews a token has to wait for it |
+| `@ConstrainedTo(RuntimeType.CLIENT)`, `Configuration.runtimeType` | Kept | One feature can be registered on both sides and add to each what belongs there (12.4) |
+
+```scala
+val client = ClientBuilder.newBuilder
+  .readTimeout(10.seconds)
+  .register(JsonMapperFeature(JsonMapper.permitAll))        // scala-ee-jax-rs-json-mapper (12.4)
+  .build()
+
+val posts: Future[Seq[BlogPost]] =
+  client.target("/service/blog/posts").queryParam("limit", 20)
+    .request("application/json")
+    .rx().get[Seq[BlogPost]]
+```
+
+### 11.3 Proxies over annotated traits
+
+Proxies are RESTEasy's addition to Jakarta REST, and the only form in which the application uses a client (F13). MicroProfile Rest Client made a specification of the idea **(k)**, which RS0's survey reads for its names and for what it adds (18.1, Q-RS12). Proxies are also what replaces the 25 hand-written classes of the frontend:
+
+```scala
+@RestClient @Path("/blog/posts")
+trait BlogPostApi:
+  @GET @Path("/{id}") @Produces("application/json")
+  def read(@PathParam id: String): Future[BlogPost]
+
+  @GET @Produces("application/json")
+  def list(@QueryParam limit: Int, @QueryParam tag: Option[String]): Future[Seq[BlogPost]]
+
+  @PUT @Path("/{id}") @Consumes("application/json") @Produces("application/json")
+  def update(@PathParam id: String, post: BlogPost): Future[BlogPost]
+
+  @DELETE @Path("/{id}")
+  def delete(@PathParam id: String): Future[Unit]
+
+val api = client.target("/service").proxy[BlogPostApi]
+api.read("4711")                                            // GET /service/blog/posts/4711
+```
+
+* **How a proxy is made.** `@RestClient` is an annotation of this project whose class carries Reflection's directives `@reflect` and `@proxied`. A trait that carries it is described, and the generator writes its proxy shape at build time **(doc)** (Refl. guide for framework authors, 2 and 4). `proxy[T]` takes the shape from the registry and creates a target-less proxy, whose handler receives the member and the arguments of every call, which is the use that guide names for it. Where RESTEasy calls `java.lang.reflect.Proxy` **(src)** (K29), nothing is generated at run time here **[A]** (A-RS13).
+* **One plan per method**, made when the proxy is created, as RESTEasy's `ClientInvoker` is **(src)** (K29) and as the server's plan is (5.5): the template of the trait and of the method; for each parameter its source, in the model's own terms (`ParameterSource`, 5.1), and its conversion to a string, which is the inverse of 7.2 (a `ParamConverter`'s `toString`, the built-in types, an empty `Option` left out, a collection repeated); the entity parameter with its body writer, or the `@FormParam` parameters, which together make a form entity as in the application's OAuth calls (F13); `Accept` from `@Produces` and `Content-Type` from `@Consumes`; the body reader of the result type. A call fills in values and does no lookup by class.
+* **Problems are found when the proxy is created**, all together, in a `DeploymentException` (10.6): an abstract method without an HTTP method; a path parameter without a variable in the template, or a variable without a parameter; two entity parameters, or an entity parameter beside `@FormParam` parameters; `@Context` or `@Suspended`; a parameter type that has no conversion to a string; an entity or result type that no registered provider writes or reads; a header the platform does not let a program set (11.5); a result that is not a `Future` on a platform that cannot block. With CDI they are deployment problems of the container, and fail the build where its check runs (11.7).
+
+| A method of the trait returns | The call |
+|---|---|
+| `Future[T]` | On 2xx the entity, read as `T`. Any other status fails the future with the exception of that status (10.6), which carries the response with its entity buffered, as in RESTEasy **(src)** (K29) |
+| `Future[Response]` | Completes with the response whatever its status. The application's `OllamaChatApi` returns `Response` for this reason **(src)** |
+| `Future[Unit]` | On 2xx; else fails |
+| `Future[Option[T]]` | `None` for a 204, the mirror of 7.5 (Q-RS15) |
+| `T`, `Response`, `Unit` | The same without a `Future`, where the platform blocks (11.4) |
+
+**Where the traits come from** was a question of scalajs-ui 2.0 with three options, and the owner decided it on 2026-12-06: written in the frontend, for now **[D]** (scalajs-ui Q-U16). This client carries all three:
+
+| scalajs-ui's option | Here |
+|---|---|
+| A. Traits written in the frontend. Decided, for now | `@RestClient` traits as above. They are a second copy of the server's contract (scalajs-ui R-U10). Since both sides are described in the same terms (5.1), a check can compare them: it reports a client method for which the server has no resource method of the same HTTP method and template, a parameter the server does not take, a media type it does not produce. It would run in a test of the application on the JVM, where both are on the class path **[E]** |
+| B. One trait shared by server and browser, implemented by the resource class. scalajs-ui's proposal for the time the server moves to this runtime | Possible where a method's parameters and result are the same on both sides: a resource class inherits the trait's annotations (5.3), and a resource method may return a `Future` (8.3). It does not fit the application's resource methods as they are: their most frequent parameter is a loaded entity or a prepared change where the browser has an id (`@PathParam("id") post: BlogPost`, F4), and they return their result where a browser's call returns a `Future`. It also needs models shared by both sides, which scalajs-ui has put after the ORM **[D]** (its Q-U7) |
+| C. No traits: calls by link and by target. How the frontend works today | The fluent API of 11.2, with `client.target(link)` |
+
+Generating the traits from the server's model would be a fourth way; it is not proposed (N-RS7).
+
+### 11.4 Execution and engines
+
+A call passes these stages, in Jakarta REST's order **(k)** (Spec ch. 6) and RESTEasy's **(src)** (K29):
+
+| | Stage | May wait |
+|---|---|---|
+| 1 | The request is built: the URI from the target and the template's values, each percent-encoded for its place; the headers; the entity | No |
+| 2 | The client request filters, by ascending priority. `abortWith` answers without a call; that response passes the response filters (MATERIAL C2) | Yes |
+| 3 | The writer interceptors, by ascending priority, and one body writer make the body (7.3; MATERIAL C1) | Interceptors |
+| 4 | The engine sends, and gives the response's head | Always |
+| 5 | The client response filters, by descending priority | Yes |
+| 6 | The body is read whole, up to a limit; the reader interceptors and one body reader make the entity | Interceptors |
+| 7 | The result by the table of 11.3 | No |
+
+The client meets HTTP through one seam, as the server meets its floor (9.5):
+
+```scala
+package com.anjunar.scalaee.rs.client.spi
+
+trait ClientEngine:
+  def canBlock: Boolean
+  def send(request: EngineRequest): EngineCall        // returns at once
+
+trait EngineCall:
+  def response: Future[EngineResponse]                // status, headers, the body whole or as a stream
+  def cancel(): Unit
+```
+
+| Engine | Platform | Stands on | Notes |
+|---|---|---|---|
+| `FetchEngine` | Scala.js: browsers and Node.js | The global `fetch`, looked up at every call | A host's wrapper then applies: the application's server-side rendering installs one that admits only `GET` to its own `/service/` (F19) |
+| `JdkEngine` | JVM, native image | `java.net.http.HttpClient.sendAsync` | TLS and proxy options are this engine's; in a native image **[A]** (A-RS12) |
+| `InMemoryEngine` | All; part of the test kit | A `RestApplication` in the same process, through the seam of 9.5 | Client code and server code tested together without a socket |
+
+* **Where the stages run.** Stages 1 to 3 begin where the call is made, in the caller's turn on Scala.js and on the caller's thread on the JVM, and stay there as long as no request filter waits. A request filter that reads something bound to the caller therefore sees it: in a server-side render, the cookies of the request the render works for (scalajs-ui 9.6). Stages 5 to 7 run where the engine completes: on Scala.js in a later turn of the event loop, on the JVM on a virtual thread, which the JDK engine gives the JDK's client as its executor. The client has no pool, and carries nothing from the first part of a call to the second; with CDI its module does (11.7). A call of the synchronous invoker runs all of its stages on the caller's thread.
+* **What a completed `Future` carries.** Nothing of a server's request: a resource method that returns a client's `Future` is continued by the runtime on its request's execution (8.1), and a callback the application attaches itself is not.
+* **Blocking.** `rx()` and results typed `Future` work on every platform. The synchronous invoker and results without a `Future` work where the engine can block: on the JVM, in a native image, and on WebAssembly with JSPI under the family's conditions (Servlet 7.4) **[A]**. On the JavaScript backend the synchronous invoker throws an `IllegalStateException` that names `rx()`.
+* **Cancellation.** A Scala `Future` cannot be cancelled, and the frontend cancels calls, for instance a search the user has typed past (F15). `Cancellation` is a small class of the API: `request.cancellation(c)`, or a parameter of that type in a trait's method, which is not sent; `c.cancel()` stops the call through the engine (`AbortController`, or the JDK's future) and fails its `Future` with a `ProcessingException` of its own kind.
+* **Timeouts.** `readTimeout` bounds a call on every engine. `connectTimeout` is the JDK engine's; `fetch` has no such moment **(k)**.
+* **Bodies.** A request's and a response's body are in memory, as on the server (7.3), a response's up to a limit. Beyond that the platform's own types pass through: an `InputStream` where the platform blocks; in a browser a `Blob`, a `File`, a `FormData` or an `ArrayBuffer` as an entity and a `Blob` as a result, in the client's Scala.js part and without a dependency on a DOM facade.
+* **Upload progress** is what the application leaves `fetch` for: three services use `XMLHttpRequest`, because `fetch` reports no progress of a request's body (F17). The browser's engine would use it for a call that registers a progress listener **[E]**.
+
+### 11.5 What a browser changes
+
+The rules of this table are the Fetch standard's (E-RS5, W1 to W11), and RS0 measured each of them on HotSpot, in a native image, on Node.js with both backends and in Chromium **[V]** (E-RS6, report 3.3).
+
+| | In a browser | The client |
+|---|---|---|
+| Cookies and sessions | The browser keeps them; a program can neither read `Set-Cookie` nor set `Cookie`; a same-origin call carries the page's cookies, `credentials("omit")` none | No cookie jar on any platform. `credentials` is an option of a call (`omit`, `same-origin`, `include`), with `same-origin` as the default, which is what the application sends (F15) |
+| Headers a program may not set (the Fetch standard's list, W1) | `fetch` drops 13 of the 15 names RS0 tried without a word and replaces `Host`, `Referer`, `User-Agent`, `Accept-Encoding`, `Connection` with its own | In a browser a problem when a proxy is created (a `@HeaderParam` of such a name), and a `ProcessingException` before the call in the fluent API and from a filter. Node.js's `fetch` sends `Cookie`, `Origin`, `Referer`, `Sec-*` and `Proxy-*`, replaces `Host` and fails on `Keep-Alive`; the JDK's client refuses `Host` and `Connection` and drops `Proxy-*` (F-RS0-9). A server-side render needs only `Cookie`, which both send: its filter copies the cookies of the request it renders for (scalajs-ui 9.6). The engine knows which of the two it runs in |
+| Other origins | A response shows only the headers the server exposes; a missing CORS answer looks like a network error | A `ProcessingException` that says so, not a response with status 0. On the JVM and Node.js every header is visible and CORS does not apply |
+| Redirects | Followed by the browser; a redirect to another origin drops `Authorization` and keeps the other headers | Followed on every engine. The JDK's client drops `Authorization` on another origin as well (F-RS0-11), so the client needs no rule of its own. `RedirectionException` exists on the JVM's engine only |
+| TLS, key stores, proxies | The browser's | Not in the shared builder (11.2) |
+| The base address | The page's origin | `client.target("/service")` is relative to the page's origin; elsewhere a target needs an absolute address |
+| A response that arrives in pieces | A stream of the platform | Not in the first release; server-sent events come with the server's (Q-RS9) |
+| The language of the page, the token of a session | The application's | A client request filter of the application; `HttpJson` sets `Accept-Language` from the page today (F15) |
+
+### 11.6 Providers, JSON and problems
+
+* **The same providers on both sides.** `MessageBodyReader`, `MessageBodyWriter`, the interceptors and `ParamConverterProvider` are the API's, and their registry, order and selection (7.3) are the common module's. `client.register(…)` and `target.register(…)` are Jakarta's `Configurable`. Nothing is discovered: a browser program contains what it registers. With CDI the beans are registered (11.7).
+* **JSON.** `scala-ee-jax-rs-json` reads and writes `Json` values on both sides. `scala-ee-jax-rs-json-mapper` reads and writes objects through the mapper, in a browser through `JsonMapper.permitAll` **[D]** (JM 15.1); `@UseView` on a method of the trait names the view a result is read with (12.4).
+* **Reading into an existing object.** scalajs-ui 2.0 merges the answer to a save into the model its form holds, so that bindings, validation and the user's focus survive (scalajs-ui 9.4). Jakarta's `readEntity` only creates. Two ways, neither of which changes Jakarta's API **[P]**: the caller reads the tree and merges it (`response.readEntity[Json]`, then `mapper.merge`, JM 9), which is what a form session that handles documents does (scalajs-ui 9.5); and, for a call that names the model's type, a setting of the glue for that call, `request.mergeInto(model)`, by which its reader interceptor merges the answer into that object instead of creating one, and the call completes with it.
+* **Changed-only documents.** A difference is a `Json` value and travels as one (`Entity.json(document)`). Making it is the mapper's `track`, its phase J6 (JM 12; scalajs-ui XR-U4).
+* **Failures.** The exception of a status carries the response with its status, its headers and its entity, buffered, so that it can be read more than once: as `Json` whatever it is, `application/problem+json` included, which is what the application's server sends today (F15); and as `Problems` when it has the mapper's form, which is also Validation's (JM 14.3, Val. 7.3). The server's glue answers a document it cannot accept in that form (12.4, 12.5), and the client's half reads it back, so that a form can show each message at its member. Today the frontend reads an `errors` array of the application's own into `HttpFieldError`s (F15).
+* **What stays the application's, or scalajs-ui's**: the page's language; the `version` a changed document carries, which scalajs-ui's form session adds through a view (scalajs-ui 9.5); what a failure looks like on a page; and the links (N-RS5).
+
+### 11.7 With CDI
+
+scalajs-ui 2.0 assembles an application with CDI, by the owner's decision, and its REST clients are beans **[D]** (scalajs-ui 10.1, its Q-U3). `scala-ee-jax-rs-client-cdi` is the module for that; a program without a container leaves it out.
+
+* `Client` is a `@Singleton` bean, built from the `ClientCustomizer` beans of the application, as Servlet's server is from its customizers (Servlet 12.2).
+* Providers and client filters that are beans are registered with it. A filter is a singleton and reaches what belongs to one request through a client proxy, as a provider does on the server (12.3). In a server-side render the bean that holds the incoming request's cookies is request-scoped, one per render (scalajs-ui 9.6, 10.3).
+* **The context of a call.** The request stages run where the call is made (11.4), so the caller's request context is active in them. For the stages after the engine's answer the module takes a snapshot of the contexts when the call starts and runs them inside it (`Contexts.snapshot`, `Snapshot.run`) **(src)**, so that a response filter and a reader see the same request. What the application does with the completed `Future` is carried by whoever owns its continuations, in scalajs-ui the render (scalajs-ui 10.3, its A-U5).
+* Every `@RestClient` trait is a bean. The extension finds the traits by `annotatedWith[RestClient]` and adds one synthetic bean each (`AfterBeanDiscovery.addBean`) **(src)**, application-wide and without a client proxy of CDI's, since a REST proxy holds nothing of a request: `final class GalleryView(api: GalleryApi)`, or `inject[GalleryApi]` in a component (scalajs-ui 10.1). Which target a trait's proxy is made on, the page's origin or an outside service, is set where the trait is declared or by a customizer (Q-RS18). The frontend passes its services by hand today **(doc)** (scalajs-ui 10.1).
+* The problems of 11.3 are CDI deployment problems, so `cdiValidate` fails the frontend's build for a trait that cannot work (CDI 12.5), as far as that check can run for a program whose libraries exist for Scala.js only, which scalajs-ui asks CDI about (scalajs-ui 10.4, its XR-U1). Until then they are reported when the container starts.
+
+### 11.8 What the client is not
+
+No cookie jar and no cache: RESTEasy's `BrowserCache` is not taken over, and a browser has its own. No retries and no circuit breakers. No OAuth flows; the application's JVM clients do theirs by hand through the same proxies (F13). No generated clients and no OpenAPI (N-RS7). No WebSocket (N-RS6). No sub-resources through a proxy while the server has no locators (Q-RS9). Multipart on the JVM is Q-RS9's; in a browser a `FormData` passes through (11.4).
+
+---
+
+## 12. Integration
+
+What this layer does in this section is **[P]**; what the siblings fix is cited.
+
+### 12.1 Reflection
+
+| This layer needs | Reflection 1.0 **(doc)** (its guides) |
+|---|---|
+| The resource classes, providers and `Application` subclasses | `annotatedWith[Path]`, `annotatedWith[Provider]`, `subtypesOf[Application]` |
+| HTTP method annotations and name bindings, which are annotations on annotations | Typed annotation instances with their meta-annotations; `memberMetaAnnotatedWith`, `metaAnnotatedWith` |
+| A method's annotations by the specification's inheritance rule | `declaredAnnotations`, `Method.overridden` (5.3) **[A]** (A-RS2) |
+| Parameters with names, types and annotations | `Parameter` |
+| The declared type of a result and of an entity parameter, with its arguments | `Type` |
+| The exception class of a mapper, the entity type of a reader or writer | `ClassDescriptor.baseTypes` |
+| To call a resource method, a constructor, a companion's `valueOf` | `Method.invoke`, `Constructor.newInstance`; an exception passes unchanged (Refl. ADR-014) |
+| To set a bean parameter's `var` | `Property.set` |
+| An object as an annotation's argument (`@UseView(BlogPost.full)`) | A stable object as an argument yields that object **[V]** (Val. E-V2). A `val` of an object, which is what `BlogPost.full` is when `full` is a `View`, is not: for an annotation class marked `@reflect` the generator refuses it with error R102 **[V]** (E-RS6, F-RS0-1). The view is therefore named by an object that holds it: `object FullPost extends ViewOf[BlogPost] { val view = View[BlogPost](…) }` and `@UseView(FullPost)`. RR-RS1 asks Reflection whether a `val` of a final class can be admitted (17.4) |
+| Client proxies over `@RestClient` traits (11.3) | A proxy shape written at build time for a type whose annotation's class carries the directive `@proxied`; `ProxyFactory.newTargetless`, whose handler receives the member and the arguments, the use the guide names for it (K31) **[A]** (A-RS13) |
+| The run-time class of an entity or an exception, for the cases the plan cannot decide (5.5, 7.6) | `ClassDescriptor.isInstance` |
+
+**Two small requests to Reflection come from RS0, neither blocking** (17.4): RR-RS1, a `val` of an object as an annotation argument (F-RS0-1); RR-RS2, its TASTy inspector fails on a call of `js.Promise#then` in a Scala.js module, which the engine avoids by calling `fetch` dynamically (F-RS0-10). Two findings change how the model reads Reflection: inherited annotations come from `annotations`, where each is marked `isInherited`, because `Method.overridden` is empty when the trait that declares the method is not described (F-RS0-2); an exception mapper for a class no module describes, a JDK exception, gets its class from a `ClassTag` its trait asks for, since `typeArgumentsOf` gives the type but no descriptor (F-RS0-3). Known limits that the design respects: members with refinement-typed parameters are not invocable (Refl. 16.6), so such a resource method is a deployment problem; parameters have no source positions in 1.0 (CDI E-C50), so a problem of a parameter points to its method; under `reflectionScope := Annotated` a class is described only if it carries a described annotation, which resource classes and providers do, and bean parameter classes may not **[A]** (A-RS3). Every described class costs bytes in a Scala.js program (JM's J5 report, F-J5-1); the context traits that CDI proxies are the ones this layer adds on the server (B-RS6), and in a browser the `@RestClient` traits with their proxy shapes are (B-RS8).
+
+### 12.2 Servlet and the HTTP core
+
+The floor of 9.5. What the adapter takes from the container, by Servlet's own list (Servlet 12.7):
+
+| The adapter needs | In Servlet | State |
+|---|---|---|
+| One servlet under a prefix, registered from an initializer | 8.2, 8.4, 11.3 | S2, built |
+| The request path and query as sent, the headers | 8.8 | S2, built |
+| The body as a whole with a limit, also when the request completes later; as a stream where the platform blocks | 7.3, 10.3 | S2, built; with asynchronous completion S4 |
+| Completion by a `Future`; later turns on the request's execution | 10.1 `completeWith`, 7.1 | S4 |
+| The servlet request as an injectable object; CDI's contexts around every turn | 12.2 | S5 |
+| A deployment the CDI module starts, which a bean can extend | 12.2 `DeploymentCustomizer` | S5 |
+| An engine without a socket, for tests | 6.4 | S1, built |
+
+**XR-RS1, to Servlet:**
+
+1. **`LanguageTag` and `UserPrincipal`** are types of `scala-ee-servlet-api` **(src)**. The REST API needs both and should not need the Servlet API, nor `scala-ee-http` with its engines, because the client's programs link it in a browser (4.1, 11). Asked: a place both APIs can depend on, such as a small artifact of values beside the core; or the decision that each API has its own and the adapter converts. This is the one item the client's first phase needs settled (18.2).
+2. **The whole body under the asynchronous contract.** The adapter wants "the body, complete, as a `Future`, up to the limit" without writing a `ReadListener` state machine of its own. The core has it (`receiveFullBytes`) **(src)**. Asked: the same on the servlet request, or a way for a module of the family to reach a request's exchange.
+3. **The REST spike** that Servlet's S7 waits for (R-S8, A-S9) is this project's RS0, experiment 6. It runs on the container as S2 left it, which was finished on 2026-12-06 (Servlet, draft 0.6), earlier than S7, and reports what it missed.
+
+Nothing here blocks the phases RS1 to RS3, which run on the seam's in-memory implementation, nor the client's phases, which need no floor (18.2).
+
+### 12.3 CDI
+
+`scala-ee-jax-rs-cdi` has the role of `resteasy-cdi` **(src)** (K15, K16), with what CDI offers here. The client's CDI module is a second, smaller one and is described with the client (11.7).
+
+| Concern | RESTEasy with Weld | Here |
+|---|---|---|
+| Resource classes become beans | `ProcessAnnotatedType` adds `@RequestScoped` to a class without a scope | The extension declares `@Path` a stereotype whose default scope is `@Dependent`, and `@Provider` one whose scope is `@Singleton` (`BeforeBeanDiscovery.addStereotype`) **(src)** **[A]** (A-RS8). A class that declares a scope keeps it |
+| The instance of a request | The request-scoped bean, through a client proxy | A dependent instance, obtained when stage 4 is reached and destroyed at stage 11. No client proxy, no proxy shape per resource class (Q-RS8) |
+| The call | `Method.invoke` on the bean instance; interceptors apply because the instance is Weld's proxy | CDI's method invoker, built for every resource method in `ProcessManagedBean.createInvoker` during the bootstrap (CDI 10.6) **(src)**: a business method invocation, intercepted and decorated as a direct call would be |
+| Constructors | `@Inject` added by the application's extension | The primary constructor is the injection point (CDI 6). With CDI a resource class's constructor takes beans; request values are method parameters |
+| Context types | Producers, request-scoped | Synthetic beans (`AfterBeanDiscovery.addBean`): `UriInfo`, `HttpHeaders`, `Request`, `SecurityContext`, `ResourceInfo` request-scoped; `ResourceModel`, `Configuration`, `Providers` application-wide. They are traits, and their proxy shapes are registered through `cdiProxyShapes` by the module's build (CDI 12.4) |
+| Parameter annotations as qualifiers | Yes (K16) | No. Parameters are bound by the runtime, where their conversion is planned (5.5) |
+| Providers | `@ApplicationScoped`, behind client proxies | `@Singleton`, no proxy, as the mapper's bean (JM 16.3). A singleton provider reaches request-bound state through the context beans' client proxies |
+| The request context | Weld's servlet listener | Servlet's CDI module (Servlet 12.2). This module adds nothing |
+| Problems | At the first request, or at the server's start | The problems of 9.4 are added as CDI deployment problems, so `cdiValidate` fails the build of the application's module (CDI 12.5) |
+| The server | The embedded server builds Weld, Undertow and RESTEasy together (K17) | Servlet's CDI module starts the server on `Startup`; a `DeploymentCustomizer` bean of this module adds `RestServlet` (9.5) |
+
+**XR-RS2, to CDI: none** as far as the API was read, for either module. What RS0 verifies against CDI as built is A-RS8: the stereotype on an annotation of another artifact, invokers for the methods of such beans, a dependent instance held across the stages of a request and destroyed once, each on every target. The client's module uses synthetic beans and context snapshots, both of which exist **(src)**; whether `cdiValidate` can check a program that exists for Scala.js only is scalajs-ui's request to CDI, not this project's (scalajs-ui XR-U1).
+
+### 12.4 The JSON layer and the mapper
+
+**`scala-ee-jax-rs-json`** needs `scala-ee-json` only: a body reader and writer for `Json` values, for `application/json` and types ending in `+json`, and a mapper of `JsonSyntaxException` to a 400. It replaces the application's `JsonNodeMessageBodyReader` and `JsonNodeMessageBodyWriter`. It stands on the common module and serves both sides (4.1): the reader and the writer are the same classes for the server and for the client; the exception mapper is the server's (`@ConstrainedTo`, 10.2).
+
+**`scala-ee-jax-rs-json-mapper`** (ADR-RS09) is a module of this project by the owner's decision **[D]** (Q-RS3); what it contains is **[P]**. It is the glue Servlet's Q-S9 places in the REST layer, "where views, parameters and entity types are known". What each part of the application's glue becomes (compare JM 16.5, which this revises):
+
+| Today **(src)** | In the module |
+|---|---|
+| `MapperMessageBodyWriter` | A body writer: `mapper.write` in the form that takes a `Type` (JM 15.1), with the declared type of the entity and the view of the resource method; `json.render` as UTF-8 |
+| `MapperMessageBodyReader` | A body reader: `Json.parse`, then `mapper.read` with the parameter's type and the view |
+| `@EntityGraph("BlogPost.full")`, read by reflection on every request | `@UseView(FullPost)` on the resource method, where `FullPost` is an object that holds the view (12.1, F-RS0-1; draft 0.2 wrote `BlogPost.full`, which Reflection refuses). It is read once at deployment and preloaded (`mapper.preload`), so a view that does not resolve fails the deployment, not a request |
+| `PreparedChangeMessageBodyReader` | A parameter binder for `PreparedChange[T]` without a binding annotation: `mapper.prepareNew` |
+| `PreparedChangeParamConverterProvider`, which reads the body in a converter | A parameter binder for `@PathParam("id") change: PreparedChange[T]`: the target through the `EntityLoader`, then `mapper.prepare(json, target, view)`. The resource method checks and applies (`change.orThrow().apply()`), as today |
+| `EntityParamConverterProvider` over `entityManager.find` | A parameter converter over the module's SPI `EntityLoader`: `load(tpe, id)`, in a synchronous and a waiting form. No entity is a 404. Who implements it: the application over JPA today, the ORM's integration later (12.7) |
+| `ErrorRequestExceptionMapper` | Exception mappers: `JsonMappingException` as 400 with `problems.toJson` (JM 14.3), `JsonSyntaxException` in the same form through `Problems.of`, `StaleChangeException` as 409 |
+| `RestMapperSupport`'s rule beans | The mapper bean with its request-scoped `AccessControl` and `EntityResolver` behind client proxies (JM 16.3). The module takes the mapper as it is injected |
+| `EntityChanges`: the client's `version`, compare, lock | Stays the application's until an ORM guards the version (JM 16.5) |
+
+Two rules the module keeps:
+
+* **It never waits inside the mapper's phase 2.** It prepares; the resource method applies. So no suspension point lies inside a batch (8.4).
+* **Preparation is a hook, not a dependency.** Before the writer runs, and before a binder or reader calls the mapper, the module calls the beans of its SPI `CallPreparation`, in a response filter and in the binder, both of which may wait. The Policy's bridge prepares facts there (12.6); an application without a policy has no such bean.
+
+On Node.js with the JavaScript backend the mapper has no asynchronous entry point yet (JM A-J10), so a document whose references the resolver must load cannot be read there without direct style; the module fails such a request closed, as the bridge does (Policy 11.2).
+
+**The module on the client** **[P]**. It is one feature for both sides, `JsonMapperFeature(mapper)`, which adds to each what belongs there (`configuration.runtimeType`, 11.2): the body reader and writer on both; the binders, the exception mappers and the hook on the server; on the client what 11.6 describes, reading into an existing object and `Problems` read back from a failure's entity. `@UseView` on a method of a `@RestClient` trait names the view its entity is written with and its result is read with. In a browser the mapper is `JsonMapper.permitAll` and links no policy **[D]** (JM 15.1, Q-J4). This half is what scalajs-ui 2.0 counts on: the owner decided that the mapper runs as the provider for JSON under this client **[D]** (scalajs-ui 9.1, its Q-U15). It is built with the client and not with the server (18.2), which was a second reason for the recommendation of Q-RS3 that the owner followed.
+
+**XR-RS3, to the mapper:** to revise JM 16.5, now that Q-RS3 is answered yes; the inverse of `Problems.toJson`, so that the form of JM 14.3 is written and read in one place (`Problems` has no reader today **(src)**, and scalajs-ui's XR-U4 asks for a violation document readable on the client as well); `Json.parse` from bytes, to save the decoding copy of a large body, which Servlet's XR-S5 also mentions, as a measurement of RS5 and not a request yet; and A-J10, which is the mapper's own.
+
+### 12.5 Validation
+
+Validation's document says what a REST layer should do: "validate a request object rather than parameters" (Val. 3.4) **[D]**. `scala-ee-jax-rs-validation` does exactly that, and nothing of method validation:
+
+* `@Valid` on the entity parameter or on a bean parameter: stage 6 calls `validator.validate(value)` and stops with the violations.
+* `ConstraintViolationException`, thrown there or by application code (`orThrow()`), becomes a 400 whose entity is the array of violations in Validation's JSON form (Val. 7.3), which is also the mapper's (JM 14.3). It replaces the application's `BeanConstraintViolationExceptionMapper`.
+* A constraint annotation on a parameter itself is a build error of Validation's already (V103).
+
+The application has no `@Valid` on a resource method (F6), because the mapper validates what it reads (JM 10). The module is for command objects and bean parameters that never pass the mapper. **XR-RS5: none.**
+
+### 12.6 The Policy and security
+
+**The seam** **[P]** (ADR-RS10, Q-RS10). Jakarta's `SecurityContext` is kept: the user's principal, `isUserInRole`, whether the request is secure, the scheme. Nothing in this layer authenticates. A request filter of the application at `Priorities.AUTHENTICATION` sets it (`requestContext.securityContext = …`); later filters and resource methods read it, by injection or from the context. It is the REST view of the seam Servlet proposes (Servlet Q-S7), and where the floor carries a principal the adapter passes it on. There is no `@RolesAllowed` filter: the application has its own annotations and its own filter (F10), which need the resource method's annotations with their meta-annotations as values, and get them from the model (5.4).
+
+**Not exposing by omission.** A resource class answers requests as soon as it is in the model. The application's rule that every resource method carries exactly one endpoint policy becomes a `ModelValidator` (9.4), and so a failure of the build.
+
+**The Policy.** Its document names what the glue does per request (Policy 11.5) **[D]**; here is where each lands:
+
+| Per request | Where |
+|---|---|
+| The caller is built from what authentication established | The application's request-scoped producer of the `Caller`, from the `SecurityContext` |
+| The session is made | The application's `PolicySession` bean, request-scoped (Policy 11.4) |
+| Facts are prepared before a mapper call that needs them | A `CallPreparation` bean of the application over the bridge's `prepare` and `prepareAsync` (12.4); on Node.js it waits, which is why the stages around the mapper may (8.2) |
+| Links are written from `describe` | The application's response filter or hull, with the model and `PathTemplate.expand` (5.4) |
+
+This layer has no module for the Policy and no dependency on it. **XR-RS4: none.**
+
+**The client** has no part in any of this: a client holds no policy, by the owner's decision for the mapper (JM Q-J4 **[D]**), and what a user may do reaches it as the links and documents the server sends. What the client must not do to its user is in 14.
+
+### 12.7 The ORM
+
+The ORM is two undecided drafts. What would meet this layer is an integration in the ORM's repository:
+
+| Meeting point | What is asked (**XR-RS6**, to the ORM's architecture) |
+|---|---|
+| The entity behind a path parameter | An `EntityLoader` (12.4) over the session, in the form the platform allows; one statement per request where several entities of a path are loaded |
+| The unit of work of a request | Either Servlet's set-up action (Servlet XR-S7) or a pair of REST stages: a request filter that begins, a writer interceptor that ends after the body is written, as the application's `TransactionFilter` does. The REST stages know the resource method, and so whether it only reads; the set-up action does not. The ORM chooses |
+| Waiting | On Node.js both are counterparts that wait (8.2), unless the ORM's answer to its Q-O5 is direct style only |
+| The mapper's resolver | The ORM's, through the mapper (JM 16.4); not this layer's |
+
+Until the ORM exists the application keeps its JPA code behind the same two seams.
+
+### 12.8 The application
+
+The migration is out of scope. For orientation, what each part of today's stack becomes:
+
+| Today **(src)** | With Scala EE |
+|---|---|
+| RESTEasy's core; 123 resource classes, 504 methods | This runtime. A class changes its imports, `Array(…)` in annotations, its `null` checks (A-RS6) |
+| `ResteasyComponentExtension`, `ResteasyComponentIndex`, `ServerApplication` | Gone: discovery (9.1), nothing to switch off (7.3) |
+| `UndertowCdiEmbeddedServer` in `ApplicationMain` | Servlet's CDI module starts the server; this project's adds the servlet (9.5) |
+| Eight classes of mapper glue | `scala-ee-jax-rs-json` and `-json-mapper` (12.4) |
+| `RestEndpoint`, `LinkBuilder`, the binding half of `RestActions` | The model (5.4); the invoker and typed links, if they stay (10.7) |
+| `TransactionFilter` | Unchanged in shape: a request filter, a response filter, a writer interceptor. Later the ORM's (12.7) |
+| `ProcessGateFilter`, `RestProcess`, `RestPresentation`, `ContentAnswers` | Stay the application's, on the model and on `Request.evaluatePreconditions` |
+| 24 exception mappers; `SecurityInterceptor`, `FeatureGateFilter`, `RateLimitFilter` | Unchanged in shape; annotations are read as typed values |
+| RESTEasy's client and its proxies for nine outside APIs, with Jackson (F13) | The client on the JDK's engine (11). A trait keeps its annotations, gains `@RestClient` and loses `Array(…)`; its synchronous results stay possible on the JVM (Q-RS17). The classes Jackson reads by its annotations become classes the mapper reads, or trees; that is the larger part of the change |
+| `HttpJson` and the 25 `Http…Service` classes of the frontend (F14, F15) | The client in the browser, with `scalajs-ui-rest` above it (12.9): `@RestClient` traits or calls by link, the language of the page as a request filter, failures as exceptions that carry their entity |
+| Uploads through `XMLHttpRequest` in three services (F17) | The browser engine, if upload progress holds **[E]** (11.4); until then they stay as they are |
+| Tests on RESTEasy's mock dispatcher | The test kit (4.1) |
+
+### 12.9 scalajs-ui 2.0
+
+scalajs-ui 2.0 is the client's first user. Its architecture decides that the browser calls the server through this client and states what it needs (scalajs-ui 9.2, XR-U5) **[D]**. Point by point:
+
+| scalajs-ui 2.0 needs | In this design |
+|---|---|
+| Artifacts for Scala.js that link in a browser and on Node.js | The API, the common module, the client and the JSON modules are built for the JVM and for Scala.js (4.1); the `fetch` engine serves both hosts (11.4); the client's programs run in a browser as part of the build (18.3) |
+| Every call asynchronous | `rx()` and results typed `Future` on every platform (11.2, 11.3). The synchronous invoker does not work on the JavaScript backend and says so at once (11.4) |
+| A connector on `fetch`, with cancellation | `FetchEngine`; `Cancellation`, which a disposed component or a newer request triggers (11.4) |
+| JSON through the mapper built with `permitAll`: reading into a new model, merging into an existing one, a difference document as a request entity | The client's half of the mapper's glue (12.4): the body reader and writer, `mergeInto` or the caller's own `mapper.merge`, a `Json` value as an entity (11.6). The difference itself is the mapper's `track`, its J6 |
+| Client request and response filters | Jakarta's, with counterparts that wait (11.2). A request filter runs in the caller's turn, and with CDI the later stages run in the caller's contexts (11.4, 11.7), which is what the filter of a server-side render needs |
+| A failure that carries status, headers and entity; problem documents and violation documents readable | The exception of a status carries its response, buffered; readable as `Json` and as `Problems` (11.6) |
+| Calls to a URL that a document supplied, besides calls through a resource interface | `client.target(link)` and the fluent API; proxies over `@RestClient` traits (11.2, 11.3) |
+| Clients and proxies obtainable as CDI beans | `scala-ee-jax-rs-client-cdi` (11.7) |
+| Nothing of it in a page that makes no call | Nothing registers itself: no service lookup, no code that runs when a module is loaded, so a program that never reaches the client links none of it. With CDI a bean is part of every program that discovers it; a page without calls then has to be a program without the client's CDI module, which is the application's bundling and scalajs-ui's budget (its B-U1a). What the client costs a program that does use it is B-RS8 |
+
+What scalajs-ui keeps for itself is its module `scalajs-ui-rest` (scalajs-ui 9.3): a call that belongs to a component and is cancelled with it, form sessions, remote lists, the request of a server-side render, and failures as something a page shows. Nothing of that is asked of this project, and its own request value, `RestRequest` (F20), ends there.
+
+Two of its decisions of 2026-12-06 meet this design: the mapper is used through the client, as its provider for JSON (its Q-U15 **[D]**), which is the client's half of 12.4; and the browser's resource interfaces are written in the frontend for now (its Q-U16 **[D]**), which is the first row of 11.3's table. Its roadmap sets the date: its phases U1 to U4 do not need the client, its REST phase U5 "starts when its first usable phase exists" (its R-U9, A-U12). That phase is CL1 here, which gives every point of the list but calls through an interface; those are CL2 (18.2). **XR-RS7, to scalajs-ui: nothing is asked.**
+
+---
+
+## 13. Platforms
+
+**[P]**, following Servlet 13:
+
+| | JVM | Native image | Node.js, JavaScript | Node.js, WebAssembly with JSPI | Browser |
+|---|---|---|---|---|---|
+| The API and the common module | Yes | Yes | Yes | Yes | Yes |
+| **The server** | | | | | |
+| The runtime; synchronous resource methods | Yes | Yes | Yes, where they do not wait | Yes | — |
+| `Future` results; stages that wait (8.2) | Yes | Yes | Yes | Yes | — |
+| Providers and resource methods that block | Yes | Yes | No | Yes | — |
+| A request body as it arrives | Yes | Yes | Buffered | Yes | — |
+| The CDI module | Yes | Yes | Yes | Yes | — |
+| The mapper's module, the server's half | Yes | Yes | Yes; a resolver that loads needs JM A-J10 or direct style | Yes | — |
+| **The client** | | | | | |
+| `rx()`, results typed `Future`, filters, proxies over traits (11.2, 11.3) | Yes | Yes | Yes | Yes | Yes |
+| The engine (11.4) | The JDK's `HttpClient` | The same **[A]** (A-RS12) | `fetch` | `fetch` | `fetch`; `XMLHttpRequest` for upload progress **[E]** |
+| The synchronous invoker; results without a `Future` | Yes | Yes | No: an exception that names `rx()` | Yes **[A]** | No |
+| Cancellation; a read timeout | Yes | Yes | Yes | Yes | Yes |
+| A connect timeout; TLS and proxy settings | Yes | Yes | — | — | The browser's |
+| Headers such as `Cookie` set by the program (11.5) | Yes | Yes | Yes **(k)** | Yes **(k)** | No |
+| The mapper's module, the client's half; the client's CDI module | Yes | Yes | Yes | Yes | Yes |
+| The in-memory engine of the test kit | Yes | Yes | Yes | Yes | — |
+
+* **Shared code** uses what Scala.js's library has: `java.net.URI`, `java.util.UUID`, `java.util.regex` within its dialect, the streams, the charsets Servlet guarantees (Servlet 11.1) **[A]** (A-RS5). Percent-encoding and decoding by RFC 3986 are code of the API's own, since `UriBuilder` encodes by component, which no platform class does.
+* **No `java.time`, no `Locale`, no thread, no `synchronized`** that the floor does not hide; a class-file scan checks it (18.3).
+* **The browser** is a target of the client and of what it stands on, not of the server. A browser program is linked to JavaScript here; WebAssembly in a browser is not a row of this table **[U]**. The client's Scala.js part reaches `fetch`, `AbortController`, `XMLHttpRequest`, `Blob` and `FormData` through small facades of its own and depends on no DOM library (11.4).
+* **A server-side render** is the Node.js column: the same bundle as the browser's, with the host's `fetch` (11.4, F19).
+* **Scala Native** has no rows in 1.0 **[U]**.
+
+---
+
+## 14. Security of the layer itself
+
+This section is about what the layer must not do to its application **[P]**; who may call what is 12.6.
+
+| Threat | Answer |
+|---|---|
+| An error response that tells an attacker about the inside | An unmapped exception is a 500 without an entity (7.6). RESTEasy's default disclosed the message until 7.0.6 **(doc)** (K26) |
+| A parser the application did not ask for | No XML, no image and no data-source provider (7.3); RESTEasy's XML source provider was this year's vulnerability **(doc)** (K27) |
+| A type chosen by the request | Types come from the model: the declared type of a parameter decides the reader. Nothing is instantiated by a name in a request |
+| Large or slow input | The floor's limits apply to the head and the body (Servlet 14). This layer adds a limit for the number of form and query parameters and for the length of a matched path value |
+| A regular expression that takes exponential time | A variable with the default pattern is matched without an engine (6). A pattern is the application's own code; the deployment report lists every pattern, so that it can be reviewed |
+| Header injection through a value the application sets | The floor refuses a header value with a line break (Servlet 14); `Response`'s builders hand values on unchanged |
+| A resource method exposed by omission | A `ModelValidator` makes the application's rule a build failure (12.6) |
+| A method the application did not write | `OPTIONS` and `HEAD` are answered from the model (6): they show `Allow` and what `GET` shows, nothing else |
+
+Cross-origin rules, rate limits and CSRF protection are the application's filters and handlers, as today.
+
+The client is code in somebody's browser, or a server's way out to other servers. What it must not do **[P]**:
+
+| Threat | Answer |
+|---|---|
+| A value that changes where a request goes | The values of a template and of a query are percent-encoded for their place (11.4), so a value cannot add a segment, a parameter or another host. The frontend's 25 services do this by hand today, call by call (F14) |
+| Header injection through a value | The client refuses a header name or value with a line break before the engine sees it |
+| Credentials sent where they do not belong | In a browser `credentials` is `same-origin` unless a call says otherwise (11.5). On the JVM there is no cookie jar (11.8). A redirect is not followed from `https` to `http`, which is the JDK client's own rule and in a browser the rule against mixed content; and `Authorization` does not travel to another origin, which is the Fetch standard's rule **(k)**. Whether the JDK's client keeps the second by itself, or the engine has to follow redirects with its own code, is found in RS0 |
+| An answer larger than the program expects | A limit for a response's body, as for a request's on the server (11.4) |
+| A server certificate nobody checked | No switch for it. RESTEasy ships a `PassthroughTrustManager` among its engines **(src)** (K30), for a builder option that turns the checks off **(k)**; here trust is the JVM's `SSLContext`, which the application may give the JDK engine, and in a browser the browser's |
+| A type chosen by the response | As on the server: the declared result type decides the reader; nothing is instantiated by a name in a response |
+| A link in a response followed blindly | `client.target(link)` calls what the server sent. In a browser the same-origin rule and `credentials` bound it; on the JVM the application decides which origins it follows. The links are the application's (N-RS5) |
+| A token in a request to the wrong server | Request filters are registered per client or per target (11.6); a filter that adds a token belongs on the target of the service it is for |
+
+A CSRF token, where the server wants one, is a request filter of the application.
+
+---
+
+## 15. Performance and budgets
+
+### 15.1 Concept
+
+**[P]** What can be decided at deployment is decided there (5.5): a request walks one tree by its path segments, takes the plan of its resource method, and runs arrays of stages. It asks no map by class, reads no annotation, and builds no object for a stage that does not exist. `UriInfo`, the header views and the negotiation results are computed when first asked, in plain fields, not `lazy val`s. The waiting mechanism costs the synchronous path a type test per stage (8.2). The client follows the same rule: a proxy's plans are made once, when it is created (11.3), and a call fills in values. Its own time is small against a round trip over a network; what counts for it in a browser is its size (B-RS8).
+
+### 15.2 Budgets
+
+Proposed as subjects; the figures are set after RS0 has measured, as the siblings set theirs (CDI Q-C16, Servlet Q-S16). The comparison is RESTEasy 7.0.5 on Undertow on the same machine, for a request of the application's kind: `GET` with one path parameter, one global filter, a JSON entity of about a kilobyte.
+
+| | Subject | Proposal |
+|---|---|---|
+| B-RS1 | Throughput on the JVM through the servlet adapter, against RESTEasy on Undertow | At least 1.0, with a p99 no worse |
+| B-RS2 | The same request against a bare servlet of this family that writes the same bytes | At least 0.8: the cost of matching, binding and the pipeline |
+| B-RS3 | Time of a match with 500 resource methods against 5 | At most 1.5 times |
+| B-RS4 | The synchronous path with and without waiting counterparts in the application | No difference beyond noise; no allocation by the mechanism |
+| B-RS5 | Building and validating the model of 500 resource methods | A figure for HotSpot and one for a native image, where it adds to CDI's bootstrap budget (CDI Q-C16) |
+| B-RS6 | The API and the runtime in a Scala.js program, `fullLinkJS`, gzip; the cost per resource class | A figure, with the mapper's finding on descriptors in mind (JM's J5 report, F-J5-1) |
+| B-RS7 | Throughput on Node.js, JavaScript, against a bare servlet there | At least 0.8 |
+| B-RS8 | The client in a browser program, `fullLinkJS`, gzip: the API, the common module, the client and `scala-ee-jax-rs-json`; then with the mapper's module; then the cost of one `@RestClient` trait and of one of its methods | Figures. What they are weighed against: the frontend's `HttpJson` is 240 lines (F14), and scalajs-ui sets ceilings for its bundles after its own measurements (its B-U1, Q-U11). The mapper's and CDI's own sizes are theirs (JM B-J4, scalajs-ui B-U4). RS0 **[V]**, gzip, with Closure and unminified as the two bounds: the fluent API with the JSON tree +31 to +56 KiB over a program with Reflection's plugin (75 to 129 KiB); the mapper +117 to +198 KiB; the first `@RestClient` trait +17 to +20 KiB; a further method nearly nothing (E-RS6, report 4) |
+| B-RS9 | The client's own time for a call through a proxy, without the engine: the plan, the filters, the conversions | A figure in microseconds per platform. RS0 **[V]**: 0.8 to 1.3 µs on HotSpot, 2 to 6.5 µs on Node.js with JavaScript, 2 to 8 µs with WebAssembly, the mapper's reading the larger part; a proxy's creation 18 to 34 µs (E-RS6, report 4) |
+
+---
+
+## 16. Decision records
+
+Each is *Proposed* until the owner's answer to the question it names, or his word on the document, makes it *Accepted*. **Accepted** on 2026-12-07 with his yes to the recommendations (E-RS4, section 2): ADR-RS01 (Q-RS1), ADR-RS05 (Q-RS2), ADR-RS07 (Q-RS5, Q-RS6), ADR-RS09 (Q-RS3) and ADR-RS12 (Q-RS17, with his word that there is a client, E-RS3). The others are **Proposed**.
+
+**ADR-RS01 — The floor is the servlet container, behind a seam** (Q-RS1; 9.5, 12.2).
+*Context.* RESTEasy's core is independent of its server. The application runs it in a servlet deployment and injects the servlet request. CDI's contexts are driven by Servlet's CDI module. *Decision.* The runtime is written against `RestExchange`; the adapter of 1.0 is a servlet. *Consequences.* The first phases need no floor at all. A second adapter on the HTTP core is possible without touching the runtime. *Rejected.* The core only: CDI's contexts and the servlet request would have to be provided a second time. Both from the start: two adapters to keep equal before one is proven.
+
+**ADR-RS02 — The resource model is built once from Reflection and is public** (5).
+*Context.* No run-time reflection; the application derives the same contract three times. *Decision.* An immutable model, the only source of the runtime's decisions, readable by application code. *Consequences.* Its shape is API and frozen with 1.0. *Rejected.* An internal model with `ResourceInfo` alone: it is what forced the application's glue.
+
+**ADR-RS03 — The specification's matching, compiled** (6).
+*Decision.* A segment tree with precomputed order; no wider matching; ambiguity fails the deployment. *Consequences.* Requests match as on RESTEasy's default, including where that surprises. *Rejected.* A simpler "longest literal prefix wins" router: it would answer some requests with another method than JAX-RS does.
+
+**ADR-RS04 — One pipeline, one plan per resource method** (5.5, 7).
+*Decision.* Jakarta's order of stages; everything a stage needs is selected at deployment. *Consequences.* Providers cannot be added after deployment. *Rejected.* Lookup per request with a cache, as RESTEasy: more to tune, and class-keyed maps on every platform.
+
+**ADR-RS05 — Six extension points may wait** (Q-RS2; 8.2).
+*Context.* Providers are synchronous in Jakarta REST; the application's reach the database; Node.js cannot block. *Decision.* Counterparts that return a `Future`; a completed future continues in the same turn. *Consequences.* Part of the provider API exists twice. The same application code can run on the JavaScript backend. *Rejected.* Direct style only: it makes the whole REST layer on Node.js depend on one backend, against the baseline Servlet decided (Q-S1). Suspend and resume on the contexts, as RESTEasy: imperative, easy to leave a request hanging, and no result type.
+
+**ADR-RS06 — A closed world, validated at deployment and at build time** (9).
+*Decision.* Discovery through the registry or a list; one exception with all problems; CDI deployment problems under CDI. *Rejected.* A build task of this project's own: CDI's already runs the bootstrap.
+
+**ADR-RS07 — Jakarta REST 4.0 in Scala types** (Q-RS5, Q-RS6; 10).
+*Decision.* Names and roles of 4.0; the type mapping of 10.1; value types complete in the API; the legacy of 10.4 removed. *Rejected.* Jakarta's API over this runtime: it is shaped by `null`, `Class` and reflection, and compatibility is not a goal. 5.0 as the model: it is at its first milestone.
+
+**ADR-RS08 — Injection is CDI's; a resource instance per request is dependent** (Q-RS7, Q-RS8; 9.3, 12.3).
+*Decision.* `@Inject` everywhere but on parameters; `@Path` and `@Provider` as stereotypes; invocation through CDI's invokers. *Consequences.* Interceptors work on resource methods without a client proxy. Without CDI the runtime still works, with `@Context` parameters only. *Rejected.* `@RequestScoped` resources as in RESTEasy: a client proxy and a proxy shape for each of 123 classes, and classes that Reflection cannot proxy would fail.
+
+**ADR-RS09 — The mapper's glue is a module of this project** (Q-RS3; 12.4).
+*Decision.* Reader, writer, `@UseView`, binders for prepared changes, problems; loading and preparation behind SPIs. *Consequences.* The mapper's document changes its 16.5. The module is the first user of binders and of waiting stages. *Rejected.* In the application: every application writes it again. In the mapper's repository: the mapper would depend on a REST API.
+
+**ADR-RS10 — Security is a seam; errors do not leak** (Q-RS10; 7.6, 12.6, 14).
+*Decision.* `SecurityContext`, set by the application; no role annotations; a 500 without an entity for what nobody maps.
+
+**ADR-RS11 — A parameter is required unless its type or a default says otherwise** (Q-RS14; 7.2).
+*Decision.* `Option`, a collection or `@DefaultValue` make a parameter optional; else its absence is a 400. *Consequences.* A recorded difference from Jakarta REST, where the value would be `null` or zero. *Rejected.* Zero and `null` as defaults: there is no `null` in this API, and a silent zero is a bug waiting.
+
+**ADR-RS12 — The client: Jakarta's client API over engines that return a `Future`, with proxies from Reflection** (Q-RS17; 11).
+*Context.* The owner names a JAX-RS client among the members the browser side of scalajs-ui 2.0 uses (E-RS3), and scalajs-ui states what it needs (12.9). A browser cannot block. The application's JVM clients are synchronous proxies over annotated traits (F13); its frontend writes each call by hand (F14). *Decision.* Jakarta's names and roles. `rx()` with a `Future` is the asynchronous form on every platform; the synchronous invoker stays where the platform blocks. Proxies over `@RestClient` traits, from shapes written at build time, planned and checked when they are created. One seam to HTTP, with engines for `fetch` and for the JDK's client. Cancellation as a value. *Consequences.* One trait and one set of providers work in a browser, on Node.js, on the JVM and in a native image. A part of Jakarta's client API is gone (10.4). A browser's rules show in the API (11.5). *Rejected.* RESTEasy's structure, engines that block with an asynchronous extension: none of it runs in a browser. An API of `Future`s only, without Jakarta's shape: the JVM's callers would change more than they must, and the project's name would promise what the API does not keep. Clients generated from the server's model or from OpenAPI: a generator and a second source of truth, where a comparison gives the check (11.3).
+
+**ADR-RS13 — The runtime and the client share a common module, and neither contains the other** (4.1, 4.2).
+*Context.* RESTEasy's client requires its core, so every client carries the dispatcher and the registry (K30). A browser program pays for what it links, and scalajs-ui wants nothing of the client in a page that makes no call (12.9). *Decision.* What both sides need is `scala-ee-jax-rs-common`: the reading of annotated members, parameter conversion in both directions, the provider registry with its order, the built-in entity providers, the mechanism for stages that wait. The runtime and the client depend on it and not on each other; only the test kit knows both. *Consequences.* One more artifact, which is not API. A provider module such as `scala-ee-jax-rs-json` serves both sides by standing on the common module alone. *Rejected.* The client on the runtime, as RESTEasy: the server in every browser bundle that the linker cannot prove unused. Two copies of the shared code: two behaviours for one annotation.
+
+---
+
+## 17. Risks, assumptions and open questions
+
+### 17.1 Risks
+
+| | Risk | Likelihood, impact | Answer |
+|---|---|---|---|
+| R-RS1 | Matching, negotiation or the order of providers deviates from the specification in a corner, and another method answers than on RESTEasy | Medium, high | The specification read by chapter in RS0; a corpus of templates and requests sent to RESTEasy as well (18.3); every difference recorded |
+| R-RS2 | Stages that wait make the provider API twice as large and the pipeline slower or harder to reason about | Medium, medium | Six points, not all; one rule for chains, tried in RS0 (A-RS4); B-RS4 |
+| R-RS3 | The floor is unfinished: the container is built (Servlet's S2), asynchronous processing is its S4, its CDI module S5; the ORM is undecided | High, medium | The runtime needs no floor until RS4 (18.2); the adapter is small; loading and the unit of work are SPIs the application fills (12.7) |
+| R-RS4 | Reflection lacks something the model needs, or describing 123 resource classes and their parameter types costs too much in a Scala.js program | Low, medium | RS0, experiments 1 and 2 (A-RS1, A-RS3); B-RS6 |
+| R-RS5 | The mapper's module is designed against questions the mapper and the ORM have not answered (views against fetch plans, JM Q-J2; the asynchronous entry point, A-J10; references) | Medium, medium | The server's half of the module is late in the roadmap (RS5) and small, and its SPIs are the places that change. The half the client needs early (reader, writer, merging, problems) touches none of those questions |
+| R-RS6 | The API is frozen before the application has moved a feature onto it | Medium, high | No freeze before the pilot (RS7), as Servlet (R-S8) |
+| R-RS7 | Jakarta REST 5.0 takes a direction that makes this API look dated the year it appears | Low, low | Injection is already CDI's here; 5.0 is reviewed before the freeze (Q-RS5) |
+| R-RS8 | Scope: the application's `RestProcess` and `RestActions` are 77 kB of glue, and every part of it looks like a feature this layer could have | Medium, medium | N-RS5; the two candidates are experimental and decided with the pilot (10.7) |
+| R-RS9 | A difference from Jakarta REST that was chosen for Scala (required parameters, `None` as 204, no field injection) surprises the developer G-RS1 is written for | Medium, low | Few, each recorded in `docs/differences-from-resteasy.md` with its reason (18.3); Q-RS14, Q-RS15 |
+| R-RS10 | CDI's stereotypes, invokers and dependent instances do not combine as 12.3 assumes | Low, high | RS0, experiment 3 (A-RS8); the fallback is `Unmanaged` with `InterceptionFactory`, or `@RequestScoped` as RESTEasy |
+| R-RS11 | A browser's rules (cookies, headers a program may not set, failures of other origins that show no reason, no connect timeout, no blocking) make the client behave differently from Jakarta's API and from itself on the JVM, and a developer finds out late | Medium, medium | The differences are one table of the document and of the guide (11.5); what cannot work on a platform fails when a proxy is created, not at a call (11.3); the client's programs run in a browser as part of the build (18.3, A-RS11) |
+| R-RS12 | The client is built first (Q-RS4) and finished long before the server. When the family publishes, the API artifact is published with the client, and its server half is frozen before any application has used it | Medium, high | Q-RS11 decides what is published when. If the client's artifacts are published before the server's: the types only the server uses are outside the compatibility promise until the server's pilot (RS7), marked so in the API and left out of `apiCheck`; the types both sides share (the annotations, `Response`, `MediaType`, the provider traits) are exercised by the client itself |
+| R-RS13 | scalajs-ui 2.0 builds on the client while this project's API still moves, and each change of it costs work there | High, medium | The same holds for every sibling it builds on, and it pins what is in the local repository per phase (scalajs-ui R-U4). The client's API is not frozen before scalajs-ui's phase U5 has used it, as the server's is not before its pilot (R-RS6) |
+
+### 17.2 Assumptions
+
+| | Assumption | Verified in | State |
+|---|---|---|---|
+| A-RS1 | Reflection's registry gives the model everything of 12.1, identically on all four targets | RS0 | Verified (E-RS6, F-RS0-6) |
+| A-RS2 | The specification's annotation inheritance can be had from `declaredAnnotations` and `Method.overridden` | RS0 | Verified, through `annotations`, which holds the inherited ones marked `isInherited`; `overridden` is empty where the trait is not described (F-RS0-2) |
+| A-RS3 | Bean parameter classes and the other types a plan names are described under `reflectionScope := Annotated` without configuration per class; if not, a setting of the build names them | RS0 | Verified (F-RS0-5) |
+| A-RS4 | The rule for chains with a waiting member (8.2) can be explained in a paragraph and implemented without cost to synchronous chains | RS0 | Verified for the client's filters and writer chain, with the narrower rule of 8.2 (F-RS0-8); the server's chains are RS0's second part |
+| A-RS5 | `java.net.URI`, `java.util.UUID` and `java.util.regex`, for the patterns people write in templates, are sufficient on Scala.js | RS0 | Verified, but for `\p{…}` classes and lookbehind on the JavaScript backend with ES2015 output (F-RS0-4) |
+| A-RS6 | The application's resource classes move with changes of imports, annotation arguments, `null` checks and names only | RS7 | Open |
+| A-RS7 | A call of a resource method outside a request has a meaning for request-scoped beans that the application's MCP tools can live with | RS5, RS7 | Open |
+| A-RS8 | CDI as built lets an extension make `@Path` and `@Provider` classes beans by a stereotype, build invokers for their methods, and hold one dependent instance for the stages of a request, on every target | RS0 | Open |
+| A-RS9 | The servlet container as S2 to S4 build it gives the adapter what 12.2 lists; where not, XR-RS1 | RS0, RS4 | Open |
+| A-RS10 | The specification says what this draft marks (k) | RS0, the survey | Open |
+| A-RS11 | `fetch` in a browser and on Node.js behaves as 11.5 says, the headers a program may set on each included; and a run of the client's programs in a headless browser fits this project's build, as scalajs-ui's Playwright suite fits that project's | RS0, CL1 | Verified: 11.5 as measured; the browser run is one more host of the conformance task (E-RS6) |
+| A-RS12 | The JDK's `HttpClient`, TLS included, works in a native image built with `--exact-reachability-metadata` and without a metadata file of this project's; if it needs an option of the image build, that option is all | RS0 | Verified: TLS with an own `SSLContext` in a native image with no option and no metadata file |
+| A-RS13 | Reflection writes a proxy shape for a trait that carries an annotation whose class has `@proxied`, also when that annotation comes from another artifact; the handler of a target-less proxy sees the called member with its parameters and its declared result type, `Future[Seq[BlogPost]]` with its arguments; the same on every target and in a browser | RS0 | Verified on all five hosts (F-RS0-7) |
+| A-RS14 | What the client, the described traits and the entity classes add to a browser bundle stays within the ceiling scalajs-ui sets for a page that calls the server (B-RS8; scalajs-ui B-U1, Q-U11). A size above it is work in this project, not a reason against the client (E-RS3) | RS0, scalajs-ui's U0 | Open |
+
+### 17.3 Questions for the owner
+
+Four questions shape the design and the order of its work. Each has options, a recommendation and what depends on it. The owner has answered all four **[D]** (E-RS4): Q-RS4 on 2026-12-06 in his own words, Q-RS1 to Q-RS3 on 2026-12-07 with his yes to the recommendations. The options stay as the record of what was weighed. Of the further questions four are decided with them and ten are open (17.3.5).
+
+#### 17.3.1 Q-RS1 — What does the REST layer stand on? (decided)
+
+Servlet leaves it to this document: "A REST layer could also stand on the core alone … That choice is its architecture's; both floors are public" (Servlet 12.7).
+
+| | Option | For | Against |
+|---|---|---|---|
+| (a) | **The servlet container**, behind an internal seam; the HTTP core as a possible second adapter | It is how the application runs today. CDI's contexts, the injectable servlet request and the deployment are there (Servlet 12.2). It gives Servlet the spike it waits for (R-S8). The seam costs one small trait | A servlet request and response are created per REST request. As built that is about 2 kB per request beyond the core's, and a servlet path at 283,000 to 285,000 requests per second where the core alone reached 294,000 in its own run **[V]** (Servlet B-S1, B-S4): little, and not nothing |
+| (b) | **The HTTP core only**, a handler | One layer less; nothing of the Servlet API in a REST application | CDI's request and session contexts would be driven a second time, by this project; `HttpServletRequest` could not be injected, which the application does in 37 files; servlets and REST would be two deployments |
+| (c) | **Both, from the start** | Each application takes its floor | Two adapters before either is proven; twice the conformance runs |
+
+**Decided by the owner [D]: (a)**, as recommended (E-RS4, section 2). The seam keeps (b) open at the price of a second small module, and RS0 measures what the servlet layer costs a REST request (B-RS2), which is the fact (b) would have to be justified by.
+
+**What depends on it.** 4.1, 9.5, 12.2, 12.3; when RS4 can start; XR-RS1.
+
+#### 17.3.2 Q-RS2 — How does a provider wait where nothing can block? (decided)
+
+Servlet decided the same question for servlets (Q-S1): a baseline that works on every backend, and direct style on WebAssembly beside it. A REST layer has more places than a servlet where application code runs: filters, converters, readers, interceptors.
+
+| | Option | For | Against |
+|---|---|---|---|
+| (a) | **Counterparts that return a `Future`** for six extension points (8.2), on every platform | The baseline works on the JavaScript backend and holds under either answer to the ORM's Q-O5. A provider written this way is correct everywhere. The JVM's synchronous providers are untouched | Six traits exist twice; a rule for chains is needed; application code that wants both platforms writes the waiting form |
+| (b) | **Direct style only**: providers stay synchronous; on Node.js the program is linked for WebAssembly with JSPI | The API is Jakarta's, once. One way to write a provider | The REST layer on Node.js then stands on one backend and its conditions (Servlet 7.1); on the JavaScript backend no provider could load anything. It goes beyond what Q-S1 decided |
+| (c) | **Suspend and resume** on the request and response contexts, as RESTEasy **(src)** (K12) | No second set of traits | A filter that forgets to resume hangs its request; no place for a converter's or a reader's result |
+
+**Decided by the owner [D]: (a)**, as recommended (E-RS4, section 2), with (b) available beside it wherever Servlet's direct style is. RS0 builds the mechanism and measures that the synchronous path does not pay (B-RS4) before the API is written down.
+
+**What depends on it.** 7.1, 8.2, 10.3; the size of RS3; what the ORM's integration looks like (12.7).
+
+**The client** would have needed the waiting form under every option. Its two filters have it: a program linked to JavaScript cannot block, in a browser as little as on Node.js, and a filter that renews a token has to wait (11.2). CL1 therefore builds the mechanism of 8.2 for them and for the interceptors both sides share; under (b) or (c) it would have served the client alone.
+
+#### 17.3.3 Q-RS3 — Is the glue between the JSON mapper and HTTP a module of this project? (decided)
+
+The mapper's document keeps the glue in the application "until that layer exists" (JM 16.5, Servlet Q-S9). This is that layer. For the client the owner has decided, in scalajs-ui's planning, that the mapper runs as the provider for JSON under this project's client **[D]** (scalajs-ui Q-U15). That such glue exists on the client's side is therefore settled; where it lives, and whether the server's side has the same, is this question.
+
+| | Option | For | Against |
+|---|---|---|---|
+| (a) | **A module here**, `scala-ee-jax-rs-json-mapper`: reader, writer, `@UseView`, binders for prepared changes, problems; entity loading and preparation behind SPIs (12.4) | Eight classes of the application become a dependency. The view is checked at deployment. It is the test that binders and waiting stages are the right additions. scalajs-ui 2.0 counts on the same module's client half (12.9) | It commits this project to the mapper's open questions (R-RS5); a second family member to keep in step |
+| (b) | **The application's**, with examples in the guide | Nothing to maintain here; every application shapes it as it likes | Every application writes the same 600 lines, and gets the body-in-a-converter trick wrong in its own way |
+| (c) | **A module in the mapper's repository** | Next to the mapper's own tests | The mapper's build would depend on a REST API, against its rule that it depends on its foundations only (JM 4.2) |
+
+**Decided by the owner [D]: (a)**, as recommended (E-RS4, section 2). The server's half is built late (RS5); the mapper's bridge to the Policy, which it meets, exists since the mapper's phase J5b. The half both sides share and the client's are built with the client (CL1), because scalajs-ui 2.0 expects the mapper as the client's provider for JSON. The plain JSON module, which needs `scala-ee-json` only, is not in question.
+
+**What depends on it.** 4.1, 7.2, 10.7, 11.6, 12.4, 12.9; XR-RS3; the ORM's `EntityLoader`.
+
+#### 17.3.4 Q-RS4 — Is the client built ahead of the server? (decided)
+
+**Decided by the owner [D]** on 2026-12-06, in this project's thread, while draft 0.1 was written (E-RS4, section 1):
+
+> Bitte in der implementierung mit JaxRS Client anfangen, den brauchen wir zuerst
+
+The implementation begins with the JAX-RS client, because it is needed first. That is option (a) of the table below, which stays as the record of what was weighed.
+
+That a client is part of this project is the owner's word as well (E-RS3), and what it has to offer is written down (12.9). The question was the order. scalajs-ui 2.0 is planned in phases, of which the first four do not need the client and the fifth, REST, cannot start without it (scalajs-ui R-U9); its measurements start on 2026-12-08 **[D]**. The server's later phases wait for others: the servlet container is built (Servlet's S2), and the adapter needs its S4 and S5 (R-RS3). The client waits for nothing that is not built: Reflection, CDI and the mapper exist.
+
+| | Option | For | Against |
+|---|---|---|---|
+| (a) | **The client first**: RS0 with the experiments the client needs, then CL1 and CL2, then RS1 to RS7. After each client phase its artifacts go to the local repository at the owner's word, and scalajs-ui 2.0 builds against them as it builds against the other members | scalajs-ui's REST phase finds its client. The client is the smaller product and stands on what exists. It proves the half of the API both sides share (the annotations, `Response`, media types, the provider traits, the common module) before the server builds on it | The application's server stays on RESTEasy longer. The server's half of the API is designed and not used while the client is built (R-RS12) |
+| (b) | **The server first**, the client after RS5 | The server is what the first request asked for. The mapper's glue exists whole when the client needs its half | scalajs-ui 2.0 waits at its fifth phase for five of this project's, of which the later ones wait for Servlet; or it writes a layer of its own in between, which its architecture has just withdrawn (its ADR-U08) |
+| (c) | **Interleaved**: CL1 first, which is enough for scalajs-ui's REST phase to start; then RS1 to RS3, which need no floor; CL2 when scalajs-ui wants interfaces | Both users move. The common module is exercised from both sides early | Three changes of subject in one repository, for an owner who works on one thing at a time |
+
+**The recommendation was (a)**, and (c) if the application's server becomes urgent while scalajs-ui is still in its first phases.
+
+**What the decision fixes, and what this project reads into it.** It fixes where the work begins. Read into it **[P]**, and the owner's to correct: the client's part of RS0 comes before the client's first phase, because it is the client's proof of concept (18.1); CL2 follows CL1 directly, as in (a), where (c) would place the server's first phases between them; and the server's phases follow the client's, unless he places another repository in between (18.2). None of this publishes anything outside the machine: scalajs-ui 2.0 follows the family's joint publication **[D]** (its Q-U14), and what that publication contains of this project is Q-RS11.
+
+**What depends on it.** 18.1, where the experiments the client needs come first; 18.2; the first item of XR-RS1, which the client's first phase needs settled; scalajs-ui's roadmap; R-RS12, R-RS13.
+
+#### 17.3.5 Further questions
+
+Four of these are decided **[D]** with the owner's yes of 2026-12-07 (E-RS4, section 2): Q-RS5, Q-RS6, Q-RS12 and Q-RS17. The other ten are open; the client's second phase needs Q-RS13, Q-RS15 and Q-RS18, the server's first Q-RS7 to Q-RS9 and Q-RS13 to Q-RS15 (18.2).
+
+| Id | Question | Recommendation | Depends on it |
+|---|---|---|---|
+| Q-RS5 | Which version is the model: Jakarta REST 4.0 (Jakarta EE 11), or 5.0, which is at its first milestone for Jakarta EE 12 and whose main change is the alignment with CDI **(doc)** (K25, K26)? | **Decided [D]** as recommended: 4.0, as CDI stays on 4.1 (CDI Q-C11) and Servlet on 6.1 (Servlet Q-S4), and the application compiles against 4.0.0. From 5.0 only what the family's rules bring anyway: injection through CDI. Review 5.0 before the API freeze | 10; the conformance suite's chapters |
+| Q-RS6 | Accessor style as decided for Servlet (Q-S8): members for getters without parameters, assignments for setters, getters with parameters kept? | **Decided [D]** as recommended: yes, the same rule in the same family | 10.1; A-RS6 |
+| Q-RS7 | `@Context`: kept on parameters only, with `@Inject` for everything else? | Yes. Dropping it entirely is where 5.0 is heading, and would leave no REST without CDI; keeping it on fields would need injection by this runtime beside CDI's | 7.2, 9.3, 10.4, 12.3 |
+| Q-RS8 | Under CDI, what is a resource class without a scope: one dependent instance per request, or `@RequestScoped` as in RESTEasy? | Dependent. The runtime sees the same lifecycle, and no client proxy is needed for 123 classes. The difference shows only where another bean injects a resource class | 9.3, 12.3; R-RS10 |
+| Q-RS9 | May the first release leave out sub-resource locators, server-sent events and multipart entities? The application uses none of them in JAX-RS (F2, F3, F7) | Yes. Each can be added without changing what exists. Locators need a rule for the class of the returned object in a closed world; a locator is a deployment problem until then | 6, 10.4; the size of RS1 to RS3 |
+| Q-RS10 | Security: a seam only, without `@RolesAllowed`, `@PermitAll` and `@DenyAll`? | Yes, as Servlet proposes (Q-S7). The application uses none of them and has its own (F10) | 12.6; a later Scala EE Security |
+| Q-RS11 | Does the rule that nothing is published until every member is at 1.0 include this project, which was not a project when it was made (Servlet Q-S12 and the mapper's Q-J10 ask the same)? And is this project one member or two: scalajs-ui 2.0 follows the family's publication **[D]** (its Q-U14) and needs the client, not the server | The rule is the owner's. The recommendation: the client's artifacts (the API, the common module, the client, the JSON modules, the client's CDI module) count as a member of their own, at 1.0 after scalajs-ui's REST phase has used them, and are published with the family; the server's follow after its pilot in the application, with the mapper's recommendation for late members. Until then the API's server-only types are outside the compatibility promise (R-RS12) | 18; when the family and scalajs-ui 2.0 can be published |
+| Q-RS12 | Names: project `scala-ee-jax-rs`; packages `com.anjunar.scalaee.rs` and below, after `jakarta.ws.rs`; artifacts as in 4.1, with `scala-ee-jax-rs` for the server's runtime, `scala-ee-jax-rs-client` for the client, the owner's word for it, and `scala-ee-jax-rs-common` below both? Or `scala-ee-rest` and `…scalaee.rest`, after the specification's present name? And the annotation on a client's trait: `@RestClient`, or `@RegisterRestClient` as in MicroProfile Rest Client, where `@RestClient` is the qualifier at the injection point **(k)**? | **Decided [D]** as recommended: the names stand. `jax-rs` is the request's word and what a developer searches for; `rs` mirrors Jakarta's package as CDI's packages mirror theirs; the project's name for the runtime is the family's pattern (CDI, Servlet), with `scala-ee-jax-rs-server` as the alternative if two sides under one name confuse. `@RestClient`: short, and true without CDI, where nothing is registered; no qualifier is needed here, since the trait's type finds the bean | Everything that is published |
+| Q-RS13 | May a parameter annotation omit its name and take the parameter's (`@QueryParam limit: Int`)? | Yes, with the explicit form kept. The price: renaming a Scala parameter renames a query parameter. Path parameters are checked against the template; for the others the deployment report is the record | 7.2, 10.2 |
+| Q-RS14 | Is a parameter required unless its type is `Option` or a collection or it has a `@DefaultValue` (ADR-RS11)? | Yes. The alternative, Jakarta's zero for a missing number, needs no `Option` but hides a missing value | 7.2; R-RS9 |
+| Q-RS15 | A resource method returns `Option[T]` and the value is `None`: 204, as Jakarta REST answers `null`, or 404? | 204, the faithful translation; a missing resource is an exception, as in the application today. 404 is what some frameworks do and what a `GET` usually means | 7.5 |
+| Q-RS16 | Do the two experimental additions of 10.7, the call outside HTTP and typed links, belong to 1.0? | Decide with the pilot. They are what the application's own glue needs, and nothing else depends on them | 10.7, 12.8; R-RS8 |
+| Q-RS17 | Does the client keep Jakarta's synchronous invoker (`get()` and `post(entity)` without `rx()`; results without a `Future` in a trait), which cannot work on the JavaScript backend? | **Decided [D]** as recommended: yes. It is Jakarta's shape and what the application's nine JVM clients are written in (F13). Where the platform cannot block, a proxy is refused when it is created and a fluent call throws at once, naming `rx()`. The alternative, a client of `Future`s only, is one API on every platform and makes every caller on the JVM wait in so many words | 11.2 to 11.4; ADR-RS12; 12.8 |
+| Q-RS18 | Under CDI, is every `@RestClient` trait a bean (11.7), and where does such a bean's target come from? | Yes, in the client's CDI module, which scalajs-ui 2.0 asks for (12.9). The target is an optional argument of the annotation, a path under the page's origin or an absolute address (`@RestClient("/service")`), which a customizer bean may replace, for services whose address is configuration | 11.7; scalajs-ui 10.1 |
+
+### 17.4 Requirements on the sibling projects
+
+* **XR-RS1 Servlet** (12.2): a home for `LanguageTag` and `UserPrincipal` that a REST API can depend on without the Servlet API and without the engines; the whole body as a `Future` under the asynchronous contract, or access to a request's exchange for a module of the family; and the offer that RS0's sixth experiment is the REST spike of its S7. The first of the three is needed first: the client's phase CL1 writes the API that contains the two values.
+* **XR-RS2 CDI**: none, for the server's module and for the client's. A-RS8 is verified in RS0 against CDI as built.
+* **XR-RS3 The JSON mapper** (12.4): JM 16.5 revised, now that Q-RS3 is yes; the inverse of `Problems.toJson`, for the client's half of the glue and for scalajs-ui (its XR-U4). Possibly later: `Json.parse` from bytes; the asynchronous entry point of A-J10 is the mapper's own.
+* **XR-RS4 The Policy**: none. Its 11.5 can name this layer at its next revision.
+* **XR-RS5 Validation**: none.
+* **XR-RS6 The ORM**, to its architecture (12.7): an `EntityLoader`; the unit of work of a request as REST stages or as Servlet's set-up action; both in a waiting form on Node.js unless Q-O5 says direct style only.
+* **XR-RS7 scalajs-ui 2.0** (12.9): nothing is asked. It asks this project (its XR-U5), and 12.9 is the answer; its phase U5 is the client's pilot (R-RS13).
+* **RR-RS Reflection**, from RS0 (E-RS6), proposed and not sent: **RR-RS1**, a `val` of a stable object whose type is a final class as an argument of a `@reflect` annotation (F-RS0-1; the object form works meanwhile); **RR-RS2**, the TASTy inspector cannot read a Scala.js file that calls `js.Promise#then` with its static type (error R111; F-RS0-10; a dynamic call works meanwhile). A-RS2, A-RS3 and A-RS13 needed nothing.
+
+---
+
+## 18. Roadmap and acceptance criteria
+
+All of this section is **[P]**.
+
+### 18.1 Survey and proof of concept RS0
+
+**Goal.** To replace knowledge by readings and assumptions by measurements before the product is designed in detail, as CDI's AP0, the mapper's J0 and Servlet's S0 did. RS0's code is throwaway; its results revise this document.
+
+**Step 1, the survey** (`docs/MATERIAL.md`): the Jakarta REST 4.0 specification read by chapter, with every (k) of this document confirmed or corrected (A-RS10), and a list of its requirements with "kept", "changed" or "dropped" for each; RESTEasy's dispatcher, registry, injectors, provider factory and CDI module read in full, beyond the classes of E-RS2; the list of the application's resource classes sorted by what each needs (E-RS1's last section). For the client: the specification's chapter on it; the Fetch standard for the rules of 11.5; MicroProfile Rest Client, for its names and for what it adds to proxies (Q-RS12); the frontend's calls sorted by what each needs of the client (E-RS3).
+
+**Step 2, the experiments.**
+
+1. **One program, four targets.** A resource model built from the registry, matching, converted parameters, a filter, an exception mapper, a JSON entity in and out, on the seam's in-memory implementation: one log on HotSpot, in a native image without metadata, on Node.js linked to JavaScript and to WebAssembly (A-RS1, A-RS5).
+2. **The annotation model.** `@GET` through `@HttpMethod`, a name binding, an application's meta-annotated policy annotation, a view object as an annotation's argument, inherited annotations of a trait's method, a bean parameter class under `reflectionScope := Annotated` (A-RS2, A-RS3).
+3. **CDI.** Resource classes as beans by a stereotype, an interceptor on a resource method through an invoker, a dependent instance per request, the context types as request-scoped beans in a singleton provider, a wrong path parameter that fails `cdiValidate` (A-RS8).
+4. **Stages that wait.** A waiting converter, a `Future` result and a waiting writer interceptor; two requests interleaved on Node.js, each with its own request-scoped bean; the chain rule of 8.2; the synchronous path measured with and without the mechanism (A-RS4, B-RS4).
+5. **Matching.** The specification's examples and a corpus of templates and requests, sent to RESTEasy as well (`spikes/resteasy-compare`, JVM only); 5 against 500 resource methods (R-RS1, B-RS3).
+6. **The floor.** The same application behind a servlet on Servlet's container as S2 left it, and on Undertow with RESTEasy: throughput and latency; what the adapter missed (A-RS9, B-RS1, B-RS2). This is Servlet's REST spike (XR-RS1).
+7. **The mapper's glue.** `@UseView`, a prepared change bound from a path id and the body with a loader, problems as a response, against the mapper as built (Q-RS3).
+8. **The client.** The fluent API and one `@RestClient` trait against a small server: through `fetch` on Node.js and in a headless browser, through the JDK's client on HotSpot and in a native image. In it: a result read through the mapper with `permitAll` and one merged into an existing object; a status that becomes an exception whose entity is read; a cancelled call; a request filter that sets `Cookie`, on Node.js and in the browser; a request filter that waits for a token, between two that do not, which is the chain rule of 8.2 on the client; a redirect to another origin with an `Authorization` header; the bundle of the browser program, measured (A-RS4, A-RS11 to A-RS14, B-RS8, B-RS9).
+
+**Two parts.** The client is built first **[D]** (Q-RS4), so RS0 has two parts. The first is the survey's chapters on the client and experiments 1, 2 and 8, and CL1 follows it. The second is the rest of the survey and experiments 3 to 7, and it precedes RS1. Each part ends with its own report, and the criteria below apply to each part for what it holds.
+
+**Exit criteria.** The logs of experiment 1 are identical on all four targets, or the differences are understood and listed. The log of experiment 8 is the same on its four hosts but for the rules of 11.5, each of which shows as the line that table predicts. Every request of experiment 5's corpus is answered by the method RESTEasy chooses, or the difference is recorded with its reason. Each assumption of 17.2 that names RS0 is marked verified or refuted, with its evidence. The budgets of 15.2 have figures. XR-RS1 is written as a request with what experiment 6 found, or withdrawn.
+
+**Kill criteria**, each of which sends the design back: Reflection cannot give the model a parameter's annotations or a method's generic types on some target; CDI cannot invoke a resource method on a dependent instance with interception, and neither fallback of R-RS10 works; the waiting mechanism costs the synchronous path more than a tenth of its throughput with no explanation an optimisation removes; the prototype is more than twice as slow as RESTEasy on the JVM for the reference request. For the client there is no criterion that ends it: the owner's word is that scalajs-ui 2.0 uses it and that suitability is not examined (E-RS3, part 1; scalajs-ui E-U3). If Reflection cannot write a proxy shape for an annotated trait on some target, or the handler cannot see a method's result type, that is a request to Reflection (RR-RS), and the fluent API goes ahead; a bundle above scalajs-ui's ceiling is work in this project (A-RS14).
+
+### 18.2 Phases
+
+| Phase | Content | Needs | Acceptance |
+|---|---|---|---|
+| RS0 | The survey and the proof of concept, in two parts: the client's before CL1, the server's before RS1 (18.1) | Reflection 1.0, CDI and the mapper as published locally; for the second part Servlet's S2, which is done (experiment 6) | 18.1; `docs/MATERIAL.md` and `docs/rs0/report.md`, begun by the first part and completed by the second |
+| CL1 | **The client: calls.** Of `scala-ee-jax-rs-api` the types both sides share and the package `client`; `scala-ee-jax-rs-common`; `scala-ee-jax-rs-client` with the fluent API, the engines for `fetch` and for the JDK's client, filters and interceptors with their waiting counterparts, cancellation, timeouts, the built-in entities; `scala-ee-jax-rs-json`; of `scala-ee-jax-rs-json-mapper` what both sides share and the client's half; of `scala-ee-jax-rs-client-cdi` the `Client` bean, providers as beans and the contexts of a call | RS0's first part; the first item of XR-RS1; CDI and the mapper as published locally. Its questions are answered (Q-RS3, Q-RS5, Q-RS6, Q-RS12, Q-RS17) | Conformance programs for the client against a scripted engine, identical on HotSpot, in a native image and on Node.js on both backends; the same against a real server through each engine, in a headless browser too; every point of scalajs-ui's list but interfaces (12.9); B-RS8 |
+| CL2 | **The client: interfaces.** `@RestClient` and proxies with their plans and checks; `@UseView` on a trait's method; the traits as beans; the browser's own types as entities, and upload progress **[E]**; the comparison with RESTEasy's proxies; the guide for a frontend | CL1; Q-RS13, Q-RS15, Q-RS18 | Every problem of 11.3 as a negative test; one service of the frontend (`HttpGalleryService`) and one client of the JVM (`OllamaChatApi`) rewritten as tests; a wrong trait failing the container's start, and `cdiValidate` where it can run; the requests of a proxy equal to those of RESTEasy's on the wire; B-RS9 |
+| RS1 | Of `scala-ee-jax-rs-api` the server's types, and whatever CL1 has not built of the API and the common module; the runtime's model, its validation and report, matching, converted parameters, bean parameters, context parameters, the call, results; the seam and its in-memory implementation | RS0's second part; Q-RS7 to Q-RS9, Q-RS13 to Q-RS15 | Conformance programs for resources and matching, identical on all targets; every deployment problem of 9.4 as a negative test; B-RS3, B-RS5 |
+| RS2 | Providers: entity readers and writers with the built-in ones, interceptors, filters with name binding and dynamic features, exception mappers, content negotiation, preconditions, `Response`, `UriBuilder`, `Feature` | RS1 | Conformance programs for providers, filters and negotiation; the comparison corpus against RESTEasy |
+| RS3 | Asynchronous processing: `Future` results, `AsyncResponse`, the counterparts that wait, parameter binders, streams in and out; Node.js on both backends | RS2 | Interleaving tests on the in-memory seam; the same programs on JavaScript and WebAssembly; B-RS4 |
+| RS4 | `scala-ee-jax-rs-servlet` with `SeBootstrap`; `scala-ee-jax-rs-cdi`; the test kit, with the client's in-memory engine | RS3; Servlet S4 for the adapter and S5 for the CDI module; CDI 1.0 | The conformance programs through the servlet on both engines; a native image with CDI and no metadata; a wrong resource method failing `cdiValidate`; B-RS1, B-RS2, B-RS7 |
+| RS5 | The server's half of `scala-ee-jax-rs-json-mapper`, and whatever CL1 has not built of the JSON modules; `scala-ee-jax-rs-validation`; the model's public API settled; the two experimental additions as prototypes, and the comparison of client traits with the server's model (11.3) | RS4 | The application's `BlogPostController` as a test, with a loader over a map; problems in the mapper's form; the body of a 10 MB document within the floor's budget |
+| RS6 | The comparison with RESTEasy and `docs/differences-from-resteasy.md`; hardening: malformed templates, headers and media types; benchmarks; the guide | RS5 | Every budget of 15.2; every difference recorded and either accepted or fixed |
+| RS7 | A pilot: one feature's REST module of the application on a branch, at the owner's word; the experimental additions decided; the freeze of the server's API, `apiCheck` | RS6; the application | A-RS6, A-RS7; every **[E]** decided |
+| later | Sub-resource locators, server-sent events and multipart, on both sides (Q-RS9); a response read as a stream in a browser (11.5); a second floor on the HTTP core (Q-RS1); a `restValidate` for builds without CDI | | |
+
+The table lists the client's phases first because that is the order the owner decided **[D]** (Q-RS4). CL1 and CL2 need no servlet container and no ORM, and CDI only for the client's CDI module. RS1 to RS3 need no servlet container and no CDI, so they do not wait for Servlet's phases. The API and the common module are begun by CL1; RS1 adds what only the server needs.
+
+Each side has its own pilot and its own freeze. The client's API is frozen after scalajs-ui's REST phase has used it (R-RS13), the server's after a feature of the application has moved onto it (RS7); `apiCheck` guards each from then on (R-RS12). The in-memory engine that lets client and server meet without a socket belongs to the test kit and so to RS4; until then the client's tests use a scripted engine, which answers from a list, and a real server.
+
+The owner works on one repository at a time. Beyond the client coming first, the order between this project's phases, Servlet's S3 to S5 and scalajs-ui's U1 to U5 is his.
+
+### 18.3 Tests and conformance
+
+* **Conformance programs** are `main` programs on the seam's in-memory implementation whose logs are compared with golden files on HotSpot, in a native image and on Node.js, as in the siblings (4.4). They are organised by chapter of the specification, each case naming the requirement it shows.
+* **The comparison with RESTEasy** (`spikes/resteasy-compare`, JVM only, never published): the same resource classes with Jakarta's annotations on RESTEasy and Undertow, the same requests, the responses compared. `docs/differences-from-resteasy.md` records every difference with its reason, as CDI's `differences-from-weld.md` does. Known already: required parameters (ADR-RS11); `None` as a result (Q-RS15); no injection into fields (10.4); ambiguity as a deployment problem (6); no wider matching; an unmapped exception without an entity (7.6), which RESTEasy shares since 7.0.6.
+* **The client's conformance programs** are of the same kind: `main` programs against a scripted engine, with golden logs on every target. A second set runs against a real server through each engine: `fetch` on Node.js and in a headless browser, the JDK's client on HotSpot and in a native image. The browser run is new in the family's builds; scalajs-ui has one with Playwright **(doc)** (its `AGENTS.md`), and this project's is modelled on it **[A]** (A-RS11).
+* **The comparison with RESTEasy's client** (JVM only, in the same spike): the same traits as RESTEasy's proxies and as this client's, against one server that records what arrives; method, path, query, headers and body are compared.
+* **Negative tests**: every problem of 9.4 and of 11.3, each with its message.
+* **Interleaving tests** on the in-memory seam's scheduler: two requests whose stages alternate in every order, for stages that wait and, with CDI, for contexts. For the client: two calls of two request contexts whose answers arrive in the other order (11.7).
+* **A scan of the class files** of shared code finds no thread, no reflection, no `java.time`, no `jakarta.` and no `javax.` (4.2); of the client's Scala.js part, no DOM library.
+* **`apiCheck`** guards the public API of each side from its freeze on (18.2).
+
+---
+
+## Appendix A — Evidence
+
+| Id | Kind | What | Where |
+|---|---|---|---|
+| E-RS1 | count | The application's use of JAX-RS and RESTEasy at `38b80ce8`: imports, annotations, resource methods with their parameters and results, media types, providers; findings F1 to F12; the script | `docs/evidence/E-RS1-usage-counts.txt`, `docs/evidence/E-RS1-jaxrs-survey.mjs` |
+| E-RS2 | reading | RESTEasy 7.0.5.Final and the Jakarta REST API 4.0.0 in source (K1 to K24), public pages on Jakarta REST 5.0 and RESTEasy's releases (K25 to K27), the application's REST glue; for the client Jakarta's client API, RESTEasy's client and Reflection's proxies (K28 to K31) | `docs/evidence/E-RS2-readings.md` |
+| E-RS3 | requirement, count | The owner's word on the client, as he wrote it; the client side of the application at `38b80ce8`: RESTEasy's proxies on the JVM, `HttpJson` and the hand-written services in the browser, with the patterns counted; findings F13 to F20 | `docs/evidence/E-RS3-client-survey.txt` |
+| E-RS5 | reading | The survey of RS0, the client's part: Jakarta REST 4.0 (the specification and the API in source), the Fetch standard, MicroProfile Rest Client 4.0; statements M1 to M13, rules W1 to W11, MP1 to MP22, the frontend's calls U1 to U15, corrections C1 to C13 | `docs/MATERIAL.md` |
+| E-RS6 | experiment | RS0, the client's part: experiments 1, 2 and 8 with their logs on every host, the findings F-RS0-1 to F-RS0-11, B-RS8, B-RS9 | `docs/rs0/report.md`, `docs/rs0/evidence/`, `rs0/` |
+| E-RS4 | decision | The owner's decisions on the questions of 17.3, in his words, with what this project reads into them: the implementation begins with the client (Q-RS4, 2026-12-06); his yes to the recommendations on Q-RS1 to Q-RS3, Q-RS5, Q-RS6, Q-RS12 and Q-RS17 (2026-12-07) | `docs/evidence/E-RS4-owner-decisions.md` |
+
+Evidence of the siblings cited here by their own ids: Servlet's E-S1, E-S5, E-S6; CDI's E-C50; Validation's E-V2; scalajs-ui's E-U3.
+
+## Appendix B — Sources
+
+* **The request**: the owner's, of 2026-12-06, through the project's coordinator; his message of the same day on the members the browser side of scalajs-ui 2.0 uses (E-RS3, part 1); his message of the same day in this project's thread on where the implementation begins, and his yes of 2026-12-07 to the recommendations (E-RS4).
+* **RESTEasy** 7.0.5.Final: the source JARs of `resteasy-core`, `resteasy-core-spi`, `resteasy-cdi`, `resteasy-client`, `resteasy-client-api`, `resteasy-undertow`, `resteasy-undertow-cdi` (E-RS2, part 1). Its release notes: https://resteasy.dev/2026/11/09/releases/, https://resteasy.dev/2026/09/01/releases/.
+* **Jakarta REST**: the source JAR of `jakarta.ws.rs:jakarta.ws.rs-api` 4.0.0 (E-RS2, part 2). The specification 4.0, https://jakarta.ee/specifications/restful-ws/4.0/, not read for this draft (k). 5.0: https://jakarta.ee/specifications/restful-ws/5.0/, https://projects.eclipse.org/projects/ee4j.rest/releases/5.0.0/plan.
+* **The client's models**: `jakarta/ws/rs/client` of the same API JAR and `resteasy-client`, `resteasy-client-api` in source (E-RS2, part 5). Not read for this draft **(k)**: the Fetch standard, https://fetch.spec.whatwg.org/; MicroProfile Rest Client, https://github.com/eclipse/microprofile-rest-client.
+* **The application**: `anjunar-stack` at `38b80ce8`; the files of E-RS2, part 4, and of E-RS3; `ARCHITEKTUR-JAVET-SSR.md` beside it.
+* **scalajs-ui**: `architecture/2.0/ARCHITECTURE.md` (draft 0.3 of 2026-12-06), `MATERIAL.md` and `evidence/E-U3-owner-decisions.md` beside it; `AGENTS.md`; `ui.core.remote` in source.
+* **The siblings**, as they were on 2026-12-06: `scala-ee-servlet/docs/ARCHITECTURE.md` (draft 0.5 when read; 0.6 since, for its phase S2) and the sources of `scala-ee-http` and `scala-ee-servlet-api`; `scala-ee-cdi/docs/ARCHITECTURE.md` (draft 0.37) and the sources of `scala-ee-cdi-api` and `scala-ee-annotation`; `scala-ee-reflection/docs/guide/` (the user guide, the guide for framework authors, the API of 1.0); `scala-ee-json-mapper/docs/ARCHITECTURE.md` (draft 0.11 when read; 0.12 since, for its phase J5b) and `Problems.scala` of its mapper; `scala-ee-property/docs/policy/ARCHITECTURE.md` (draft 0.7); `scala-ee-validation/docs/ARCHITECTURE.md` (draft 0.15).
+
+## Appendix C — Change log
+
+| Draft | Date | What changed and why |
+|---|---|---|
+| 0.1 | 2026-12-06 | The first architecture, at the owner's request; and, at his word of the same day, with a client for the JVM, Node.js and the browser (11), written against what scalajs-ui 2.0 asks of it (12.9). Nothing built. Eighteen questions for the owner, four of them shaping (17.3). One of the four he decided while the draft was written: the implementation begins with the client (Q-RS4, E-RS4); seventeen are open; fourteen assumptions (17.2); the surveys of the application (E-RS1, E-RS3) and the readings (E-RS2) |
+| 0.3 | 2026-12-07 | RS0, the client's part (E-RS5, E-RS6): the survey's corrections C1 to C13 to the client's sections; 8.2's chain rule narrowed (a synchronous member after the last waiting one needs nothing); 11.4's order of writer interceptors (ascending); 11.5 replaced by the rules as measured on five hosts; 12.4's `@UseView` takes an object that holds the view (Reflection refuses a `val` as the argument of a `@reflect` annotation); annotation inheritance read from `annotations`, not `overridden`; an exception mapper's class from a `ClassTag`; assumptions A-RS1 to A-RS5, A-RS11 to A-RS13 verified (17.2); B-RS8 and B-RS9 measured; RR-RS1 and RR-RS2 proposed. The owner's priority of 2026-12-07: the proxy client for scala-ee-ui first |
+| 0.2 | 2026-12-07 | The owner decided Q-RS1, Q-RS2 and Q-RS3 as recommended, and with them Q-RS5, Q-RS6, Q-RS12 and Q-RS17 (E-RS4, his "Passt alles so"). Status; the markers' table; 1 (the table of the four decisions, the next step); the places that named these questions as open (8.2, 9.5, 10.1, 11.2, 12.4); 16 (ADR-RS01, ADR-RS05, ADR-RS07, ADR-RS09 and ADR-RS12 accepted); 17.3 (the options kept as a record); 17.4 (XR-RS3); 18.2 (what each phase still needs). Ten questions are open. No change of the design |

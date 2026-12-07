@@ -1,0 +1,73 @@
+# E-RS2 — Readings of 2026-12-06
+
+What was read for draft 0.1 of the architecture document, and what each reading says. A reading is not an
+experiment. Nothing was run. The sources were the source JARs in the local Coursier cache (no download):
+`org.jboss.resteasy:resteasy-core`, `resteasy-core-spi`, `resteasy-cdi`, `resteasy-client`, `resteasy-client-api`,
+`resteasy-undertow`, `resteasy-undertow-cdi`, all 7.0.5.Final, the version the application uses (E-RS1), and
+`jakarta.ws.rs:jakarta.ws.rs-api` 4.0.0. They were read in part, by the classes named below; the Jakarta REST
+specification's text was **not** read, which is why the document marks what rests on it with (k). Part 5 was added
+the same day, when a client became part of the project.
+
+## 1. RESTEasy 7.0.5.Final
+
+| Id | Read in | Finding |
+|---|---|---|
+| K1 | `core/SynchronousDispatcher` | The request path: push the context objects, run the request preprocessors and the pre-matching request filters, find the invoker (matching), invoke, write the response. An exception at any step goes to `ExceptionHandler`, and the response it makes is written without being mapped again (`writeNomapResponse`) |
+| K2 | `core/ResteasyContext` (SPI) | "The current request" is a stack of maps in a thread-local (`ThreadLocalStack<Map<Class<?>, Object>>`), pushed per request and cleared at its end. `@Context` values are read from it |
+| K3 | `core/ResourceMethodInvoker` | Per resource method, built once: the method injector, the post-matching request filters, the response filters and the writer interceptors that apply to it (global, name-bound, and what a `DynamicFeature` configured), the validator, and a `ResourceInfo` whose `getResourceMethod` is a `java.lang.reflect.Method` |
+| K4 | `core/ResourceMethodInvoker.invokeOnTargetAfterFilter`, `afterInvoke` | A `void` method or a `null` result is 204; a `Response` is used as it is, with the method's annotations and generic return type added; anything else becomes `Response.ok(entity)` with the method's generic return type. A `CompletionStage` result is awaited; an unfinished one returns `null` to the container, which treats the request as suspended |
+| K5 | `core/MethodInjectorImpl` | Arguments are produced by one `ValueInjector` per parameter. An injector may return a `CompletionStage`; then the invocation is chained behind it. The method is called by `Method.invoke`; an exception of the method is wrapped in `ApplicationException`. Validation, if a validator is present, runs around the call (`validateAllParameters`, `validateReturnValue`) |
+| K6 | `core/StringParameterInjector` | Conversion of a string parameter: first a `ParamConverter`, then RESTEasy's `StringParameterUnmarshaller`, then a constructor with one `String`, then a static `valueOf` or `fromString`; collections, arrays and `Optional` around the element type |
+| K7 | `spi/metadata/*` | A resource model exists: `ResourceClass` (path, constructor, fields, setters, methods, locators), `ResourceMethod` (HTTP methods, produces, consumes, asynchronous), `Parameter` with `ParamType` (`BEAN_PARAM`, `CONTEXT`, `COOKIE_PARAM`, `FORM_PARAM`, `HEADER_PARAM`, `MATRIX_PARAM`, `MESSAGE_BODY`, `PATH_PARAM`, `QUERY_PARAM`, `SUSPENDED`, `UNKNOWN`). It is built by reflection (`ResourceBuilder`) and can be changed by a `ResourceClassProcessor` |
+| K8 | `core/ResourceMethodRegistry` | Two ways of matching. The default (`widerMatching` false) is the specification's: root resource classes first (`RootClassNode`, `ClassNode`), then the methods of the classes that matched. `resteasy.wider.request.matching` flattens class and method paths into one tree (`RootNode`) |
+| K9 | `core/registry/SegmentNode`, `Expression` | A tree of literal path segments; at each node the expressions that begin there. Candidates are sorted by the number of literal characters, then of capturing groups, then of groups with a regular expression of their own, each descending. A locator is ignored once a resource method has matched. Then the HTTP method (405 with `Allow`), the request's media type (415) and `Accept` (406) are checked, and the survivors sorted by the specificity and the `q` and `qs` values of consumed and produced types. A match cache is optional (`resteasy.match.cache.enabled`) |
+| K10 | `core/providerfactory/SortedKey`, `MediaTypeMap` | Providers are ordered: those of the application before the built-in ones, then by `@Priority` ascending; body readers and writers are first narrowed by media type and by the distance of the entity's class |
+| K11 | `core/ExceptionHandler` | The mapper is the one registered for the exception's class or its nearest superclass (`getSuperclass` in a loop). A `WebApplicationException` whose response has an entity is answered with that response without a mapper. `ApplicationException` and configured "unwrapped" exceptions are unwrapped |
+| K12 | `spi/…/SuspendableContainerRequestContext`, `SuspendableContainerResponseContext`, `spi/ContextInjector`, `AsyncResponseProvider`, `AsyncStreamProvider` | RESTEasy's own additions for waiting: a filter may suspend and resume its context; a context value may be injected as a `CompletionStage`; result types other than `CompletionStage` can be adapted. None of them is Jakarta REST's |
+| K13 | `plugins/providers/*` | The built-in entity providers: `String`, `byte[]`, `InputStream`, `Reader`, `File`, `Path`, `DataSource`, `StreamingOutput`, form-urlencoded, numbers and booleans as text, XML `Source` and `Document`, images through `javax.imageio`, server-sent events, multi-valued parameter converters |
+| K14 | `mock/*` | `MockDispatcherFactory`, `MockHttpRequest`, `MockHttpResponse`: a dispatcher without a server, which the application's tests use (E-RS1, F11) |
+| K15 | `resteasy-cdi/ResteasyCdiExtension` | Gives a resource class without a scope `@RequestScoped`, a provider and an `Application` subclass `@ApplicationScoped`, by adding the annotation in `ProcessAnnotatedType`; session beans keep their scope |
+| K16 | `resteasy-cdi/ContextProducers`, `ResteasyParamCdiExtension` | The context types (`UriInfo`, `HttpHeaders`, `Request`, `ResourceInfo`, `SecurityContext`, `Configuration`, `Providers`, `ResourceContext`, `Sse`) are CDI beans, the request-bound ones request-scoped; the `@*Param` annotations are made qualifiers so that parameters can be injected by CDI into constructors, fields and setters |
+| K17 | `resteasy-undertow-cdi/UndertowCdiEmbeddedServer` | The embedded server the application starts: one Undertow servlet deployment with RESTEasy's `HttpServlet30Dispatcher`, Weld's servlet listener, the `ResteasyDeployment` and the `BeanManager` as servlet-context attributes |
+| K18 | `plugins/server/servlet/*`, `core/se/ResteasySeInstance`, `plugins/server/embedded/*` | The core is independent of the servlet API behind `spi.HttpRequest` and `spi.HttpResponse`; the servlet integration is one of several adapters (`HttpServletInputMessage`, `HttpServletResponseWrapper`, `Servlet3AsyncHttpRequest`) |
+
+## 2. Jakarta REST API 4.0.0
+
+| Id | Read in | Finding |
+|---|---|---|
+| K19 | package listing | 130 source files: `jakarta.ws.rs` 41 (annotations, exceptions), `.core` 31, `.client` 18, `.ext` 16, `.container` 14, `.sse` 9, and `RuntimeDelegate` |
+| K20 | `core/Context` | "Future versions of this API will stop supporting injection via `Context` as part of a tighter integration and alignment with Jakarta CDI" |
+| K21 | `Priorities` | `AUTHENTICATION` 1000, `AUTHORIZATION` 2000, `HEADER_DECORATOR` 3000, `ENTITY_CODER` 4000, `USER` 5000 |
+| K22 | search for `RuntimeDelegate.getInstance`, `FactoryFinder` | The API's value types reach the implementation through a service lookup: `MediaType`, `CacheControl`, `Cookie`, `NewCookie`, `EntityTag`, `Link`, `Variant`, `Response`, `UriBuilder`, `ClientBuilder`, `SeBootstrap`, `SseEventSource`, `EntityPart` |
+| K23 | `@since 4.0`, `@Deprecated` | 4.0 added `containsHeaderString` to the request, response and header types and `UriInfo.getMatchedResourceTemplate`; it deprecates `Application.getSingletons`, the public constructors of `Cookie` and `NewCookie`, and the `valueOf` and `toString` of the header value types |
+| K24 | `core/UriInfo` | Members: path, path segments, request URI, absolute path, base URI, their builders, path and query parameters (decoded or not), matched URIs, matched resources, the matched resource template, `resolve`, `relativize` |
+
+## 3. Public pages (2026-12-06)
+
+| Id | Page | Finding |
+|---|---|---|
+| K25 | https://jakarta.ee/specifications/restful-ws/5.0/ and https://projects.eclipse.org/projects/ee4j.rest/releases/5.0.0/plan | Jakarta REST 5.0 is under development for Jakarta EE 12 and needs JDK 21. Planned: deprecating `@Context` and context resolvers in preparation for CDI, deprecating `@Suspended`, removing uses of the security manager |
+| K26 | https://resteasy.dev/2026/11/09/releases/ | RESTEasy 7.0.6.Final (2026-11-09) fixes CVE-2026-120971: the default exception mapper wrote an unhandled exception's message into the 500 response; unhandled exceptions now give a 500 without an entity. The same release reverts an "enhanced CDI integration". RESTEasy 8.0.0.Alpha1 of the same day is built against the 5.0.0-M1 API, with Jakarta REST 5.0's CDI integration and Java 21 as its minimum |
+| K27 | https://resteasy.dev/2026/09/01/releases/ | RESTEasy 7.0.4.Final fixes CVE-2026-17615, an XML external entity vulnerability in `SourceProvider` (K13), for endpoints that accept a `javax.xml.transform.Source` |
+
+## 4. The application's REST glue, read in full
+
+`platform/jvm/src/main/scala/com/anjunar/stack/platform/rest/` of the application at `38b80ce8`:
+`EntityParamConverterProvider`, `PreparedChangeParamConverterProvider`, `PreparedChangeMessageBodyReader`,
+`MapperMessageBodyReader`, `MapperMessageBodyWriter`, `RestMethodSupport`, `RestMapperSupport`,
+`ResteasyComponentExtension`, `LinkBuilder`, `RestEndpoint`, `RestProcess`, `RestPresentation`, `RestActions`,
+`TransactionFilter`, `ProcessGateFilter`, `ContentAnswers`, `UploadBodyReader`; besides them `FeatureGateFilter`,
+`SecurityInterceptor`, `RateLimitFilter`, `EndpointPolicy`, `ServerApplication`, `ApplicationMain`, two controllers
+(`BlogPostController`, `RequirementsController`), `RequirementSearch` and the skill `anjunar-rest-contracts`. What
+they show is section 2.2 of the architecture document.
+
+## 5. The client: Jakarta REST's API, RESTEasy's client, Reflection's proxies
+
+Read after the owner's word that the browser side uses a client of this project (E-RS3, part 1).
+
+| Id | Read in | Finding |
+|---|---|---|
+| K28 | `jakarta/ws/rs/client/*`, 18 files; `RuntimeType`, `ConstrainedTo`, `core/Configuration` | `ClientBuilder` (`newBuilder` and `newClient` through `FactoryFinder`; `withConfig`, `sslContext`, `keyStore`, `trustStore`, `hostnameVerifier`, `executorService`, `scheduledExecutorService`, `connectTimeout`, `readTimeout`, `build`). `Client` (`target` of a string, a `URI`, a `UriBuilder` or a `Link`; `invocation(Link)`; `close`). `WebTarget` (`path`, `resolveTemplate…`, `matrixParam`, `queryParam`, `request`). `Invocation.Builder` (`accept…`, `cookie`, `cacheControl`, `header`, `property`, `build…`, `async()`, `rx()`). Three invokers with the same 25 methods: `SyncInvoker` returns the value, `AsyncInvoker` a `java.util.concurrent.Future` with an optional `InvocationCallback`, `CompletionStageRxInvoker` a `CompletionStage`; `RxInvokerProvider` for other reactive types. `Entity` holds a value, a `Variant` and annotations (`json`, `text`, `form`, `xml` and others as factories). `ClientRequestFilter` and `ClientResponseFilter` with their contexts: the request's URI, method, headers and entity can be changed and `abortWith` answers without a call; the response's status, headers, links and entity stream can be read and replaced. `RuntimeType` is `CLIENT` or `SERVER`; `@ConstrainedTo` limits a provider to one of them; `Configuration.getRuntimeType` tells a feature where it is |
+| K29 | `resteasy-client`: `internal/proxy/ProxyBuilderImpl`, `ClientInvoker`, `processors/*`, `extractors/*`; `internal/ClientInvocation` | A proxy is a `java.lang.reflect.Proxy` over the interface. Each method with exactly one HTTP method gets a `ClientInvoker`, built once; a method with `@Path`, no HTTP method and an interface as its result gets a `SubResourceInvoker`; other methods are ignored. An invoker holds one processor per parameter, chosen by its annotation (path, query and matrix parameters change the `WebTarget`; header, cookie, form and body parameters the invocation), the accepted types from `@Produces`, and an extractor chosen by the return type: `void` (a status of 400 or more throws), `Response` (returned as it is), `Response.Status`, an interface with `@ResponseObject`, else the body read as the generic return type. A reactive return type goes through an `RxInvokerProvider`. `extractResult`: 2xx reads the entity; any other status buffers the entity and throws by status: `BadRequestException` 400, `NotAuthorizedException` 401, `ForbiddenException` 403, `NotFoundException` 404, `NotAllowedException` 405, `NotAcceptableException` 406, `NotSupportedException` 415, `InternalServerErrorException` 500, `ServiceUnavailableException` 503, `RedirectionException` for 3xx, else `ClientErrorException` or `ServerErrorException`. Request filters run before the engine and may abort; response filters after it |
+| K30 | `resteasy-client-api`: `ClientHttpEngine`; `resteasy-client`: `engines/*`, `module-info.java`, `cache/*`, `plugins/providers/sse/client/*` | `ClientHttpEngine.invoke(Invocation): Response` blocks; `AsyncClientHttpEngine.submit` returns a `CompletableFuture` and is an extension of it. Engines over Apache HttpClient 4.3 (the default), Apache's asynchronous client, `URLConnection` and, optionally, Jetty; `PassthroughTrustManager` among them. The module `requires transitive org.jboss.resteasy.core`: the client carries the server's core. It also holds a client cache (`BrowserCache`) and the client for server-sent events |
+| K31 | `scala-ee-reflection/docs/guide/framework-authors.md`, sections 2 and 4 | A proxy can only be created for a shape registered at build time. A shape is requested by `reflectionProxyShapes` in the build, or by an annotation whose class carries the directive `@proxied`: "a class carrying the annotation (or a member of it) gets proxy forms". `factory.newTargetless(shape, (proxy, member, arguments) => …)` is a proxy without a target whose handler answers every call; the guide's comment names "REST clients, remote references" as its use. The directive `@notInherited` on an annotation class keeps it out of the inherited view |

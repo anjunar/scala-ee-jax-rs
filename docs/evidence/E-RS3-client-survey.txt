@@ -1,0 +1,138 @@
+E-RS3 — The requirement for a client, and the client side of the application
+==============================================================================
+
+Date     2026-12-06
+Subject  anjunar-stack at 38b80ce8 (C:\Users\Patrick\IdeaProjects\anjunar\anjunar-stack); the document
+         ARCHITEKTUR-JAVET-SSR.md beside it; scalajs-ui's architecture/2.0/ (MATERIAL.md, ARCHITECTURE.md draft 0.3
+         and evidence/E-U3-owner-decisions.md) of the same day
+Kind     Part 1 is a requirement in the owner's words. Parts 2 and 3 are counts over source text and readings.
+         Nothing was run. The counts read text, not syntax trees: a pattern in a comment counts as well.
+
+Part 1 — The requirement
+------------------------
+
+The owner, 2026-12-06, 19:09 UTC, in the planning of scalajs-ui 2.0, on which members of Scala EE the browser
+side uses (his message, as written):
+
+    Du brauchst nicht die tauglichkeit prüfen wir verwenden:
+
+    scala-ee
+
+    1. reflection
+    2. cdi
+    3. valdiation
+    4. property
+    5. jax-rs-client
+
+The project's coordinator passed it to this document as: a JAX-RS client, fit for Scala.js and for browsers, after
+the Jakarta REST client API, is to be part of the architecture.
+
+scalajs-ui records the same message as its E-U3 and reads it so: 2.0 is built on these five, their suitability is
+not examined, and a difficulty found with one of them is work in that library. The same record holds two later
+decisions of his that concern the client (19:38 UTC, "das passt", to the coordinator's summary): the JSON mapper runs
+as the provider for JSON under the JAX-RS client (its Q-U15), and the resource interfaces for the browser are written
+in the frontend for now (its Q-U16). Its architecture, draft 0.3 of the same day, lists what it needs from the client
+(its section 9.2, requirement XR-U5 in its 18.4):
+
+    1. artifacts for Scala.js that link in a browser and on Node.js
+    2. every call asynchronous
+    3. a connector on fetch, with cancellation
+    4. JSON through the mapper built with permitAll: reading into a new model, merging into an existing one, and a
+       difference document as a request entity
+    5. client request and response filters
+    6. a failure that carries status, headers and entity; problem documents and violation documents readable
+    7. calls to a URL that a document supplied, besides calls through a resource interface
+    8. clients and proxies obtainable as CDI beans
+    9. nothing of it in a page that makes no call
+
+The architecture answers them in its section 12.9.
+
+Part 2 — How it was counted
+---------------------------
+
+Files: every *.scala below a src/main directory, without node_modules, target, dist and .git. "Frontend" is the
+subset whose path contains "frontend": 814 files in 181 source roots. Each pattern was counted with grep -E, as the
+number of files that contain it and the number of its occurrences.
+
+JVM side (all main sources):
+
+    proxy\(classOf\[[A-Za-z]+\]\)                              10 calls, 9 distinct traits
+    (connectTimeout|readTimeout)\([0-9]+, TimeUnit\.[A-Z]+\)    connect 1, 2, 5, 5, 10 s; read 2, 3, 10, 10 s
+    ClientResponseFilter                                        1 implementation (MixcloudClient.JsonContentType)
+    in the 9 files of the traits:
+      @QueryParam 24, @HeaderParam 18, @FormParam 18, @Path 18, @Produces 18, @PathParam 8, @Consumes 8,
+      @GET 10, @POST 7, @PATCH 1, @DELETE 1
+      "application/json" 22, "application/x-www-form-urlencoded" 4
+
+Frontend (814 files):
+
+    pattern                                          files  occurrences
+    HttpJson\.                                          42      106
+    HttpJson\.getMapped\[ or \(                         31       57
+    HttpJson\.getMappedList                              5        7
+    HttpJson\.getMappedPages                             7       10
+    HttpJson\.requestMapped                              6        6
+    HttpJson\.request\(                                  8       14
+    \.fetch\(                                            5        5
+    "/service/ (also in an s-string)                   106      227
+    files named Http*Service.scala                      25
+    HttpStatusException                                 50       97
+    HttpFieldError                                       3        4
+    RestLink                                           120      243
+    AbortController|AbortSignal                         14       31
+    credentials                                         11       35
+    Accept-Language                                      8        8
+    XMLHttpRequest                                       3        6
+    "X-File-Name" 4, "X-Waveform" 2, "X-Chunk-Position" 1
+    WebSocket                                            1        3
+    sendBeacon                                           1        1
+    EventSource                                          0        0
+    FormData|multipart                                   0        0
+    RemoteLoader (scalajs-ui's ui.core.remote)          13       20
+    ui\.core\.remote                                    16       16
+
+Part 3 — Findings
+-----------------
+
+F13  The JVM side calls nine outside APIs through RESTEasy's client: OllamaChatApi, OpenAiChatApi,
+     GoogleBusinessProfileApi, GoogleOAuthApi, GoogleAccountsApi, GoogleLocationsApi, MixcloudApi, TwitchOAuthApi,
+     TwitchHelixApi. Each is a trait with Jakarta REST's annotations, made into a proxy by
+     client.target(origin).asInstanceOf[ResteasyWebTarget].proxy(classOf[...]). The clients are built with
+     ClientBuilder.newBuilder(), cast to ResteasyClientBuilder, with a connect timeout of 1 to 10 seconds and a read
+     timeout of 2 to 10 seconds. The methods are synchronous and return an entity class or Response; OllamaChatApi
+     returns Response "because a refusal of the model has to be read and the proxy would only throw it away" (its
+     comment). Bodies are JSON, written and read by Jackson on annotated classes, or form-urlencoded from
+     @FormParam parameters (the OAuth calls). One ClientResponseFilter corrects a content type. OAuth token
+     exchange and refresh are application code over the same proxies.
+
+F14  The browser side has no client library. platform/frontend/.../HttpJson.scala (240 lines) wraps fetch; it has
+     106 call sites in 42 files. 25 classes named Http...Service build paths by hand (the literal "/service/ is in
+     106 files, 227 times), encode path values with encodeURIComponent, name the HTTP method as a string and the
+     result type at the call. Four more files call fetch directly (adventure, media, analytics, video).
+
+F15  What HttpJson does on every call: credentials "same-origin"; Accept "application/json,
+     application/problem+json"; Accept-Language from the language of the page (its path, else the document's lang
+     attribute); an optional AbortSignal (AbortController and AbortSignal are in 14 files); a JSON body by
+     JSON.stringify; the response read as text and parsed. A status outside 2xx becomes an
+     HttpStatusException(status, message, fields, type), read from a problem document whose "errors" array holds
+     field errors with a path and a message (97 uses in 50 files). requestMapped adds the "version" of the model
+     to the document, because the frontend's mapper sends changed properties only, and removes empty ids.
+     getMappedPages loads a table page by page (index and limit).
+
+F16  Links: RestLink(rel, url, method) is in 120 files, 243 times. The frontend moves along links that the server
+     sends with its documents.
+
+F17  Uploads leave fetch: three services (audio, ebook, music) use XMLHttpRequest, with the comment "fetch reports
+     no upload progress; XMLHttpRequest does". The file is the request body with its own content type; its name
+     travels in the header X-File-Name. There is no FormData and no multipart.
+
+F18  Besides HTTP calls: one WebSocket (adventure), one sendBeacon (analytics), no EventSource.
+
+F19  The same bundle is rendered on the server, in a Node.js embedded in the JVM (Javet 6.0.4 with Node 26.13.1,
+     per ARCHITEKTUR-JAVET-SSR.md). There globalThis.fetch is replaced by a wrapper: only GET and HEAD, only the
+     own origin's /service/, a timeout, and the abort signal of the rendering; the address is rewritten to the
+     API's origin. A client library in that bundle has to call the global fetch of the moment of the call.
+
+F20  scalajs-ui has a request value of its own, ui.core.remote.RestRequest (url, method, query parameters,
+     headers, body, AbortSignal, a timeout made of an AbortController and a timer), which 16 files of the
+     application's frontend import, mostly for remote lists (RemoteLoader in 13 files).
