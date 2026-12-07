@@ -1,0 +1,70 @@
+=== servlet-request
+GET /api/echo/x: 200 content-type=text/plain;charset=UTF-8 content-length=44 x-content-type-options=nosniff
+  body v=[x] path=echo/x base=http://localhost/api/
+GET /api/echo/a%2Bb;m=1: 200 content-type=text/plain;charset=UTF-8 content-length=54 x-content-type-options=nosniff
+  body v=[a+b] path=echo/a%2Bb;m=1 base=http://localhost/api/
+GET /api/echo/%c3%a4: 200 content-type=text/plain;charset=UTF-8 content-length=50 x-content-type-options=nosniff
+  body v=[ä] path=echo/%c3%a4 base=http://localhost/api/
+GET /api/echo?q=a%20b+c: 200 content-type=text/plain;charset=UTF-8 content-length=42 x-content-type-options=nosniff
+  body q=a b c x-two=one language=de-CH, en;q=0.5
+GET /api/echo: 200 content-type=text/plain;charset=UTF-8 content-length=21 x-content-type-options=nosniff
+  body q=- x-two= language=-
+HEAD /api/echo/x: 200 content-type=text/plain;charset=UTF-8 content-length=0 x-content-type-options=nosniff
+  no body
+  bytes after the response: 0
+GET /api/security: 200 content-type=text/plain;charset=UTF-8 content-length=40 x-content-type-options=nosniff
+  body secure=false scheme=- user=- admin=false
+GET /api/no/such: 404 content-length=0 x-content-type-options=nosniff
+  no body
+DELETE /api/echo/x: 405 content-length=0 x-content-type-options=nosniff allow=GET, HEAD, OPTIONS
+  no body
+=== servlet-prefix
+GET /a%70i/echo/x (the prefix escaped): 404 content-length=0
+  no body
+GET /API/echo/x: 404 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a d0ba35b0
+GET /api: 404 content-length=0 x-content-type-options=nosniff
+  no body
+GET /api/: 404 content-length=0 x-content-type-options=nosniff
+  no body
+=== servlet-bodies
+POST /api/echo: 200 content-type=text/plain;charset=UTF-8 content-length=23 x-content-type-options=nosniff
+  body got 5 characters: hello
+POST /api/echo (chunked): 200 content-type=text/plain;charset=UTF-8 content-length=38 x-content-type-options=nosniff
+  body got 19 characters: hello in two chunks
+POST /api/echo (40 KiB): 200 content-type=text/plain;charset=UTF-8 content-length=62 x-content-type-options=nosniff
+  body got 40960 characters: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+POST /api/echo (100 KiB, above the limit of 64 KiB): 413 content-length=0 x-content-type-options=nosniff
+  no body
+POST /api/echo (100 KiB chunked, above the limit): 413 content-length=0 x-content-type-options=nosniff
+  no body
+POST /api/echo (an empty body): 200 content-type=text/plain;charset=UTF-8 content-length=18 x-content-type-options=nosniff
+  body got 0 characters: 
+POST /api/upload (read as a stream, where a request may block): 404 content-length=0 x-content-type-options=nosniff
+  no body
+=== servlet-waiting
+GET /api/wait/future/0: 200 content-type=text/plain;charset=UTF-8 content-length=8 x-content-type-options=nosniff
+  body waited 0
+GET /api/wait/future/30: 200 content-type=text/plain;charset=UTF-8 content-length=9 x-content-type-options=nosniff
+  body waited 30
+GET /api/wait/suspended/30: 200 content-type=text/plain;charset=UTF-8 content-length=16 x-content-type-options=nosniff
+  body resumed after 30
+GET /api/wait/timeout/50: 503 content-length=0 x-content-type-options=nosniff
+  no body
+GET /api/wait/handled/50: 200 content-type=text/plain;charset=UTF-8 content-length=29 x-content-type-options=nosniff
+  body the handler answered after 50
+GET /api/wait/failed/30: 404 content-length=0 x-content-type-options=nosniff
+  no body
+=== servlet-streams
+GET /api/streams/small: 200 content-type=text/plain;charset=UTF-8 content-length=5 x-content-type-options=nosniff
+  body small
+GET /api/streams/large: 200 content-type=text/plain;charset=UTF-8 transfer-encoding=chunked x-content-type-options=nosniff
+  body 180224 bytes fnv1a 0839fe56
+HEAD /api/streams/large: 200 content-type=text/plain;charset=UTF-8 x-content-type-options=nosniff
+  no body
+  bytes after the response: 0
+GET /api/streams/fails-early: 500 content-length=0
+  no body
+GET /api/streams/fails-late: 200 content-type=text/plain;charset=UTF-8 transfer-encoding=chunked x-content-type-options=nosniff
+  body 114688 bytes fnv1a 6259dd3c
+  the response ended before its end: incomplete

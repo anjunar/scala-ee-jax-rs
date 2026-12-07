@@ -115,6 +115,23 @@ lazy val jsonMapper = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV))
   .jsPlatform(scalaVersions = Seq(scalaV))
 
+// RS4: the adapter to Servlet's floor (9.5, 12.2): RestServlet, its registration, SeBootstrap. Scala EE Servlet from the
+// local Ivy repository (its S6), which brings the servlet API and the HTTP core.
+lazy val servletV = "1.0.0-SNAPSHOT"
+
+lazy val servlet = projectMatrix
+  .in(file("servlet"))
+  .withId("servlet")
+  .dependsOn(server)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name            := "scala-ee-jax-rs-servlet",
+    reflectionScope := ReflectionScope.Annotated,
+    libraryDependencies += "com.anjunar" %% "scala-ee-servlet" % servletV
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
 // --- The client's conformance program
 
 /** A script without modules: the same file runs with Node.js and in a browser's page. */
@@ -184,19 +201,69 @@ lazy val serverTestsWasm = project
     wasmLinking
   )
 
+
+// RS4's conformance through the servlet (servletCheck): App's resources behind SeBootstrap on the JVM's engine and on
+// Node's, probed over sockets by servlet-tests/probe.mjs, each host's log compared with servlet-tests/golden/<host>.log.
+lazy val servletTests = projectMatrix
+  .in(file("servlet-tests"))
+  .withId("servletTests")
+  .dependsOn(servlet)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-servlet-tests",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.servlet.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true, scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.CommonJSModule))))
+
+lazy val servletCheck = taskKey[Unit]("RS4: the REST servlet behind SeBootstrap on the JVM's engine and on Node's, probed over sockets, compared with servlet-tests/golden/.")
+
 lazy val serverCheck = taskKey[Unit]("The server's conformance program on HotSpot, as a native image and on Node.js (JavaScript, WebAssembly), compared with server-tests/golden/.")
 
 lazy val clientCheck = taskKey[Unit]("The client against client-tests/server.mjs on HotSpot, as a native image, on Node.js (JavaScript, WebAssembly) and in a headless browser, compared with client-tests/golden/.")
 
-lazy val product = Seq(api, common, client, server, json, jsonMapper)
+lazy val product = Seq(api, common, client, server, json, jsonMapper, servlet)
 
 lazy val root = project
   .in(file("."))
-  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm))*)
+  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm))*)
   .settings(
     // Not the server module's name: sbt 2 derives the output directory from it.
     name := "scala-ee-jax-rs-root",
     notPublished,
+    servletCheck := Def.uncached {
+      val log    = streams.value.log
+      val conv   = fileConverter.value
+      val base   = (ThisBuild / baseDirectory).value
+      val jvmCp  = (servletTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _      = (servletTests.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir  = (servletTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val golden = base / "servlet-tests" / "golden"
+      val out    = base / "target" / "conformance" / "servlet"
+      IO.createDirectory(out)
+      val javaExe = (file(sys.props("java.home")) / "bin" / "java").getAbsolutePath
+      val probe = (base / "servlet-tests" / "probe.mjs").getAbsolutePath
+      val hosts = Seq(
+        "jvm"           -> Seq(javaExe, "-cp", jvmCp.mkString(java.io.File.pathSeparator), "com.anjunar.scalaee.rs.tests.servlet.Main"),
+        "js-javascript" -> Seq("node", (jsDir / "main.js").getAbsolutePath)
+      )
+      val update = sys.env.contains("SCALA_EE_UPDATE_GOLDEN")
+      val failed = hosts.flatMap { case (host, command) =>
+        val err    = new StringBuilder
+        val text   = scala.sys.process.Process(Seq("node", probe) ++ command, base).!!(scala.sys.process.ProcessLogger(_ => (), l => err.append(l).append('\n')))
+        val logged = out / s"$host.log"
+        IO.write(logged, text)
+        if (err.nonEmpty) IO.write(out / s"$host.stderr", err.toString)
+        val expected = golden / s"$host.log"
+        if (!expected.exists && update) { IO.copyFile(logged, expected); log.info(s"servletCheck: wrote $expected"); None }
+        else if (!expected.exists) { log.error(s"servletCheck: $host has no golden file $expected"); Some(host) }
+        else if (IO.read(expected).replace("\r\n", "\n").trim != text.replace("\r\n", "\n").trim) { log.error(s"servletCheck: $host differs from $expected (see $logged)"); Some(host) }
+        else { log.info(s"servletCheck: $host identical to its golden file (${text.linesIterator.count(_.startsWith("==="))} scenarios)"); None }
+      }
+      if (failed.nonEmpty) sys.error(s"servletCheck failed on ${failed.mkString(", ")}")
+    },
     serverCheck := Def.uncached {
       val conv    = fileConverter.value
       val base    = (ThisBuild / baseDirectory).value
