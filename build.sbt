@@ -336,6 +336,29 @@ lazy val testkitTestsWasm = project
 
 lazy val testkitCheck = taskKey[Unit]("RS4: the test kit's program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with testkit-tests/golden/.")
 
+
+// RS4: the bench server of B-RS1, B-RS2 and B-RS7 on the product (RS0's experiment 6 ported); rs0's exp6-bench drives
+// it against RESTEasy on Undertow and the bare servlets (benchLoad, one load run at a time on this machine).
+lazy val bench = projectMatrix
+  .in(file("bench"))
+  .withId("bench")
+  .dependsOn(servlet, jsonMapper)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-bench",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.bench.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(
+    scalaJSUseMainModuleInitializer := true,
+    scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.CommonJSModule)),
+    Compile / fullLinkJS / scalaJSLinkerConfig ~= (_.withSemantics(_.optimized))
+  ))
+
+lazy val benchFiles = taskKey[Unit]("RS4: writes the bench server's JVM argument file and links its JavaScript, for rs0's exp6-bench (target/bench).")
+
 lazy val servletCheck = taskKey[Unit]("RS4: the REST servlet behind SeBootstrap on the JVM's engine and on Node's, probed over sockets, compared with servlet-tests/golden/.")
 
 lazy val serverCheck = taskKey[Unit]("The server's conformance program on HotSpot, as a native image and on Node.js (JavaScript, WebAssembly), compared with server-tests/golden/.")
@@ -434,6 +457,18 @@ lazy val root = project
         streams.value.log,
         title = "Scala EE JAX-RS test kit (18.2 RS4): an application on the in-memory floor and a client on it, on four hosts, compared with testkit-tests/golden/"
       )
+    },
+    benchFiles := Def.uncached {
+      val conv  = fileConverter.value
+      val out   = (ThisBuild / baseDirectory).value / "target" / "bench"
+      val cp    = (bench.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _     = (bench.js(scalaV) / Compile / fullLinkJS).value
+      val jsDir = (bench.js(scalaV) / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      IO.createDirectory(out)
+      val args = Seq("-cp", cp.map(_.getAbsolutePath).mkString(java.io.File.pathSeparator), "com.anjunar.scalaee.rs.bench.Main")
+      IO.write(out / "bench-jvm.args", args.map(a => "\"" + a.replace("\\", "\\\\") + "\"").mkString("\n"))
+      IO.write(out / "bench-js.path", (jsDir / "main.js").getAbsolutePath)
+      streams.value.log.info(s"benchFiles: ${out / "bench-jvm.args"}, ${jsDir / "main.js"}")
     },
     serverCheck := Def.uncached {
       val conv    = fileConverter.value

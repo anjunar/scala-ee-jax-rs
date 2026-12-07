@@ -1,4 +1,7 @@
-# RS4: where it stands (work in progress)
+# RS4: where it stood (superseded)
+
+> Superseded by `docs/rs4/report.md`: RS4 is built. This note is kept as the record of the handover in the middle of the
+> phase; its findings are the report's F-RS4-1 to F-RS4-5 and F-RS4-11.
 
 2026-12-07. RS4 was interrupted after the survey, for a change of hands. This note says what is built, what is designed
 and not yet written, and what the survey found. The report (`docs/rs4/report.md`) and architecture draft 0.8 follow

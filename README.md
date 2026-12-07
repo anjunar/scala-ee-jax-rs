@@ -86,8 +86,10 @@ Providers are found the same way, `@Provider` classes beside the resources, or l
 `Application` or a `Feature`; the report lists each route's filters and interceptors with their priorities, and the
 filters no method binds, and which stages of each route may wait. A provider that waits implements the `Async` form of
 its trait and returns a `Future`; `.blocking(false)` tells the deployment that the platform cannot block, so that a
-synchronous interceptor before one that waits is a problem there. The servlet adapter and CDI's module come with RS4; until then the in-memory floor is how the
-runtime is run.
+synchronous interceptor before one that waits is a problem there. On a server, `SeBootstrap.start(app)` puts the application behind Scala EE Servlet's container on the JVM or on
+Node.js (`scala-ee-jax-rs-servlet`); with CDI, `RestCdi(container).install(ServletCdi(container).install(info))`
+registers it beside Servlet's CDI integration (`scala-ee-jax-rs-cdi`); in tests, `RestTestKit.deploy(builder)` serves it
+on the in-memory floor with a client that calls it in the same process (`scala-ee-jax-rs-testkit`).
 
 ## Checking
 
@@ -104,6 +106,10 @@ image and on Node.js (JavaScript and WebAssembly) and compares each log with `se
 sections are experiment 5's corpus. `node server-tests/bench.mjs <fullLinkJS main.js>` measures B-RS3 and B-RS5;
 `server-tests/bench-rs4.ps1 -Older <RS2's tree>` measures B-RS4 against RS2's runtime on four targets, and
 `node server-tests/bench-rs4-summary.mjs` makes its table.
+`sbt servletCheck` probes the REST servlet over sockets on Servlet's JVM and Node.js engines; `sbt cdiCheck` and
+`sbt testkitCheck` run the CDI module's and the test kit's programs on four hosts; `sbt cdiValidateCheck` expects
+`cdi-broken`'s `cdiValidate` to fail. `sbt benchFiles` and `bench/b-rs.ps1` measure B-RS1, B-RS2 and B-RS7 with
+rs0's driver (`docs/rs4/report.md` 4).
 `spikes/resteasy-compare` sends RS2's requests to RESTEasy 7.0.5 and compares the answers with the golden files (its
 README).
 
