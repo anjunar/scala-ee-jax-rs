@@ -48,6 +48,12 @@ trait AsyncResponse:
   /** A callback for the end of the request, after its response (stage 11). */
   def register(callback: CompletionCallback): Unit
 
+  /** A callback for a client that goes away while the request waits (Spec 8.2.1, `ConnectionCallback`): where the floor
+    * gives that sign, as Scala EE Servlet does (XR-RS1, point 10). A separate name and not an overload of `register`,
+    * so that a lambda for either stays unambiguous.
+    */
+  def registerDisconnect(callback: ConnectionCallback): Unit
+
 /** Asked when a suspended request's timeout passes, in a turn of the request's own. */
 trait TimeoutHandler:
   def handleTimeout(asyncResponse: AsyncResponse): Unit
@@ -57,6 +63,12 @@ trait TimeoutHandler:
   */
 trait CompletionCallback:
   def onComplete(failure: Option[Throwable]): Unit
+
+/** Called, in a turn of the request's own, when the client went away while the request waited: the response is not
+  * sent, the request ends (stage 11, the completion callbacks after this). A floor that cannot see it never calls it.
+  */
+trait ConnectionCallback:
+  def onDisconnect(disconnected: AsyncResponse): Unit
 
 /** The counterpart of [[ContainerRequestFilter]] that waits (8.2). The stage goes on when the future completes; a
   * failed future is answered as an exception the filter threw (7.6), and `abortWith` is looked at after it completes.

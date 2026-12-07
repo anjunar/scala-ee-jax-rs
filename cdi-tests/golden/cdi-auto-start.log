@@ -1,0 +1,19 @@
+initialize() returned; running: true
+servlets: rest
+GET /api/posts/1 -> 200 'First post'
+  log: request filter RequestLog#1: posts/1, X-Request S1, secure false
+  log: BlogPosts#1 created with Clock#1
+  log: Work of S1 made
+  log: read(1) on BlogPosts#1, tick 1, work of S1
+  log: response filter: 200 for posts/1, BlogPosts.read
+  log: BlogPosts#1 destroyed
+  log: Clock#1 destroyed
+  log: Work of S1 destroyed
+GET /api/stats -> 200 'Stats#1 answered 1 times'
+  log: request filter RequestLog#1: stats, X-Request S2, secure false
+  log: Stats#1 created with Clock#2
+  log: response filter: 200 for stats, Stats.count
+close() returned
+  log: Stats#1 destroyed
+  log: Clock#2 destroyed
+running after close: false

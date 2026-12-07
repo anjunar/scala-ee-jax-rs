@@ -141,6 +141,8 @@ const scenarios = [
     ['GET', '/api/echo'],
     ['HEAD', '/api/echo/x'],
     ['GET', '/api/security'],
+    ['GET', '/api/security', { headers: { 'X-User': 'alice' }, note: 'alice, an admin' }],
+    ['GET', '/api/security', { headers: { 'X-User': 'bob' }, note: 'bob' }],
     ['GET', '/api/no/such'],
     ['DELETE', '/api/echo/x'],
   ]],
@@ -166,6 +168,8 @@ const scenarios = [
     ['GET', '/api/wait/timeout/50'],
     ['GET', '/api/wait/handled/50'],
     ['GET', '/api/wait/failed/30'],
+    ['GET', '/api/wait/disconnect', { halfClose: true, note: 'the client goes away' }],
+    ['GET', '/api/wait/gone'],
   ]],
   ['servlet-streams', [
     ['GET', '/api/streams/small'],
@@ -173,6 +177,7 @@ const scenarios = [
     ['HEAD', '/api/streams/large'],
     ['GET', '/api/streams/fails-early'],
     ['GET', '/api/streams/fails-late'],
+    ['GET', '/api/streams-later'],
   ]],
 ];
 

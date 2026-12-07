@@ -3,10 +3,12 @@ package com.anjunar.scalaee.rs.tests.servlet
 import scala.concurrent.ExecutionContext
 import scala.util.{Failure, Success}
 
+import com.anjunar.scalaee.http.{HandlerWrapper, HttpHandler, HttpServerExchange}
 import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection, TypeToken}
 import com.anjunar.scalaee.rs.common.Blocking
 import com.anjunar.scalaee.rs.runtime.RestApplication
 import com.anjunar.scalaee.rs.servlet.{RestServletOptions, SeBootstrap}
+import com.anjunar.scalaee.servlet.Authentication
 
 /** RS4's server for servletCheck (docs/rs4/report.md): App's resources under `/api`, started with `SeBootstrap` on the
   * platform's engine on a free port. Prints `READY <port>` and serves until the end of standard input, which
@@ -16,7 +18,7 @@ object Main:
   private def d[T](using TypeToken[T]): ClassDescriptor[?] = Reflection.registry.resolve[T]
 
   def main(args: Array[String]): Unit =
-    val resources = Seq(d[Echo], d[Security], d[Wait], d[Streams]) ++ (if Blocking.possible then Seq(d[Upload]) else Nil)
+    val resources = Seq(d[Echo], d[Security], d[Wait], d[Streams], d[StreamsLater]) ++ (if Blocking.possible then Seq(d[Upload]) else Nil)
     val deployment = RestApplication.builder
       .resources(resources*)
       .providers(d[NoSniff])
@@ -26,7 +28,14 @@ object Main:
       System.err.println(deployment.problems.mkString("deployment problems: ", "; ", ""))
       Host.exit(1)
     val options = RestServletOptions.default.withMaxBodySize(64 * 1024).withReport(t => System.err.println(s"reported: $t"))
-    SeBootstrap.start(deployment.application.get, SeBootstrap.Configuration(servlet = options)).onComplete {
+    // An authentication mechanism in front of the deployment (XR-RS1 point 10): X-User names the user; alice is an admin.
+    val mechanism = new HandlerWrapper:
+      def wrap(next: HttpHandler): HttpHandler = (exchange: HttpServerExchange) =>
+        exchange.requestHeaders.get("X-User").foreach(u =>
+          exchange.putAttachment(Authentication.Key, Authentication(u, "X-USER", if u == "alice" then Set("admin") else Set.empty)))
+        next.handleRequest(exchange)
+    val configuration = SeBootstrap.Configuration(servlet = options, deployment = _.addInitialHandlerChainWrapper(mechanism))
+    SeBootstrap.start(deployment.application.get, configuration).onComplete {
       case Success(instance) =>
         println(s"READY ${instance.port}")
         Host.flush()

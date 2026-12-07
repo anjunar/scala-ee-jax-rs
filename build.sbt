@@ -230,7 +230,7 @@ lazy val cdi = projectMatrix
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(
     name                  := "scala-ee-jax-rs-cdi",
-    libraryDependencies   += "com.anjunar" %% "scala-ee-cdi-api" % cdiV,
+    libraryDependencies  ++= Seq("com.anjunar" %% "scala-ee-cdi-api" % cdiV, "com.anjunar" %% "scala-ee-servlet-cdi" % servletV),
     reflectionScope       := ReflectionScope.Annotated,
     reflectionProxyShapes := Seq(
       "com.anjunar.scalaee.rs.cdi.CurrentRestRequest",

@@ -54,6 +54,12 @@ trait RestExchange:
     */
   def schedule(millis: Long, task: () => Unit): () => Unit
 
+  /** Asks the floor to call `listener` once, in a turn of the request's own, if the client goes away before the response
+    * is sent (Spec 8.2.1, `ConnectionCallback`); the floor runs no turn of the request after it. A floor that cannot see
+    * it ignores the call, as the in-memory floor does. Asked once per call, when a method suspends.
+    */
+  def onClientGone(listener: () => Unit): Unit = ()
+
   /** What the floor carries beside the request: its own request object, the security seam. */
   def attribute[T](key: ExchangeKey[T]): Option[T]
 

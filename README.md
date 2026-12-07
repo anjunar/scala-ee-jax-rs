@@ -87,8 +87,9 @@ Providers are found the same way, `@Provider` classes beside the resources, or l
 filters no method binds, and which stages of each route may wait. A provider that waits implements the `Async` form of
 its trait and returns a `Future`; `.blocking(false)` tells the deployment that the platform cannot block, so that a
 synchronous interceptor before one that waits is a problem there. On a server, `SeBootstrap.start(app)` puts the application behind Scala EE Servlet's container on the JVM or on
-Node.js (`scala-ee-jax-rs-servlet`); with CDI, `RestCdi(container).install(ServletCdi(container).install(info))`
-registers it beside Servlet's CDI integration (`scala-ee-jax-rs-cdi`); in tests, `RestTestKit.deploy(builder)` serves it
+Node.js (`scala-ee-jax-rs-servlet`); with CDI, `SeContainerInitializer().initialize()` starts Servlet's server, to whose
+deployment `scala-ee-jax-rs-cdi` adds the REST servlet (a server built by hand produces `ServerStartup.Disabled` and calls
+`RestCdi(container).install(ServletCdi(container).install(info))`); in tests, `RestTestKit.deploy(builder)` serves it
 on the in-memory floor with a client that calls it in the same process (`scala-ee-jax-rs-testkit`).
 
 ## Checking

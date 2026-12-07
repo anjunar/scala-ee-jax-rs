@@ -2,7 +2,7 @@
   NotFoundMapper: a bean, scope @Singleton
   RequestLog: a bean, scope @Singleton
   Stats: a bean, scope @Singleton
-  invokers: 5
+  invokers: 6
   UriInfo: a synthetic bean, scope @RequestScoped
   HttpHeaders: a synthetic bean, scope @RequestScoped
   Request: a synthetic bean, scope @RequestScoped
@@ -11,8 +11,10 @@
   GET /posts/{id} BlogPosts.read
   PUT /posts/{id} BlogPosts.rename
   GET /posts/slow BlogPosts.slow
+  GET /posts/held BlogPosts.held
   POST /posts/gate BlogPosts.open
   GET /stats Stats.count
+  instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker

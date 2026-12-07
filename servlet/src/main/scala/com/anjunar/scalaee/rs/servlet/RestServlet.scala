@@ -7,20 +7,21 @@ import scala.collection.mutable
 import scala.concurrent.Future
 import scala.util.control.NonFatal
 
-import com.anjunar.scalaee.http.HttpStatusException
+import com.anjunar.scalaee.http.{ClientAbortException, HttpStatusException}
 import com.anjunar.scalaee.reflection.ClassDescriptor
 import com.anjunar.scalaee.rs.WebApplicationException
 import com.anjunar.scalaee.rs.core.{SecurityContext, UserPrincipal}
 import com.anjunar.scalaee.rs.runtime.RestApplication
 import com.anjunar.scalaee.rs.runtime.spi.{ExchangeKey, RequestBody, ResponseSink, RestExchange}
-import com.anjunar.scalaee.servlet.{AsyncContext, ServletContainerInitializer, ServletContext}
+import com.anjunar.scalaee.servlet.{AsyncContext, AsyncEvent, AsyncListener, ServletContainerInitializer, ServletContext}
 import com.anjunar.scalaee.servlet.container.{ServletInfo, Servlets}
 import com.anjunar.scalaee.servlet.http.{HttpServlet, HttpServletRequest, HttpServletResponse}
 
 // The adapter to the floor (docs/ARCHITECTURE.md 9.5, 12.2; Q-RS1): the REST runtime as one servlet of Scala EE Servlet,
 // on the JVM's engine and on Node's. RS0's experiment 6 proved its shape (rs0/exp6/RestServlet.scala); RS4 completes it
 // with the runtime's whole seam: blocking, timers, a committed stream, `abort`, the security context. docs/rs4/report.md
-// says how it was verified.
+// says how it was verified; docs/xr-rs1/report.md what Servlet's answer to XR-RS1 changed: the request's scheduler, its
+// principal and roles, the client gone, a late failure that cuts the response.
 
 /** How the adapter serves (9.5). Each `with…` gives a copy. */
 final class RestServletOptions private (
@@ -32,8 +33,8 @@ final class RestServletOptions private (
       * (7.5), so the adapter switches Servlet's off, whose default of 30 s would answer 500 under a longer one.
       */
     val asyncTimeout: Long,
-    /** Where `schedule` puts its timers; the platform's own by default. A test passes Servlet's manual clock through
-      * `Timers.of(scheduler)`.
+    /** Where `schedule` puts its timers: by default the request's own scheduler (`Timers.request`, Servlet's
+      * `ServletRequest.scheduler`, XR-RS1 point 9), which the test kit's manual clock drives.
       */
     val timers: Timers,
     /** Where an exception goes that no mapper answered (7.6): a line on standard error by default, since Servlet has no
@@ -57,10 +58,10 @@ object RestServletOptions:
   val MaxBodySize: Long = 10L * 1024 * 1024
 
   val default: RestServletOptions =
-    new RestServletOptions(MaxBodySize, 0L, Timers.platform, t => System.err.println(s"scala-ee-jax-rs: ${t}"))
+    new RestServletOptions(MaxBodySize, 0L, Timers.request, t => System.err.println(s"scala-ee-jax-rs: ${t}"))
 
-/** Timers for `RestExchange.schedule`: a servlet cannot reach the exchange's scheduler (docs/rs4/report.md, finding 3),
-  * so the adapter keeps its own.
+/** Timers for `RestExchange.schedule`. Since Servlet's answer to XR-RS1 (point 9) a servlet reaches the exchange's
+  * scheduler, and the adapter uses it by default (`request`); the others remain for an application that wants its own.
   */
 trait Timers:
   /** Runs `task` once after `millis`, unless the returned function cancels it first. `task` may run on any thread; the
@@ -69,6 +70,13 @@ trait Timers:
   def schedule(millis: Long, task: () => Unit): () => Unit
 
 object Timers:
+  /** The request's own scheduler (`ServletRequest.scheduler`), the engine's timers: the default. A marker; the adapter
+    * schedules on the request it serves.
+    */
+  val request: Timers = new Timers:
+    def schedule(millis: Long, task: () => Unit): () => Unit =
+      throw new IllegalStateException("Timers.request schedules on the request the adapter serves; it has none here")
+
   /** The platform's timers: a daemon scheduled executor on the JVM, `setTimeout` on Node.js. */
   def platform: Timers = Platform.timers
 
@@ -161,6 +169,8 @@ private[servlet] final class ServletExchange(
   private var ended                     = false
   private var failure: Throwable | Null = null
   private var thrown                    = false
+  private var gone: (() => Unit) | Null  = null
+  private var watching                  = false
 
   private def options = servlet.options
 
@@ -329,10 +339,12 @@ private[servlet] final class ServletExchange(
         else (null, null)
     }
     if toThrow != null then throw toThrow.nn
+    watch()
     if start != null then start.nn.start(drain())
 
   /** A turn of the request's own: the queue, then `complete()` if the response is finished. A failure after the commit
-    * is thrown from here, which Servlet reports and ends the response with (docs/rs4/report.md, finding 2).
+    * is thrown from here; Servlet reports it and closes the connection, so that the client sees the response cut, in a
+    * later turn as in the first (XR-RS1 point 8; docs/rs4/report.md, finding 2).
     */
   private def drain(): Unit =
     lock.synchronized {
@@ -368,6 +380,39 @@ private[servlet] final class ServletExchange(
   private def fail(t: Throwable): Unit =
     report(t)
 
+  // --- The client gone (XR-RS1 point 10; Spec 8.2.1)
+
+  override def onClientGone(listener: () => Unit): Unit =
+    lock.synchronized { gone = listener }
+    watch()
+
+  /** Once the request is asynchronous and the runtime asked: a listener for Servlet's sign that the client went away,
+    * `onError` with a `ClientAbortException`, given in a turn of the request's own, after which none runs.
+    */
+  private def watch(): Unit =
+    val a = lock.synchronized {
+      if watching || gone == null || async == null then null
+      else
+        watching = true
+        async
+    }
+    if a != null then
+      a.nn.addListener(new AsyncListener:
+        override def onError(event: AsyncEvent): Unit =
+          if event.throwable.exists(_.isInstanceOf[ClientAbortException]) then clientGone()
+      )
+
+  private def clientGone(): Unit =
+    val listener = lock.synchronized {
+      if ended then null
+      else
+        ended = true
+        finished = true
+        queue.clear()
+        gone
+    }
+    if listener != null then listener.nn()
+
   // --- Blocking and timers
 
   def block[T](future: Future[T]): T =
@@ -388,7 +433,11 @@ private[servlet] final class ServletExchange(
   private[servlet] def hasWork: Boolean = lock.synchronized(queue.nonEmpty)
 
   def schedule(millis: Long, task: () => Unit): () => Unit =
-    options.timers.schedule(millis, () => execute(task))
+    val timers = options.timers
+    if timers eq Timers.request then
+      val c = request.scheduler.schedule(millis)(() => execute(task))
+      () => { c.cancel(); () }
+    else timers.schedule(millis, () => execute(task))
 
   // --- What the floor carries
 
@@ -398,11 +447,11 @@ private[servlet] final class ServletExchange(
     else if key eq RestServlet.ServletResponseKey then Some(servletResponse.asInstanceOf[T])
     else None
 
-  /** Servlet 1.0 has no roles, and its principal is always empty (docs/rs4/report.md, finding 5). */
+  /** Servlet's authentication of the request (XR-RS1 point 10): its principal, its roles, its scheme. */
   private lazy val security: SecurityContext = new SecurityContext:
     def userPrincipal: Option[UserPrincipal] =
       request.userPrincipal.map(p => new UserPrincipal { def name: String = p.name })
-    def isUserInRole(role: String): Boolean        = false
+    def isUserInRole(role: String): Boolean        = request.isUserInRole(role)
     def isSecure: Boolean                          = request.isSecure
     def authenticationScheme: Option[String]       = request.authType
 

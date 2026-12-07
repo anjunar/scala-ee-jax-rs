@@ -7,7 +7,7 @@ import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.rs.ServiceUnavailableException
 import com.anjunar.scalaee.rs.common.BodyInput
-import com.anjunar.scalaee.rs.container.{AsyncResponse, CompletionCallback, ResourceInfo, TimeoutHandler}
+import com.anjunar.scalaee.rs.container.{AsyncResponse, CompletionCallback, ConnectionCallback, ResourceInfo, TimeoutHandler}
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.{BindingContext, Providers}
 import com.anjunar.scalaee.rs.model.ResourceParameter
@@ -30,6 +30,7 @@ final class SuspendedResponse(call: Call) extends AsyncResponse:
   /** Which timeout is the current one: a timer of an earlier one finds a newer number and does nothing. */
   private var generation: Int                 = 0
   private var callbacks: List[CompletionCallback] = Nil
+  private var connection: List[ConnectionCallback] = Nil
   private var finished: Boolean               = false
 
   def resume(response: Any): Boolean = answer(Resumed, response, null)
@@ -59,6 +60,8 @@ final class SuspendedResponse(call: Call) extends AsyncResponse:
   def setTimeoutHandler(handler: TimeoutHandler): Unit = synchronized { this.handler = handler }
 
   def register(callback: CompletionCallback): Unit = synchronized { callbacks = callbacks :+ callback }
+
+  def registerDisconnect(callback: ConnectionCallback): Unit = synchronized { connection = connection :+ callback }
 
   /** The first answer wins; its turn is queued (8.1). */
   private def answer(next: Int, v: Any, f: Throwable | Null): Boolean =
@@ -92,6 +95,24 @@ final class SuspendedResponse(call: Call) extends AsyncResponse:
       catch case NonFatal(e) => resume(e)
       val still = synchronized(state == Waiting && g == generation)
       if still then resume(new ServiceUnavailableException())
+
+  /** The floor saw the client go away (`RestExchange.onClientGone`): no answer is taken any more; the connection
+    * callbacks run, once, before stage 11.
+    */
+  def disconnected(report: Throwable => Unit): Unit =
+    val (cs, t) = synchronized:
+      if finished then (Nil, null)
+      else
+        if state == Waiting then state = Ended
+        val t = timer
+        timer = null
+        val cs = connection
+        connection = Nil
+        (cs, t)
+    if t != null then t.nn()
+    for c <- cs do
+      try c.onDisconnect(this)
+      catch case NonFatal(e) => report(e)
 
   /** Stage 11: the request is answered, whether through this or otherwise; the callbacks run, once. */
   def complete(unmapped: Throwable | Null, report: Throwable => Unit): Unit =

@@ -9,7 +9,7 @@ import com.anjunar.scalaee.cdi.context.{Contexts, Dependent, RequestScoped}
 import com.anjunar.scalaee.cdi.inject.Singleton
 import com.anjunar.scalaee.cdi.interceptor.{AroundInvoke, Interceptor, InterceptorBinding, InvocationContext}
 import com.anjunar.scalaee.rs.*
-import com.anjunar.scalaee.rs.container.{ContainerRequestContext, ContainerRequestFilter, ContainerResponseContext, ContainerResponseFilter, ResourceInfo}
+import com.anjunar.scalaee.rs.container.{AsyncResponse, ContainerRequestContext, ContainerRequestFilter, ContainerResponseContext, ContainerResponseFilter, ResourceInfo, Suspended}
 import com.anjunar.scalaee.rs.core.{Application, HttpHeaders, Response, SecurityContext, UriInfo}
 import com.anjunar.scalaee.rs.ext.{ExceptionMapper, Provider}
 
@@ -116,6 +116,15 @@ class BlogPosts(store: Store, clock: Clock, work: Work):
     Log.add(s"slow() of ${work.owner} waits for the gate")
     val snapshot = Contexts.snapshot()
     Gate.future.map(v => snapshot.run(s"$v; the callback saw the work of ${work.owner}"))(using ExecutionContext.parasitic)
+
+  /** Suspends and is never answered: the client goes away (XR-RS1 point 10), the connection callback hears it, and the
+    * instance is released (stage 11).
+    */
+  @GET @Path("held")
+  def held(@Suspended response: AsyncResponse): Unit =
+    Log.add(s"held() of ${work.owner} suspends on BlogPosts#$number")
+    response.registerDisconnect(r => Log.add(s"onDisconnect of ${work.owner}, done=${r.isDone}"))
+    response.register(failure => Log.add(s"onComplete ${failure.fold("without a failure")(_.getClass.getSimpleName)}"))
 
   @POST @Path("gate")
   def open(): String =

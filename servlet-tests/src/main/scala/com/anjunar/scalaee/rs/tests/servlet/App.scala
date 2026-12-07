@@ -60,11 +60,34 @@ class Wait:
     response.setTimeoutHandler(r => { val _ = r.resume(s"the handler answered after $ms") })
     val _ = response.setTimeout(ms.millis)
 
+  /** Waits for nothing; the client goes away (servletCheck closes its side), and the connection callback hears it. */
+  @GET @Path("disconnect") @Produces("text/plain")
+  def disconnect(@Suspended response: AsyncResponse): Unit =
+    response.registerDisconnect(r => Gone.note(s"onDisconnect, done=${r.isDone}"))
+    response.register(failure => Gone.note(s"onComplete ${failure.fold("without a failure")(_.getClass.getSimpleName)}"))
+    val _ = response.setTimeout(5.seconds)
+
+  /** What the request before heard, after a moment. */
+  @GET @Path("gone") @Produces("text/plain")
+  def gone(): Future[String] =
+    val p = Promise[String]()
+    Host.after(200)(p.success(Gone.take()))
+    p.future
+
   @GET @Path("failed/{ms}") @Produces("text/plain")
   def failed(@PathParam("ms") ms: Int): Future[String] =
     val p = Promise[String]()
     Host.after(ms)(p.failure(new NotFoundException(s"nothing after $ms")))
     p.future
+
+/** What the connection callbacks heard. */
+object Gone:
+  private val heard = scala.collection.mutable.ArrayBuffer.empty[String]
+  def note(s: String): Unit = synchronized { heard += s }
+  def take(): String = synchronized:
+    val s = if heard.isEmpty then "nothing" else heard.mkString("; ")
+    heard.clear()
+    s
 
 /** Bodies that outgrow the runtime's buffer go through the adapter's `open`; one fails after the commit. */
 @Path("streams")
@@ -86,6 +109,18 @@ class Streams:
   def failsLate(): StreamingOutput = out =>
     for i <- 1 to 4096 do write(out, f"line $i%05d before the failure\n")
     throw new IllegalStateException("failed after the commit")
+
+/** As `fails-late`, in a later turn: the response is cut there too (XR-RS1 point 8). */
+@Path("streams-later")
+class StreamsLater:
+  @GET @Produces("text/plain")
+  def get(): Future[StreamingOutput] =
+    val p = Promise[StreamingOutput]()
+    Host.after(30)(p.success(out =>
+      for i <- 1 to 4096 do out.write(f"line $i%05d before the late failure\n".getBytes(UTF_8))
+      throw new IllegalStateException("failed after the commit, in a later turn")
+    ))
+    p.future
 
 /** An upload read as the client sends it: only where a request may block (8.5), so only on the JVM's rows. */
 @Path("upload")

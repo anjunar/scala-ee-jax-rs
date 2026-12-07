@@ -1,0 +1,22 @@
+G1 GET /api/posts/held -> still open
+  log: request filter RequestLog#1: posts/held, X-Request G1, secure false
+  log: BlogPosts#1 created with Clock#1
+  log: Work of G1 made
+  log: held() of G1 suspends on BlogPosts#1
+the client goes away: true
+G1 -> still open
+  log: onDisconnect of G1, done=true
+  log: BlogPosts#1 destroyed
+  log: Clock#1 destroyed
+  log: onComplete without a failure
+  log: Work of G1 destroyed
+G2 GET /api/posts/1 -> 200 'First post'
+  log: request filter RequestLog#1: posts/1, X-Request G2, secure false
+  log: BlogPosts#2 created with Clock#2
+  log: Work of G2 made
+  log: read(1) on BlogPosts#2, tick 1, work of G2
+  log: response filter: 200 for posts/1, BlogPosts.read
+  log: BlogPosts#2 destroyed
+  log: Clock#2 destroyed
+  log: Work of G2 destroyed
+server errors: 0

@@ -19,7 +19,9 @@ object Main:
     val scenarios = Seq[(String, () => Unit)](
       "cdi-discovery"   -> Scenarios.discovery,
       "cdi-lifecycle"   -> Scenarios.lifecycle,
-      "cdi-interleaved" -> Scenarios.interleaved
+      "cdi-interleaved" -> Scenarios.interleaved,
+      "cdi-client-gone" -> Scenarios.clientGone,
+      "cdi-auto-start"  -> AutoStart.on
     )
     for (name, body) <- scenarios do
       println(s"=== $name")
@@ -85,6 +87,20 @@ object Scenarios:
       show("L6 GET /api/posts/2", send(server, "L6", "GET", "/api/posts/2"))
       show("L7 GET /api/stats", send(server, "L7", "GET", "/api/stats"))
       show("L8 GET /api/stats", send(server, "L8", "GET", "/api/stats"))
+      println(s"server errors: ${server.errors.size}")
+    }
+
+  /** A suspended request whose client goes away (XR-RS1 point 10): the connection callback, then stage 11 releases the
+    * dependent instance and the request context ends.
+    */
+  def clientGone(): Unit =
+    withServer { (_, server) =>
+      val g = send(server, "G1", "GET", "/api/posts/held")
+      show("G1 GET /api/posts/held", g)
+      println(s"the client goes away: ${server.disconnect(g)}")
+      server.runAll()
+      show("G1", g)
+      show("G2 GET /api/posts/1", send(server, "G2", "GET", "/api/posts/1"))
       println(s"server errors: ${server.errors.size}")
     }
 

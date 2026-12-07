@@ -18,6 +18,9 @@ import com.anjunar.scalaee.rs.ext.Provider
 import com.anjunar.scalaee.rs.model.{DeploymentProblem, ResourceMethod}
 import com.anjunar.scalaee.rs.runtime.{Deployment, RestApplication}
 import com.anjunar.scalaee.rs.runtime.spi.{Caller, InstanceFactory, Lease, RequestContextTypes}
+import com.anjunar.scalaee.rs.servlet.{RestServlet, RestServletOptions}
+import com.anjunar.scalaee.servlet.cdi.DeploymentCustomizer
+import com.anjunar.scalaee.servlet.container.DeploymentInfo
 
 /** Makes a trait a root of `reflectionScope := Annotated`, so that it is described and its client proxy generated; not
   * inherited, so that its implementations are not described for it. Servlet's marker of S5, repeated.
@@ -47,6 +50,9 @@ final class CurrentRestRequestSlot extends CurrentRestRequest:
   *  - '''the context types''': `UriInfo`, `HttpHeaders`, `Request`, `SecurityContext` and `ResourceInfo` as
   *    request-scoped synthetic beans, produced from the request's context types, and the application's `Configuration`
   *    as a singleton;
+  *  - '''the REST servlet''': a singleton `DeploymentCustomizer` of Servlet's CDI module, which adds the servlet of the
+  *    deployed application to the deployment that Servlet's automatic start builds (XR-RS1 point 7), with the options
+  *    of a `RestServletOptions` bean where the application produces one;
   *  - '''the deployment''', in `AfterDeploymentValidation`, where CDI gives provider instances: every problem of 9.4 is a
   *    CDI deployment problem, so that `cdiValidate` fails the application's build with it.
   *
@@ -92,6 +98,14 @@ final class RestCdiExtension extends Extension:
       .produceWith[SecurityContext](i => context(i).securityContext)
     event.addBean[ResourceInfo]().types(Reflection.typeOf[ResourceInfo]).scope[RequestScoped].produceWith[ResourceInfo](i => context(i).resourceInfo)
     event.addBean[Configuration]().types(Reflection.typeOf[Configuration]).scope[Singleton].produceWith[Configuration](_ => application.configuration)
+    event
+      .addBean[DeploymentCustomizer]()
+      .types(Reflection.typeOf[DeploymentCustomizer])
+      .scope[Singleton]
+      .produceWith[DeploymentCustomizer] { i =>
+        val options = i.select[RestServletOptions]
+        new RestInstaller(this, if options.isUnsatisfied then RestServletOptions.default else options.get)
+      }
 
   /** The deployment (9.2), with this module's instances; its problems as CDI deployment problems. */
   def afterValidation(@Observes event: AfterDeploymentValidation, manager: BeanManager): Unit =
@@ -141,6 +155,11 @@ object RestCdiExtension:
     p.resource match
       case Some(d) if !p.message.startsWith(d.name) => s"${d.fullName}: ${p.message}"
       case _                                        => p.message
+
+/** Adds the REST servlet to the deployment of Servlet's automatic start (XR-RS1 point 7). */
+final class RestInstaller(extension: RestCdiExtension, options: RestServletOptions) extends DeploymentCustomizer:
+  def customize(deployment: DeploymentInfo): Unit =
+    val _ = deployment.addServlet(RestServlet.info(extension.application, options))
 
 /** Where the runtime's instances come from with CDI (9.3, 12.3): providers and resource instances are the container's
   * references, a resource instance per request leased with a creational context of its own and released at stage 11;

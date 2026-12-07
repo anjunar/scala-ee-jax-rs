@@ -8,15 +8,15 @@ import com.anjunar.scalaee.servlet.container.DeploymentInfo
 /** The REST application of a CDI container (docs/ARCHITECTURE.md 12.3), deployed by [[RestCdiExtension]] when the
   * container started, and its registration in a servlet deployment.
   *
-  * Registration is explicit, beside Servlet's CDI integration, which binds CDI's contexts around each turn of a request:
+  * With Servlet's automatic start nothing is registered: `SeContainerInitializer().initialize()` deploys, and this
+  * module's `DeploymentCustomizer` adds the REST servlet (XR-RS1 point 7). A server built by hand, with a
+  * `ServerStartup.Disabled` bean, registers it here, beside Servlet's CDI integration, which binds CDI's contexts around
+  * each turn of a request:
   *
   * {{{
   * val container = SeContainerInitializer().initialize()
   * val info      = RestCdi(container).install(ServletCdi(container).install(Servlets.deployment))
   * }}}
-  *
-  * Servlet's `Startup` and `DeploymentCustomizer`, through which a bean of this module would add the servlet by itself,
-  * are not built in Servlet 1.0 (XR-RS1, its seventh point).
   */
 final class RestCdi(val container: SeContainer):
   private val extension = container.beanManager.getExtension[RestCdiExtension]

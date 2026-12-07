@@ -7,7 +7,7 @@ import scala.concurrent.{ExecutionContext, Future}
 import com.anjunar.scalaee.http.{HttpServer, ServerOptions}
 import com.anjunar.scalaee.rs.common.Blocking
 import com.anjunar.scalaee.rs.runtime.RestApplication
-import com.anjunar.scalaee.servlet.container.{DeploymentManager, Servlets}
+import com.anjunar.scalaee.servlet.container.{DeploymentInfo, DeploymentManager, Servlets}
 
 /** Starting a REST application without CDI (10.5; Jakarta REST's `SeBootstrap`): a servlet container with one deployment
   * that holds the REST servlet, and an HTTP listener. With CDI, Servlet's CDI module starts the server, and this project's
@@ -21,7 +21,9 @@ object SeBootstrap:
       contextPath: String = "/",
       servlet: RestServletOptions = RestServletOptions.default,
       /** Servlet's server options beyond the ones this sets, such as timeouts. */
-      server: HttpServer.Builder => HttpServer.Builder = identity
+      server: HttpServer.Builder => HttpServer.Builder = identity,
+      /** The deployment beyond the REST servlet: filters, an authentication mechanism (XR-RS1 point 10), listeners. */
+      deployment: DeploymentInfo => DeploymentInfo = identity
   )
 
   object Configuration:
@@ -48,7 +50,7 @@ object SeBootstrap:
         .setDeploymentName("scala-ee-jax-rs")
         .setContextPath(configuration.contextPath)
         .addServlet(RestServlet.info(application, configuration.servlet))
-      val manager = Servlets.newContainer().addDeployment(info)
+      val manager = Servlets.newContainer().addDeployment(configuration.deployment(info))
       manager.deploy()
       if manager.startReport.nonEmpty then throw new IllegalStateException(manager.startReport.mkString("the deployment failed: ", "; ", ""))
       var builder = HttpServer.builder

@@ -507,8 +507,19 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
   /** The `AsyncResponse` of a suspended method (7.5), made when its parameter is bound. */
   def suspendResponse(): AsyncResponse =
     val s = state
-    if s.async == null then s.async = new SuspendedResponse(this)
+    if s.async == null then
+      s.async = new SuspendedResponse(this)
+      exchange.onClientGone(() => disconnected())
     s.async.nn
+
+  /** The client went away (Spec 8.2.1): the connection callbacks, then stage 11, which the floor gives no other turn
+    * for. Nothing is sent.
+    */
+  private def disconnected(): Unit =
+    if stage != Stage.Done then
+      val s = waitState
+      if s != null && s.async != null then s.async.nn.disconnected(e => exchange.report(e))
+      complete()
 
   /** A timeout of the `AsyncResponse` came due, in a turn of the request's own (7.5). */
   def timedOut(a: SuspendedResponse, generation: Int): Unit =
