@@ -1,0 +1,36 @@
+s5-1: rs0 204856 221998 234386 | string 235743 239029 242575 | bare 266843 264089 276286 | resteasy 196195 205066 202262
+   B-RS1 1.044, 1.083, 1.159; B-RS2 0.768, 0.841, 0.848; string/bare 0.883, 0.905, 0.878
+   p99 rs0 1283 1058 1012 µs, RESTEasy 6802 6053 6482 µs
+s6-1: rs0 230345 232416 221500 | string 242101 232880 241928 | bare 274346 255547 273712 | resteasy 201807 193978 188000
+   B-RS1 1.141, 1.198, 1.178; B-RS2 0.840, 0.909, 0.809; string/bare 0.882, 0.911, 0.884
+   p99 rs0 1004 980 982 µs, RESTEasy 6588 6861 2140 µs
+s5-2: rs0 214111 218307 198158 | string 222182 241826 235635 | bare 260982 253388 267139 | resteasy 178698 187946 170829
+   B-RS1 1.198, 1.162, 1.160; B-RS2 0.820, 0.862, 0.742; string/bare 0.851, 0.954, 0.882
+   p99 rs0 1009 962 1240 µs, RESTEasy 2197 2027 2608 µs
+s6-2 (excluded): rs0 210804 230199 81602 | string 194080 222185 231463 | bare 90018 257684 271796 | resteasy 183211 144078 182524
+   B-RS1 1.151, 1.598, 0.447; B-RS2 2.342, 0.893, 0.300; string/bare 2.156, 0.862, 0.852
+   p99 rs0 1095 922 9181 µs, RESTEasy 2034 3467 2081 µs
+s6-3: rs0 230322* 232023 233517 | string 239286 240889 242814 | bare 272302 273147 269750* | resteasy 194631* 194217 187409
+   B-RS1 1.183*, 1.195, 1.246; B-RS2 0.846*, 0.849, 0.866*; string/bare 0.879, 0.882, 0.900*
+   p99 rs0 965 866 848 µs, RESTEasy 1999 1805 2025 µs
+   disturbed: 12:57:59 row 1 (round 1 rs0-servlet entity): idea64 510 %
+   disturbed: 12:59:11 row 4 (round 1 resteasy entity): java#9 447 %, java#8 391 %
+   disturbed: 13:01:22 row 11 (round 3 scala-ee-servlet bare): java#8 836 %
+s5-3: rs0 231320* 233576 227282 | string 231515 240970* 239363 | bare 266488* 273855 271907 | resteasy 190545* 194932 192933
+   B-RS1 1.214*, 1.198, 1.178; B-RS2 0.868*, 0.853, 0.836; string/bare 0.869*, 0.880*, 0.880
+   p99 rs0 843 847 925 µs, RESTEasy 2093 1845 1916 µs
+   disturbed: 13:02:32 row 1 (round 1 rs0-servlet entity): java#7 223 %
+   disturbed: 13:03:06 row 3 (round 1 scala-ee-servlet bare): java#8 450 %
+   disturbed: 13:03:36 row 4 (round 1 resteasy entity): java#8 392 %
+   disturbed: 13:04:10 row 6 (round 2 rs0-servlet string): java#9 225 %
+   disturbed: 13:04:22 row 6 (round 2 rs0-servlet string): java#9 265 %
+(* a row during which another process used more than two processors, and the ratios that use it)
+
+S5 against S6, rounds of the runs s5-1 s5-2 s5-3 against s6-1 s6-3 (left out: s6-2), rows and rounds marked * left out:
+rs0 entity: S5 219084 (8 rounds), S6 229960 (5 rounds) requests a second; S6/S5 1.050
+rs0 string: S5 235984 (8 rounds), S6 239983 (6 rounds) requests a second; S6/S5 1.017
+bare servlet: S5 266811 (8 rounds), S6 269811 (5 rounds) requests a second; S6/S5 1.011
+RESTEasy: S5 191108 (8 rounds), S6 193082 (5 rounds) requests a second; S6/S5 1.010
+B-RS1: S5 mean 1.148, median 1.161, 1.044 to 1.198 (8 rounds); S6 mean 1.192, median 1.195, 1.141 to 1.246 (5 rounds)
+B-RS2: S5 mean 0.821, median 0.838, 0.742 to 0.862 (8 rounds); S6 mean 0.852, median 0.845, 0.809 to 0.909 (4 rounds)
+string/bare: S5 mean 0.891, median 0.882, 0.851 to 0.954 (7 rounds); S6 mean 0.888, median 0.882, 0.879 to 0.911 (5 rounds)

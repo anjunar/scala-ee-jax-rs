@@ -31,7 +31,7 @@
 //   budget        B-RS5: their deployment on its own and inside CDI's bootstrap; HotSpot, native image and Node.js
 //                 (budgetCheck), `bench <phase> <n>` as its arguments times one phase (budget/bench.mjs).
 //   size-server*  B-RS6: the server's programs whose bundles serverSizeReport measures.
-//   exp6          experiment 6: the REST layer as a servlet on Scala EE Servlet (S5) on the JVM's engine and on Node's;
+//   exp6          experiment 6: the REST layer as a servlet on Scala EE Servlet (S5, then S6) on the JVM's engine and on Node's;
 //                 exp6/probe.mjs sends it the floor's requests over sockets (exp6Check).
 //   exp6-resteasy the same application on RESTEasy 7.0.5 as a servlet on Undertow (JVM, from the local Coursier cache).
 //   exp6-bench    B-RS1, B-RS2 and B-RS7: Servlet's load generator against the servers of both (exp6Load).
@@ -384,7 +384,7 @@ lazy val sizeServerFirst  = sizeProject("serverFirst", server.js(scalaV), budget
 lazy val sizeServerApp    = sizeProject("serverApp", server.js(scalaV), budgetApp.js(scalaV))
 lazy val serverSizeReport = taskKey[Unit]("B-RS6: the server programs of size/, fullLinkJS, raw and gzip; the cost per resource class and per resource method.")
 
-// Experiment 6, the floor: the REST layer as a servlet on Scala EE Servlet (S5, 1.0.0-SNAPSHOT from the local Ivy
+// Experiment 6, the floor: the REST layer as a servlet on Scala EE Servlet (S5, then S6; 1.0.0-SNAPSHOT from the local Ivy
 // repository) on the JVM's engine and on Node's, CommonJS because the container's Node engine imports node:http.
 lazy val servletV = "1.0.0-SNAPSHOT"
 
@@ -730,7 +730,7 @@ lazy val root = project
         base / "exp6" / "golden",
         out,
         log,
-        title = "RS0 experiment 6 (docs/ARCHITECTURE.md 18.1): the REST layer as a servlet on Scala EE Servlet (S5), probed over sockets on HotSpot and Node.js, compared with exp6/golden/",
+        title = "RS0 experiment 6 (docs/ARCHITECTURE.md 18.1): the REST layer as a servlet on Scala EE Servlet (1.0.0-SNAPSHOT from the local Ivy repository), probed over sockets on HotSpot and Node.js, compared with exp6/golden/",
         aside = Seq("resteasy" -> Seq("node", probe, java, "-Dorg.jboss.logging.provider=jdk", "@" + easy.getAbsolutePath, "serve", "all"))
       )
     },

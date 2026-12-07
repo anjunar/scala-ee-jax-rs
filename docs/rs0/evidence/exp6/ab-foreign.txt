@@ -1,0 +1,46 @@
+== s6-3 12:57:47 start
+12:57:59 rows done 0; idea64(28804) 510%, MsMpEng(4920) 105%
+12:58:10 rows done 1; Adobe Desktop Service(33240) 103%
+12:58:22 rows done 1; Adobe Desktop Service(33240) 85%, WmiPrvSE#1(62440) 52%
+12:58:33 rows done 2; Adobe Desktop Service(33240) 102%
+12:58:45 rows done 2; Adobe Desktop Service(33240) 93%
+12:58:59 rows done 3; Adobe Desktop Service(33240) 98%
+12:59:11 rows done 3; java#9(67128) 447%, java#8(57936) 391%, Adobe Desktop Service(33240) 97%, WmiPrvSE#1(62440) 60%
+12:59:23 rows done 4; Adobe Desktop Service(33240) 61%, MsMpEng(4920) 57%
+12:59:34 rows done 5; Adobe Desktop Service(33240) 93%
+12:59:45 rows done 5; Adobe Desktop Service(33240) 93%
+12:59:56 rows done 6; Adobe Desktop Service(33240) 90%, Memory Compression(3236) 85%
+13:00:08 rows done 6; Adobe Desktop Service(33240) 97%, java#8(57936) 74%
+13:00:25 rows done 7; Adobe Desktop Service(33240) 91%, chrome#8(36008) 53%
+13:00:36 rows done 8; Adobe Desktop Service(33240) 101%
+13:00:48 rows done 8; Adobe Desktop Service(33240) 98%
+13:00:59 rows done 9; Adobe Desktop Service(33240) 90%, java(59256) 56%
+13:01:10 rows done 9; Adobe Desktop Service(33240) 97%
+13:01:22 rows done 10; java#8(38040) 836%, Adobe Desktop Service(33240) 100%, WmiPrvSE#1(62440) 67%
+13:01:33 rows done 10; Adobe Desktop Service(33240) 62%
+13:01:51 rows done 11; Adobe Desktop Service(33240) 98%
+13:02:02 rows done 15; java#7(53708) 230%, Adobe Desktop Service(33240) 98%
+== s6-3 13:02:02 end, exit 0
+== s5-3 13:02:20 start
+13:02:32 rows done 0; java#7(15384) 223%, Adobe Desktop Service(33240) 90%, WmiPrvSE#1(62440) 90%, svchost#93(12432) 52%
+13:02:43 rows done 1; Adobe Desktop Service(33240) 101%
+13:02:54 rows done 1; Adobe Desktop Service(33240) 95%
+13:03:06 rows done 2; java#8(13220) 450%, Adobe Desktop Service(33240) 82%
+13:03:17 rows done 2; java#9(22324) 134%, Adobe Desktop Service(33240) 100%, pwsh#1(41928) 76%
+13:03:36 rows done 3; java#8(22324) 392%, Adobe Desktop Service(33240) 89%
+13:03:48 rows done 4; java#8(22324) 102%, Adobe Desktop Service(33240) 74%
+13:03:59 rows done 4; Adobe Desktop Service(33240) 98%, java#8(22324) 98%
+13:04:10 rows done 5; java#9(9336) 225%, Adobe Desktop Service(33240) 98%, WmiPrvSE#1(62440) 84%
+13:04:22 rows done 5; java#9(9336) 265%, Adobe Desktop Service(33240) 94%
+13:04:33 rows done 6; java#8(9336) 143%, Adobe Desktop Service(33240) 96%, MsMpEng(4920) 55%
+13:04:45 rows done 6; java#8(9336) 110%, Adobe Desktop Service(33240) 100%
+13:04:59 rows done 7; Adobe Desktop Service(33240) 99%
+13:05:10 rows done 8; MsMpEng(4920) 119%, Adobe Desktop Service(33240) 95%
+13:05:22 rows done 8; chrome#8(36008) 106%, Adobe Desktop Service(33240) 97%
+13:05:33 rows done 9; Adobe Desktop Service(33240) 95%, MsMpEng(4920) 57%
+13:05:44 rows done 9; Adobe Desktop Service(33240) 98%, WmiPrvSE#1(62440) 65%
+13:05:55 rows done 10; Adobe Desktop Service(33240) 100%, claude#14(52620) 72%
+13:06:06 rows done 10; Adobe Desktop Service(33240) 97%
+13:06:21 rows done 11; Adobe Desktop Service(33240) 91%
+13:06:32 rows done 15; java#7(29304) 265%, Adobe Desktop Service(33240) 66%, WmiPrvSE#1(62440) 56%
+== s5-3 13:06:32 end, exit 0

@@ -1,0 +1,13 @@
+Scala EE Servlet's jars in the local Ivy repository (1.0.0-SNAPSHOT) that experiment 6's JVM and Scala.js programs ran on from 2026-12-07 12:02 (local time), published from its commit d6a8c25 (S6), and the S6 classes in scala-ee-http:
+2026-12-07 12:01:30 605452 bytes scala-ee-http_3.jar
+2026-12-07 12:01:35 918460 bytes scala-ee-http_sjs1_3.jar
+2026-12-07 12:00:07 276892 bytes scala-ee-servlet-api_3.jar
+2026-12-07 12:00:12 435013 bytes scala-ee-servlet-api_sjs1_3.jar
+2026-12-07 12:00:20 543974 bytes scala-ee-servlet_3.jar
+2026-12-07 12:00:29 829464 bytes scala-ee-servlet_sjs1_3.jar
+
+scala-ee-http_3.jar: com/anjunar/scalaee/http/BodyTransform.class
+scala-ee-http_3.jar: com/anjunar/scalaee/http/JvmTls$.class
+scala-ee-http_3.jar: com/anjunar/scalaee/http/JvmTls.class
+scala-ee-http_3.jar: com/anjunar/scalaee/http/TlsConfiguration$.class
+scala-ee-http_3.jar: com/anjunar/scalaee/http/TlsConfiguration.class

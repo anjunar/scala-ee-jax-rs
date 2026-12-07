@@ -9,8 +9,9 @@ that Servlet's S7 waits for (XR-RS1's third point, Servlet's R-S8 and A-S9). The
 Date 2026-12-07. Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 (JavaScript), Node.js 26.4.0, Oracle GraalVM 25.0.4.1 (HotSpot
 with its default JIT, the Graal compiler), Windows 11, Intel Core i7-14700KF with 28 logical processors. Scala EE
 Servlet at `8e78ea4` (S5, its draft 0.10), published to `~/.ivy2/local` as 1.0.0-SNAPSHOT (`scala-ee-http`,
-`scala-ee-servlet-api`, `scala-ee-servlet`, JVM and Scala.js) from a clean `git archive` export of that commit: its
-working tree holds S6, not committed yet, which changes `scala-ee-http` only. RESTEasy 7.0.5.Final with
+`scala-ee-servlet-api`, `scala-ee-servlet`, JVM and Scala.js) from a clean `git archive` export of that commit, while S6
+was not committed yet. S6 (`d6a8c25`, its draft 0.11), committed and published the same day, changes `scala-ee-http`
+only, and this experiment ran on it again (4.1). RESTEasy 7.0.5.Final with
 `resteasy-jackson2-provider` on Undertow 2.3.26.Final (`undertow-servlet`, XNIO 3.8.16), resolved offline from the local
 Coursier cache, which lacks two of its jars: Jackson core and databind run as 2.21.7 instead of 2.21.6, jboss-threads as
 3.9.2 (the version Undertow 2.4 pairs with the same XNIO) instead of 3.7.0.Final (`build.sbt`, `exp6Resteasy`).
@@ -25,12 +26,13 @@ Coursier cache, which lacks two of its jars: Jackson core and databind run as 2.
 | B-RS1 | **Parity**: 0.985 to 1.020 of RESTEasy over five rounds with 64 connections, 1.000 on average; the judged round of the first run missed 1.0 by 1.5 %, the second run's met it. The p99 is a third of RESTEasy's (670 to 733 µs against 1878 to 2527 µs), the p50 twice its (about 220 µs against 100): both are the containers' (4) |
 | B-RS2 | **Met**: 0.888 to 0.934 of the bare servlet on the same container, 0.920 on average; RESTEasy does 0.859 to 0.911 of Undertow's bare servlet (4) |
 | B-RS7 | **Missed**: 0.505 to 0.566 on Node.js (0.539), 0.656 to 0.699 for the `String` form. A request costs 44 µs against the bare servlet's 24: the adapter 8 (its UTF-8 encoding 4.8), the mapper 6.3, the REST layer 5 (4) |
+| On S6 | The same probe logs. The same verdicts, measured on the performance cores alone, where every ratio moves; S5 and S6 run in turn there are alike (4.1) |
 | Beside them | A `+` in a query is a space to RESTEasy and a `+` to RS0 (C59); RESTEasy writes `text/plain;charset=UTF-8`, RS0 `text/plain` (C60); the container drops a `HEAD` response's body on both platforms, which C20's automatic `HEAD` can rely on (C65); an empty body is 400 in RS0 and 500 in RESTEasy, which passes `null` to the method |
 
 Evidence: `docs/rs0/evidence/exp6/`: the summary of `exp6Check`, the three probe logs and RESTEasy's standard error;
 both load runs; the profiles of the REST servlet and the bare one on Node.js; the timing of Node.js's encoders; the
-half-close check on bare `node:http`; the checks of the other experiments after the server's change. Golden logs:
-`rs0/exp6/golden/`.
+half-close check on bare `node:http`; the checks of the other experiments after the server's change; the check and the
+load runs on S6, with S5 against S6 (4.1). Golden logs: `rs0/exp6/golden/`.
 
 ## 2. What ran
 
@@ -273,6 +275,67 @@ Windows put the processes on the efficiency cores of the hybrid processor at tim
 three to four times slower; the profiles ran pinned to the performance cores (processor affinity 0 to 15 of the shell
 that starts them). The load runs' rates on Node.js agree with the pinned ones, so they ran on the performance cores.
 
+### 4.1 On S6
+
+S6 (`d6a8c25`) changes `scala-ee-http` alone; `servlet-s6-jars.txt` lists the jars the runs below used. On this
+experiment's path every part of a response body passes the exchange's `writeBody`, which first asks whether a body
+transformation applies (`BodyTransform`, through which `EncodingHandler` compresses; none is set here). On the JVM a
+connection writes through a buffer of its own, 16 KiB as `BufferedOutputStream`'s was, which it gives up with its input
+buffer after a second idle, and a body read that times out is 408. Node.js's engine imports `node:https` besides
+`node:http`. TLS and the new handlers are not used.
+
+**The probes** give the same logs on S6 as on S5, byte for byte on both platforms (`exp6Check-summary-s6.txt`, whose
+title still names S5, as the build's string did when it ran).
+
+**The load** ran three ways. Ratios of throughput, every round of 64 connections:
+
+| Run | Processors | B-RS1 | B-RS2 | B-RS7 (`String`) | Bare servlets, ours / Undertow's | RS0 on the JVM, requests a second |
+|---|---|---|---|---|---|---|
+| 4: S5, not pinned, two runs | 28 | 0.985 to 1.020 | 0.888 to 0.934 | 0.505 to 0.566 (0.656 to 0.699) | 0.934 to 0.981 | 267,031 to 275,031 |
+| S6, pinned to the performance cores, two runs (`load-s6-pinned-1.md`, `-2.md`) | 16 | 1.112 to 1.145 | 0.827 to 0.860 | 0.486 to 0.558 (0.628 to 0.676) | 1.155 to 1.222 | 227,043 to 233,366 |
+| S6, not pinned (`load-s6-unpinned.md`) | 28, run on the efficiency cores | 1.198 to 1.299 | 0.825 to 0.844 | 0.527 to 0.562 (0.668 to 0.681) | 1.065 to 1.184 | 109,954 to 117,988 |
+
+Pinned to logical processors 0 to 15 (the affinity of the shell that starts the bench, which every process it starts
+inherits), every server on the JVM is slower than on all 28 and every ratio between them moves: RESTEasy and Undertow
+lose a quarter of their rate, Servlet's bare servlet 8 % and RS0 15 %. So B-RS1 rises and B-RS2 falls, and in these two
+runs the p99s move apart (RS0 959 to 1024 µs, RESTEasy 6229 to 8015). The servers on Node.js run about as fast as in 4,
+whose Node.js rows had run on the performance cores already, and B-RS7 stays where it was. The run that was not pinned,
+meant to repeat 4's setting on S6, ran on the efficiency cores, as the profiles once had (4): every server at a third to
+a half of its rate in 4 on the JVM and under a third on Node.js, RESTEasy and Undertow included. Its ratios compare with
+neither.
+
+**S5 against S6.** Whether B-RS2's fall from about 0.92 to about 0.84 is S6's or the processors' the runs above cannot
+tell, so S5 and S6 ran in turn in one session, pinned the same way, with the rows RS0 entity, RS0 `String`, the bare
+servlet and RESTEasy as a control, three rounds of 64 connections each. S5's jars were built from a `git archive` of
+`8e78ea4` outside Servlet's repository and put in place of S6's in the server's class path. Other sessions ran builds
+and benchmarks on the same machine meanwhile. One S6 run is left out whole (`ab-s6-2.md`): in two of its rounds one row
+ran at a third of its rate, in the third RESTEasy at three quarters, while another session's build, a native image
+among it, ran beside it. For the third pair `rs0/exp6-bench/ab.ps1` started
+each run only on a quiet machine and logged every other process above half a processor (`ab-foreign.txt`); a row during
+which one used more than two processors is left out, with the ratios of its round that use it (7 of the pair's 24
+rows). A fourth S6 run was dropped, to leave the machine to another benchmark. Means of the rounds kept
+(`ab-summary.mjs`, `ab-summary.txt`; the runs in `ab-s5-1.md` to `ab-s6-3.md`):
+
+| | S5, three runs | S6, two runs | S6 / S5 |
+|---|---|---|---|
+| RS0, entity, requests a second | 219,084 (8 rounds) | 229,960 (5) | 1.050 |
+| RS0, `String` | 235,984 (8) | 239,983 (6) | 1.017 |
+| The bare servlet | 266,811 (8) | 269,811 (5) | 1.011 |
+| RESTEasy, the control | 191,108 (8) | 193,082 (5) | 1.010 |
+| B-RS1: mean, median, range | 1.148, 1.161, 1.044 to 1.198 | 1.192, 1.195, 1.141 to 1.246 | |
+| B-RS2: mean, median, range | 0.821, 0.838, 0.742 to 0.862 | 0.852, 0.845, 0.809 to 0.909 | |
+
+**S6 costs nothing measurable here.** Its means are at or above S5's in every row: by 1 to 2 %, as the control's, and
+in RS0's entity row by 5 %, within the spread of S5's rounds (198,158 to 234,386). The two runs with the log
+agree most closely: RS0 at 233,576 and 227,282 requests a second in S5's rounds 2 and 3, at 232,023 and 233,517 in
+S6's. B-RS2's fall is the processors': S5 shows it as well. The budgets judge on S6 as on S5: B-RS1 met, B-RS2 met,
+B-RS7 missed. On the performance cores alone B-RS2's margin is a few hundredths: single rounds fall below 0.8, the mean
+of a run's three rounds, which C67 judges, does not (0.808 at the lowest).
+
+Re-run: `sbt exp6Load` once, for its argument files; then, in PowerShell, `rs0/exp6-bench/ab.ps1 -OlderArgs <file>
+-Java <java>`, and `node rs0/exp6-bench/ab-summary.mjs rs0/target/rs0/exp6 rs0/target/rs0/exp6/ab-foreign.txt <runs>`.
+The first two pairs ran before the script logged other processes.
+
 ## 5. A-RS9 and XR-RS1
 
 12.2's table, row by row, on S5:
@@ -331,7 +394,8 @@ experiment 7's C44 to C50 and experiment 3's C51 to C58:
   its POMs name (the heading).
 * The load runs on one machine, the load generator beside the servers, as Servlet's own budgets are measured. Only HTTP/1.1
   without TLS.
-* S5, not S6: S6 changes `scala-ee-http` alone (HTTPS listeners), which this experiment does not use.
+* The figures of 4 are S5's. On S6 the probes ran again, and the load only on the performance cores, where the JVM's
+  ratios differ from the runs on all 28 processors; S5 against S6 is measured there alone (4.1).
 * The profile gives a sample to the class the linker wrote its function in; `fullLinkJS` inlines small methods across
   classes, so a layer's share is approximate, to a few tenths of a microsecond. It covers the warm-up as well, and its
   microseconds assume the server busy throughout, which a single thread under 64 connections is.
