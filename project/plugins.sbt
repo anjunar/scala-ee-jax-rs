@@ -3,3 +3,5 @@
 // From the local Ivy repository until the family is on Maven Central.
 addSbtPlugin("com.anjunar"  % "sbt-scala-ee-reflection" % "1.0.0")
 addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0")
+// RS4: the CDI module's tests and the broken project use CDI's plugin (cdiApplication, cdiValidate, cdiProxyShapes).
+addSbtPlugin("com.anjunar"  % "sbt-scala-ee-cdi" % "1.0.0-SNAPSHOT")

@@ -1,0 +1,20 @@
+  BlogPosts: a bean, scope @Dependent
+  NotFoundMapper: a bean, scope @Singleton
+  RequestLog: a bean, scope @Singleton
+  Stats: a bean, scope @Singleton
+  invokers: 5
+  UriInfo: a synthetic bean, scope @RequestScoped
+  HttpHeaders: a synthetic bean, scope @RequestScoped
+  Request: a synthetic bean, scope @RequestScoped
+  SecurityContext: a synthetic bean, scope @RequestScoped
+  problems: none
+  GET /posts/{id} BlogPosts.read
+  PUT /posts/{id} BlogPosts.rename
+  GET /posts/slow BlogPosts.slow
+  POST /posts/gate BlogPosts.open
+  GET /stats Stats.count
+  instance: from the instance factory; call: CDI's invoker
+  instance: from the instance factory; call: CDI's invoker
+  instance: from the instance factory; call: CDI's invoker
+  instance: from the instance factory; call: CDI's invoker
+  instance: from the instance factory; call: CDI's invoker

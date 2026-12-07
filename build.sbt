@@ -218,17 +218,96 @@ lazy val servletTests = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
   .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true, scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.CommonJSModule))))
 
+
+// RS4 (12.3): the CDI module, on CDI's API from the local Ivy repository until the family is on Maven Central. The client
+// proxies of the request-scoped context beans are generated here, so that an application registers no shapes of its own.
+lazy val cdiV = "1.0.0-SNAPSHOT"
+
+lazy val cdi = projectMatrix
+  .in(file("cdi"))
+  .withId("cdi")
+  .dependsOn(servlet)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name                  := "scala-ee-jax-rs-cdi",
+    libraryDependencies   += "com.anjunar" %% "scala-ee-cdi-api" % cdiV,
+    reflectionScope       := ReflectionScope.Annotated,
+    reflectionProxyShapes := Seq(
+      "com.anjunar.scalaee.rs.cdi.CurrentRestRequest",
+      "com.anjunar.scalaee.rs.core.UriInfo",
+      "com.anjunar.scalaee.rs.core.HttpHeaders",
+      "com.anjunar.scalaee.rs.core.Request",
+      "com.anjunar.scalaee.rs.core.SecurityContext",
+      "com.anjunar.scalaee.rs.container.ResourceInfo"
+    ).map(Seq(_))
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+/** CDI's container on the compile class path: Scala.js links Compile's class path (XR-RS2, second point). */
+lazy val cdiRuntimeInCompile = libraryDependencies ~= (_.map(m => if (m.name == "scala-ee-cdi-runtime") m.withConfigurations(None) else m))
+
+// RS4's CDI conformance (cdiCheck): an application of CDI's through Servlet's test kit and its CDI integration, on HotSpot,
+// a native image without metadata and Node.js (JavaScript, WebAssembly), compared with cdi-tests/golden/. Not published.
+lazy val cdiTests = projectMatrix
+  .in(file("cdi-tests"))
+  .withId("cdiTests")
+  .dependsOn(cdi)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    name                := "scala-ee-jax-rs-cdi-tests",
+    notPublished,
+    reflectionScope     := ReflectionScope.All,
+    cdiApplication      := true,
+    cdiRuntimeInCompile,
+    cdiProxyShapes      := Seq(Seq("com.anjunar.scalaee.rs.tests.cdi.Work")),
+    libraryDependencies ++= Seq("com.anjunar" %% "scala-ee-servlet-cdi" % servletV, "com.anjunar" %% "scala-ee-servlet-testkit" % servletV),
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.cdi.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true, run / javaOptions += "-Dstdout.encoding=UTF-8"))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true, scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.CommonJSModule))))
+
+lazy val cdiTestsWasm = project
+  .in(file("cdi-tests-wasm"))
+  .dependsOn(cdiTests.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+  .settings(ScalaEeCdiPlugin.signatureSkeletons)
+  .settings(
+    name                := "scala-ee-jax-rs-cdi-tests-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.cdi.Main"),
+    wasmLinking
+  )
+
+// Wrong on purpose (12.3, 18.2 RS4): a resource method whose @PathParam names no template variable. Not in the root
+// aggregate, whose build would fail with it; cdiValidateCheck runs its cdiValidate and expects it to fail.
+lazy val cdiBroken = project
+  .in(file("cdi-broken"))
+  .dependsOn(cdi.jvm(scalaV))
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    name            := "scala-ee-jax-rs-cdi-broken",
+    scalaVersion    := scalaV,
+    notPublished,
+    reflectionScope := ReflectionScope.All,
+    cdiApplication  := true
+  )
+
+lazy val cdiCheck         = taskKey[Unit]("RS4: the CDI module's conformance program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with cdi-tests/golden/.")
+lazy val cdiValidateCheck = taskKey[Unit]("RS4: cdiValidate of cdi-broken fails with the resource method's problem as a CDI deployment problem.")
+
 lazy val servletCheck = taskKey[Unit]("RS4: the REST servlet behind SeBootstrap on the JVM's engine and on Node's, probed over sockets, compared with servlet-tests/golden/.")
 
 lazy val serverCheck = taskKey[Unit]("The server's conformance program on HotSpot, as a native image and on Node.js (JavaScript, WebAssembly), compared with server-tests/golden/.")
 
 lazy val clientCheck = taskKey[Unit]("The client against client-tests/server.mjs on HotSpot, as a native image, on Node.js (JavaScript, WebAssembly) and in a headless browser, compared with client-tests/golden/.")
 
-lazy val product = Seq(api, common, client, server, json, jsonMapper, servlet)
+lazy val product = Seq(api, common, client, server, json, jsonMapper, servlet, cdi)
 
 lazy val root = project
   .in(file("."))
-  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm))*)
+  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ cdiTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm, cdiTestsWasm))*)
   .settings(
     // Not the server module's name: sbt 2 derives the output directory from it.
     name := "scala-ee-jax-rs-root",
@@ -263,6 +342,40 @@ lazy val root = project
         else { log.info(s"servletCheck: $host identical to its golden file (${text.linesIterator.count(_.startsWith("==="))} scenarios)"); None }
       }
       if (failed.nonEmpty) sys.error(s"servletCheck failed on ${failed.mkString(", ")}")
+    },
+    cdiCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val base    = (ThisBuild / baseDirectory).value
+      val jvmCp   = (cdiTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (cdiTests.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir   = (cdiTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (cdiTestsWasm / Compile / fastLinkJS).value
+      val wasmDir = (cdiTestsWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.rs.tests.cdi.Main",
+        Seq("js-javascript" -> jsDir / "main.js", "js-wasm" -> wasmDir / "main.mjs"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        base / "cdi-tests" / "golden",
+        base / "target" / "conformance" / "cdi",
+        streams.value.log,
+        title = "Scala EE JAX-RS CDI conformance (12.3): the CDI module through Servlet's test kit and CDI integration, on four hosts, compared with cdi-tests/golden/"
+      )
+    },
+    cdiValidateCheck := Def.uncached {
+      val log    = streams.value.log
+      val result = (cdiBroken / cdiValidate).result.value
+      val out    = (ThisBuild / baseDirectory).value / "target" / "conformance" / "cdi-validate" / "result.txt"
+      result match {
+        case Result.Value(problems) => sys.error("cdiValidateCheck: cdiValidate of cdi-broken passed: " + problems.mkString("; "))
+        case Result.Inc(inc) =>
+          val text     = Incomplete.allExceptions(inc).map(_.getMessage).mkString("\n")
+          val expected = Seq("Broken.read", "'missing'")
+          IO.write(out, text + "\n")
+          val missing = expected.filterNot(text.contains)
+          if (missing.nonEmpty) sys.error("cdiValidateCheck: cdiValidate failed, but without " + missing.mkString(", ") + "; see " + out)
+          log.info(s"[cdi] cdiValidate of cdi-broken fails as expected, with the resource method's problem ($out)")
+      }
     },
     serverCheck := Def.uncached {
       val conv    = fileConverter.value
