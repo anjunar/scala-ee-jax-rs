@@ -236,6 +236,9 @@ private[servlet] final class ServletExchange(
     def send(status: Int, headers: Seq[(String, String)], body: Array[Byte]): Unit =
       writeHead(status, headers, Some(body.length.toLong))
       if body.nonEmpty then servletResponse.outputStream.write(body)
+      // A HEAD names the GET's length and sends no body: the head is committed now, with that length (F-RS4-8). Ended
+      // without a body and uncommitted, the container would write `Content-Length: 0` (Servlet's `endExchange`).
+      else if headers.exists(_._1 == "content-length") then servletResponse.flushBuffer()
       finish()
 
     def open(status: Int, headers: Seq[(String, String)]): OutputStream =

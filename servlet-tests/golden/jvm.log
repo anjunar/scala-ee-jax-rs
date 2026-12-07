@@ -9,7 +9,7 @@ GET /api/echo?q=a%20b+c: 200 content-type=text/plain;charset=UTF-8 content-lengt
   body q=a b c x-two=one language=de-CH, en;q=0.5
 GET /api/echo: 200 content-type=text/plain;charset=UTF-8 content-length=21 x-content-type-options=nosniff
   body q=- x-two= language=-
-HEAD /api/echo/x: 200 content-type=text/plain;charset=UTF-8 content-length=0 x-content-type-options=nosniff
+HEAD /api/echo/x: 200 content-type=text/plain;charset=UTF-8 content-length=44 x-content-type-options=nosniff
   no body
   bytes after the response: 0
 GET /api/security: 200 content-type=text/plain;charset=UTF-8 content-length=40 x-content-type-options=nosniff
