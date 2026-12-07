@@ -1,0 +1,10 @@
+GET /api/n/x: 200 content-type=text/plain content-length=9 x-content-type-options=nosniff
+  body literal x
+GET /api/n/./x: 404 content-type=application/json content-length=48 x-content-type-options=nosniff
+  body {"status":404,"detail":"no resource for /n/./x"}
+GET /api/n/../n/x: 404 content-type=application/json content-length=51 x-content-type-options=nosniff
+  body {"status":404,"detail":"no resource for /n/../n/x"}
+GET /api/./n/x: 404 content-type=application/json content-length=48 x-content-type-options=nosniff
+  body {"status":404,"detail":"no resource for /./n/x"}
+GET /api/n/x/: 200 content-type=text/plain content-length=9 x-content-type-options=nosniff
+  body literal x

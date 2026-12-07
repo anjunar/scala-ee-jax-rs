@@ -1,0 +1,18 @@
+GET /api/n/%78: 404 content-type=application/json content-length=48 x-content-type-options=nosniff
+  body {"status":404,"detail":"no resource for /n/%78"}
+GET /api/p/%c3%a4: 200 content-type=text/plain content-length=6 x-content-type-options=nosniff
+  body v=[ä]
+GET /api/p/%C3%A4: 200 content-type=text/plain content-length=6 x-content-type-options=nosniff
+  body v=[ä]
+GET /api/p/a%2Fb: 400 content-length=0
+  no body
+GET /api/p/a%2fb: 400 content-length=0
+  no body
+GET /api/p/a%20b: 200 content-type=text/plain content-length=7 x-content-type-options=nosniff
+  body v=[a b]
+GET /api/p/a+b: 200 content-type=text/plain content-length=7 x-content-type-options=nosniff
+  body v=[a+b]
+GET /api/p/%7e: 200 content-type=text/plain content-length=5 x-content-type-options=nosniff
+  body v=[~]
+GET /api/p/%zz: 400 content-length=0
+  no body

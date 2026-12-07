@@ -1,0 +1,5 @@
+B-RS1 throughput: 1,020 of RESTEasy on Undertow (proposal: at least 1.0): met
+B-RS1 p99: 670 µs against 2040 µs (proposal: no worse): met
+B-RS2 throughput: 0,926 of the bare servlet on the same container (proposal: at least 0.8): met
+B-RS7 throughput: 0,538 of the bare servlet on Node.js (proposal: at least 0.8): MISSED
+errors: none

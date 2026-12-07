@@ -31,9 +31,13 @@
 //   budget        B-RS5: their deployment on its own and inside CDI's bootstrap; HotSpot, native image and Node.js
 //                 (budgetCheck), `bench <phase> <n>` as its arguments times one phase (budget/bench.mjs).
 //   size-server*  B-RS6: the server's programs whose bundles serverSizeReport measures.
+//   exp6          experiment 6: the REST layer as a servlet on Scala EE Servlet (S5) on the JVM's engine and on Node's;
+//                 exp6/probe.mjs sends it the floor's requests over sockets (exp6Check).
+//   exp6-resteasy the same application on RESTEasy 7.0.5 as a servlet on Undertow (JVM, from the local Coursier cache).
+//   exp6-bench    B-RS1, B-RS2 and B-RS7: Servlet's load generator against the servers of both (exp6Load).
 //
-// Consumes Scala EE Reflection 1.0.0, Scala EE Property 1.0.0-SNAPSHOT and, for experiment 3, Scala EE CDI
-// 1.0.0-SNAPSHOT from the local Ivy repository.
+// Consumes Scala EE Reflection 1.0.0, Scala EE Property 1.0.0-SNAPSHOT, for experiment 3 Scala EE CDI 1.0.0-SNAPSHOT and
+// for experiment 6 Scala EE Servlet 1.0.0-SNAPSHOT from the local Ivy repository.
 
 import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
 
@@ -380,6 +384,69 @@ lazy val sizeServerFirst  = sizeProject("serverFirst", server.js(scalaV), budget
 lazy val sizeServerApp    = sizeProject("serverApp", server.js(scalaV), budgetApp.js(scalaV))
 lazy val serverSizeReport = taskKey[Unit]("B-RS6: the server programs of size/, fullLinkJS, raw and gzip; the cost per resource class and per resource method.")
 
+// Experiment 6, the floor: the REST layer as a servlet on Scala EE Servlet (S5, 1.0.0-SNAPSHOT from the local Ivy
+// repository) on the JVM's engine and on Node's, CommonJS because the container's Node engine imports node:http.
+lazy val servletV = "1.0.0-SNAPSHOT"
+
+lazy val exp6 = projectMatrix
+  .in(file("exp6"))
+  .withId("exp6")
+  .dependsOn(server)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name                := "rs0-exp6",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    libraryDependencies += "com.anjunar" %% "scala-ee-servlet" % servletV,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp6.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(
+    scalaJSUseMainModuleInitializer := true,
+    scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.CommonJSModule)),
+    Compile / fullLinkJS / scalaJSLinkerConfig ~= (_.withSemantics(_.optimized))
+  ))
+
+// RESTEasy 7.0.5 as a servlet on Undertow's servlet module, the same application in Java (JVM only). Resolved from the
+// local Coursier cache: start sbt with COURSIER_MODE=offline, so that a missing artifact fails instead of downloading.
+lazy val exp6Resteasy = project
+  .in(file("exp6-resteasy"))
+  .settings(
+    name             := "rs0-exp6-resteasy",
+    notPublished,
+    crossPaths       := false,
+    autoScalaLibrary := false,
+    javacOptions ++= Seq("-encoding", "UTF-8"),
+    libraryDependencies ++= Seq(
+      "org.jboss.resteasy" % "resteasy-undertow"          % "7.0.5.Final",
+      "org.jboss.resteasy" % "resteasy-jackson2-provider" % "7.0.5.Final"
+    ),
+    // The cache holds the POMs of jackson-core and jackson-databind 2.21.6 and of jboss-threads 3.7.0.Final but not
+    // their jars (jackson-core's missing jar drops out of the class path without an error): the next versions it has
+    // instead, a patch release of the same Jackson line, and the jboss-threads that Undertow 2.4 pairs with the same
+    // XNIO 3.8.16.
+    dependencyOverrides ++= Seq(
+      "com.fasterxml.jackson.core" % "jackson-core"     % "2.21.7",
+      "com.fasterxml.jackson.core" % "jackson-databind" % "2.21.7",
+      "org.jboss.threads"          % "jboss-threads"    % "3.9.2"
+    ),
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp6.resteasy.Serve")
+  )
+
+// The load for B-RS1, B-RS2 and B-RS7: Servlet's load generator, copied, and the servers as child processes.
+lazy val exp6Bench = project
+  .in(file("exp6-bench"))
+  .settings(name := "rs0-exp6-bench", notPublished, scalaVersion := scalaV, Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp6.bench.Bench"))
+
+lazy val exp6Check = taskKey[Unit]("Experiment 6: exp6/probe.mjs against the REST servlet on Scala EE Servlet on HotSpot and Node.js, compared with exp6/golden/; RESTEasy on Undertow beside them (resteasy.log).")
+lazy val exp6Load  = taskKey[Unit]("Experiment 6: B-RS1, B-RS2 and B-RS7 with exp6-bench (about 10 minutes); the results go to target/rs0/exp6/bench.")
+
+/** The argument file of a JVM program: its class path and main class, as Conformance writes them. */
+def argFile(f: File, classpath: Seq[File], mainClass: String): File = {
+  IO.write(f, Seq("-cp", classpath.map(_.getAbsolutePath).mkString(java.io.File.pathSeparator), mainClass).map(a => "\"" + a.replace("\\", "\\\\") + "\"").mkString("\n"))
+  f
+}
+
 /** Bytes of a file once gzipped (java.util.zip, default level). */
 def gzipSize(f: File): Long = {
   val bytes = new java.io.ByteArrayOutputStream
@@ -395,7 +462,7 @@ lazy val exp8Check = taskKey[Unit]("Experiment 8: the client against exp8/server
 
 lazy val root = project
   .in(file("."))
-  .aggregate((json.projectRefs ++ mapper.projectRefs ++ core.projectRefs ++ server.projectRefs ++ clientMapper.projectRefs ++ exp1.projectRefs ++ exp8.projectRefs ++ matching.projectRefs ++ exp5.projectRefs ++ exp4.projectRefs ++ exp7.projectRefs ++ exp3.projectRefs ++ budgetApp.projectRefs ++ budget.projectRefs ++ Seq[ProjectReference](exp1Wasm, exp8Wasm, exp4Wasm, exp7Wasm, exp3Wasm, budgetFirst))*)
+  .aggregate((json.projectRefs ++ mapper.projectRefs ++ core.projectRefs ++ server.projectRefs ++ clientMapper.projectRefs ++ exp1.projectRefs ++ exp8.projectRefs ++ matching.projectRefs ++ exp5.projectRefs ++ exp4.projectRefs ++ exp7.projectRefs ++ exp3.projectRefs ++ budgetApp.projectRefs ++ budget.projectRefs ++ exp6.projectRefs ++ Seq[ProjectReference](exp1Wasm, exp8Wasm, exp4Wasm, exp7Wasm, exp3Wasm, budgetFirst, exp6Resteasy, exp6Bench))*)
   .settings(
     name := "rs0",
     notPublished,
@@ -640,6 +707,51 @@ lazy val root = project
         log,
         title = "RS0 budget B-RS5 (docs/ARCHITECTURE.md 15.2): the deployment of the application's 486 resource methods on three targets, compared with budget/golden/"
       )
+    },
+    exp6Check := Def.uncached {
+      val log      = streams.value.log
+      val conv     = fileConverter.value
+      val base     = (ThisBuild / baseDirectory).value
+      val out      = base / "target" / "rs0" / "exp6"
+      val oursCp   = (exp6.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val easyCp   = (exp6Resteasy / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _        = (exp6.js(scalaV) / Compile / fullLinkJS).value
+      val jsDir    = (exp6.js(scalaV) / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      IO.createDirectory(out)
+      val java     = (file(sys.props("java.home")) / "bin" / "java").getAbsolutePath
+      val ours     = argFile(out / "exp6-jvm.args", oursCp, "com.anjunar.scalaee.rs.rs0.exp6.Main")
+      val easy     = argFile(out / "exp6-resteasy.args", easyCp, "com.anjunar.scalaee.rs.rs0.exp6.resteasy.Serve")
+      val probe    = (base / "exp6" / "probe.mjs").getAbsolutePath
+      Conformance.runCommands(
+        Seq(
+          "jvm"           -> Seq("node", probe, java, "@" + ours.getAbsolutePath, "serve", "all"),
+          "js-javascript" -> Seq("node", probe, "node", (jsDir / "main.js").getAbsolutePath, "serve", "all")
+        ),
+        base / "exp6" / "golden",
+        out,
+        log,
+        title = "RS0 experiment 6 (docs/ARCHITECTURE.md 18.1): the REST layer as a servlet on Scala EE Servlet (S5), probed over sockets on HotSpot and Node.js, compared with exp6/golden/",
+        aside = Seq("resteasy" -> Seq("node", probe, java, "-Dorg.jboss.logging.provider=jdk", "@" + easy.getAbsolutePath, "serve", "all"))
+      )
+    },
+    exp6Load := Def.uncached {
+      val log      = streams.value.log
+      val conv     = fileConverter.value
+      val base     = (ThisBuild / baseDirectory).value
+      val out      = base / "target" / "rs0" / "exp6"
+      val oursCp   = (exp6.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val easyCp   = (exp6Resteasy / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val benchCp  = (exp6Bench / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _        = (exp6.js(scalaV) / Compile / fullLinkJS).value
+      val jsDir    = (exp6.js(scalaV) / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      IO.createDirectory(out)
+      val ours     = argFile(out / "exp6-jvm.args", oursCp, "com.anjunar.scalaee.rs.rs0.exp6.Main")
+      val easy     = argFile(out / "exp6-resteasy.args", easyCp, "com.anjunar.scalaee.rs.rs0.exp6.resteasy.Serve")
+      val driver   = argFile(out / "exp6-bench.args", benchCp, "com.anjunar.scalaee.rs.rs0.exp6.bench.Bench")
+      val java     = (file(sys.props("java.home")) / "bin" / "java").getAbsolutePath
+      val command  = Seq(java, "@" + driver.getAbsolutePath, (out / "bench").getAbsolutePath, ours.getAbsolutePath, easy.getAbsolutePath, (jsDir / "main.js").getAbsolutePath)
+      val code     = scala.sys.process.Process(command).!(scala.sys.process.ProcessLogger(l => log.info(l), l => log.warn(l)))
+      if (code != 0) sys.error(s"exp6Load: the bench exited with $code")
     },
     exp8Check := Def.uncached {
       val log     = streams.value.log

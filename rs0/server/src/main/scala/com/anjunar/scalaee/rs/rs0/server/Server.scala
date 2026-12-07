@@ -419,7 +419,8 @@ final class RestApplication(registry: ClassRegistry, mapper: JsonMapper, glue: G
       if body.isEmpty then Nil
       // A type the result or a mapper set is kept (a problem document's, for one).
       else if response.headers.exists((n, _) => n.equalsIgnoreCase("Content-Type")) then Nil
-      else if response.entity.isInstanceOf[String] then Seq("Content-Type" -> "text/plain")
+      // Experiment 6: a String takes the matched method's first @Produces (Spec 3.8), text/plain without one.
+      else if response.entity.isInstanceOf[String] then Seq("Content-Type" -> Option(context.matched).flatMap(_.nn.produces.headOption).getOrElse("text/plain"))
       else if response.entity.isInstanceOf[Json] then Seq("Content-Type" -> "application/json")
       else Seq("Content-Type" -> Option(context.matched).flatMap(_.nn.produces.headOption).getOrElse("application/json"))
     new RsResponse(response.status, (response.headers ++ produced).toVector, body)

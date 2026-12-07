@@ -1,0 +1,4 @@
+GET /a%70i/n/x: 404 content-type=text/plain content-length=67
+  body the request's path does not start with the servlet's prefix as sent
+GET /API/n/x: 404 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a d0ba35b0

@@ -240,6 +240,39 @@ object Conformance {
     if (failures > 0) sys.error(s"conformance check failed; see ${out / "summary.txt"}")
   }
 
+  /** Experiment 6: programs that are whole commands (a client that starts the server it talks to), each one's log
+    * compared with the golden files; `aside` runs further commands whose logs are kept for comparison by hand (another
+    * implementation), with the lines in which each differs from the first program's counted.
+    */
+  def runCommands(commands: Seq[(String, Seq[String])], golden: File, out: File, log: Logger, title: String,
+                  aside: Seq[(String, Seq[String])] = Nil): Unit = {
+    IO.createDirectory(out)
+    val update  = sys.env.get("SCALA_EE_UPDATE_GOLDEN").exists(_.nonEmpty)
+    val runs    = commands.map { case (label, command) => label -> exec(label, command, out, log) }
+    val others  = aside.map { case (label, command) => label -> exec(label, command, out, log) }
+    val summary = mutable.ArrayBuffer.empty[String]
+    summary += title
+    val javaExe = file(sys.props("java.home")) / "bin" / "java"
+    summary += s"java: ${tool(Seq(javaExe.getAbsolutePath, "-version")).replace("\"", "")}; node: ${tool(Seq("node", "--version"))}"
+    var failures = 0
+    for ((label, lines) <- runs) {
+      val (s, f) = compare(label, lines, golden, update)
+      summary ++= s
+      failures += f
+    }
+    val identical = runs.tail.collect { case (l, lines) if lines == runs.head._2 => l }
+    summary += s"raw output identical to ${runs.head._1}'s: ${if (identical.isEmpty) "none" else identical.mkString(", ")}"
+    for ((label, lines) <- others) {
+      val reference = runs.head._2
+      val differing = (0 until math.max(reference.size, lines.size)).count(i => reference.lift(i) != lines.lift(i))
+      summary += s"$label (not compared with the golden files): ${lines.size} lines, $differing differ from ${runs.head._1}'s; see $label.log"
+    }
+    summary += (if (failures == 0) "result: PASS" else s"result: FAIL ($failures differences)")
+    IO.write(out / "summary.txt", summary.mkString("", "\n", "\n"), UTF_8)
+    summary.foreach(l => log.info("[conformance] " + l))
+    if (failures > 0) sys.error(s"conformance check failed; see ${out / "summary.txt"}")
+  }
+
   def runNative(executable: File, golden: File, out: File, log: Logger, title: String = "Scala Native link check (Q-P14)"): Unit = {
     IO.createDirectory(out)
     val lines    = exec("scala-native", Seq(executable.getAbsolutePath), out, log)

@@ -1,0 +1,10 @@
+POST /api/posts (the entity of GET): 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a ceed798d
+POST /api/posts (the entity of GET, chunked): 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a ceed798d
+POST /api/posts (text/plain): 415 content-type=application/json content-length=48 x-content-type-options=nosniff
+  body {"status":415,"detail":"unsupported media type"}
+POST /api/posts (an empty body): 400 content-type=application/json content-length=48 x-content-type-options=nosniff
+  body {"status":400,"detail":"the entity is not JSON"}
+POST /api/posts (100 KiB of spaces): 413 content-type=text/plain content-length=35
+  body the body is longer than 65536 bytes

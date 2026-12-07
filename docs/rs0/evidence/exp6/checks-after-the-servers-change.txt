@@ -1,0 +1,50 @@
+[info] [conformance] RS0 experiment 5 (docs/ARCHITECTURE.md 18.1): the corpus of matching through the reference and the tree on two targets, compared with exp5/golden/
+[info] [conformance] jvm: 35 scenarios (0 with per-platform golden files), 2225 lines, identical to the golden files
+[info] [conformance] js-javascript: 35 scenarios (0 with per-platform golden files), 2225 lines, identical to the golden files
+[info] [conformance] result: PASS
+[info] [conformance] RS0 experiment 4 (docs/ARCHITECTURE.md 18.1): stages that wait, on four targets, compared with exp4/golden/
+[info] [conformance] jvm: 12 scenarios (3 with per-platform golden files), 343 lines, identical to the golden files
+[info] [conformance] js-javascript: 12 scenarios (3 with per-platform golden files), 284 lines, identical to the golden files
+[info] [conformance] js-wasm: 12 scenarios (3 with per-platform golden files), 327 lines, identical to the golden files
+[info] [conformance] native-image: 12 scenarios (3 with per-platform golden files), 343 lines, identical to the golden files
+[info] [conformance] result: PASS
+[info] [conformance] RS0 experiment 7 (docs/ARCHITECTURE.md 18.1): the mapper's glue on four targets, its log per scenario compared with exp7/golden/
+[info] [conformance] jvm: 6 scenarios (0 with per-platform golden files), 107 lines, identical to the golden files
+[info] [conformance] js-javascript: 6 scenarios (0 with per-platform golden files), 107 lines, identical to the golden files
+[info] [conformance] js-wasm: 6 scenarios (0 with per-platform golden files), 107 lines, identical to the golden files
+[info] [conformance] native-image: 6 scenarios (0 with per-platform golden files), 107 lines, identical to the golden files
+[info] [conformance] result: PASS
+[info] [conformance] RS0 experiment 3, the broken deployment at run time: the bootstrap's problems on two targets, compared with exp3-broken/golden/
+[info] [conformance] jvm: 3 scenarios (0 with per-platform golden files), 14 lines, identical to the golden files
+[info] [conformance] js-javascript: 3 scenarios (0 with per-platform golden files), 14 lines, identical to the golden files
+[info] [conformance] result: PASS
+[info] [conformance] RS0 experiment 3 (docs/ARCHITECTURE.md 18.1): the server on Scala EE CDI on four targets, its log per scenario compared with exp3/golden/
+[info] [conformance] jvm: 4 scenarios (0 with per-platform golden files), 221 lines, identical to the golden files
+[info] [conformance] js-javascript: 4 scenarios (0 with per-platform golden files), 221 lines, identical to the golden files
+[info] [conformance] js-wasm: 4 scenarios (0 with per-platform golden files), 221 lines, identical to the golden files
+[info] [conformance] native-image: 4 scenarios (0 with per-platform golden files), 221 lines, identical to the golden files
+[info] [conformance] result: PASS
+[info] [conformance] RS0 experiments 1 and 2 (docs/ARCHITECTURE.md 18.1): one program on four targets, its log per scenario compared with exp1/golden/
+[info] [conformance] jvm: 15 scenarios (1 with per-platform golden files), 220 lines, identical to the golden files
+[info] [conformance] js-javascript: 15 scenarios (1 with per-platform golden files), 220 lines, identical to the golden files
+[info] [conformance] js-wasm: 15 scenarios (1 with per-platform golden files), 220 lines, identical to the golden files
+[info] [conformance] native-image: 15 scenarios (1 with per-platform golden files), 220 lines, identical to the golden files
+[info] [conformance] result: PASS
+[info] [conformance] RS0 experiment 8 (docs/ARCHITECTURE.md 18.1): the client against exp8/server.mjs on five hosts, its log per scenario compared with exp8/golden/
+[info] [conformance] jvm: 18 scenarios (6 with per-platform golden files), 155 lines, identical to the golden files
+[info] [conformance] js-javascript: 18 scenarios (6 with per-platform golden files), 152 lines, identical to the golden files
+[info] [conformance] js-wasm: 18 scenarios (6 with per-platform golden files), 154 lines, identical to the golden files
+[info] [conformance] native-image: 18 scenarios (6 with per-platform golden files), 155 lines, identical to the golden files
+[info] [conformance] browser: 18 scenarios (6 with per-platform golden files), 152 lines, identical to the golden files
+[info] [conformance] result: PASS
+[info] [server-size] baseline: a line and a Future                807.18 KiB raw    128.86 KiB gzip
+[info] [server-size] the mapper alone, write and read            2349.46 KiB raw    352.05 KiB gzip
+[info] [server-size] server, no resource class                   2627.54 KiB raw    387.50 KiB gzip
+[info] [server-size] server, one class with one method           2632.25 KiB raw    387.94 KiB gzip
+[info] [server-size] server, 117 classes, one method each        3324.25 KiB raw    423.85 KiB gzip
+[info] [server-size] server, 117 classes, 486 methods            3830.55 KiB raw    453.21 KiB gzip
+[info] [server-size] the server's API and runtime without the mapper (none - mapper): 278.08 KiB raw, 35.45 KiB gzip
+[info] [server-size] the first resource class with one method (one - none): 4.72 KiB raw, 0.44 KiB gzip
+[info] [server-size] per resource class with its first method ((first - none) / 117): 5.95 KiB raw, 0.31 KiB gzip
+[info] [server-size] per further resource method ((app - first) / 369): 1.37 KiB raw, 0.08 KiB gzip
+[info] [server-size] the application's 117 classes and 486 methods (app - none): 1203.01 KiB raw, 65.71 KiB gzip

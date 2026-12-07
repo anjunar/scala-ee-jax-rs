@@ -1,0 +1,6 @@
+node v26.4.0, 1054 characters (pinned to the performance cores)
+TextEncoder.encode                                           0.414 µs
+Buffer.from(s, "utf8")                                       0.361 µs
+TextEncoder.encodeInto a reused Uint8Array                   0.053 µs
+TextEncoder.encode, then copied into a new Int8Array         0.488 µs
+a loop of charCodeAt into a new Int8Array (ASCII only)       1.477 µs

@@ -1,0 +1,88 @@
+=== exp6-entity
+GET /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a dc34eff4
+GET /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f/raw: 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a dc34eff4
+GET /bare/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a dc34eff4
+GET /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f?unused=1: 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a dc34eff4
+=== exp6-methods
+GET /api/posts/not-a-uuid: 404 content-type=application/json content-length=73 x-content-type-options=nosniff
+  body {"status":404,"detail":"path parameter 'id': 'not-a-uuid' is not a UUID"}
+DELETE /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 204 x-content-type-options=nosniff
+  no body
+PUT /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 405 content-type=application/json content-length=44 x-content-type-options=nosniff allow=DELETE, GET
+  body {"status":405,"detail":"method not allowed"}
+HEAD /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 405 content-type=application/json content-length=44 x-content-type-options=nosniff allow=DELETE, GET
+  no body
+  bytes after the response: 0
+GET /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f (Accept: text/html): 406 content-type=application/json content-length=40 x-content-type-options=nosniff
+  body {"status":406,"detail":"not acceptable"}
+GET /api/no/such: 404 content-type=application/json content-length=50 x-content-type-options=nosniff
+  body {"status":404,"detail":"no resource for /no/such"}
+=== exp6-bodies
+POST /api/posts (the entity of GET): 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a ceed798d
+POST /api/posts (the entity of GET, chunked): 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a ceed798d
+POST /api/posts (text/plain): 415 content-type=application/json content-length=48 x-content-type-options=nosniff
+  body {"status":415,"detail":"unsupported media type"}
+POST /api/posts (an empty body): 400 content-type=application/json content-length=48 x-content-type-options=nosniff
+  body {"status":400,"detail":"the entity is not JSON"}
+POST /api/posts (100 KiB of spaces): 413 content-type=text/plain content-length=35
+  body the body is longer than 65536 bytes
+=== exp6-async
+GET /api/async/30: 200 content-type=text/plain content-length=9 x-content-type-options=nosniff
+  body waited 30
+GET /api/async/0: 200 content-type=text/plain content-length=8 x-content-type-options=nosniff
+  body waited 0
+=== exp6-root-and-parameters
+GET /api: 200 content-type=text/plain content-length=4 x-content-type-options=nosniff
+  body root
+GET /api/: 200 content-type=text/plain content-length=4 x-content-type-options=nosniff
+  body root
+GET /api/lang?q=a%20b+c: 200 content-type=text/plain content-length=32 x-content-type-options=nosniff
+  body language=de-CH, en;q=0.5 q=a b+c
+GET /api/lang?q=a%2Bb: 200 content-type=text/plain content-length=16 x-content-type-options=nosniff
+  body language=- q=a+b
+=== exp6-c36-dots
+GET /api/n/x: 200 content-type=text/plain content-length=9 x-content-type-options=nosniff
+  body literal x
+GET /api/n/./x: 404 content-type=application/json content-length=48 x-content-type-options=nosniff
+  body {"status":404,"detail":"no resource for /n/./x"}
+GET /api/n/../n/x: 404 content-type=application/json content-length=51 x-content-type-options=nosniff
+  body {"status":404,"detail":"no resource for /n/../n/x"}
+GET /api/./n/x: 404 content-type=application/json content-length=48 x-content-type-options=nosniff
+  body {"status":404,"detail":"no resource for /./n/x"}
+GET /api/n/x/: 200 content-type=text/plain content-length=9 x-content-type-options=nosniff
+  body literal x
+=== exp6-c36-escapes
+GET /api/n/%78: 404 content-type=application/json content-length=48 x-content-type-options=nosniff
+  body {"status":404,"detail":"no resource for /n/%78"}
+GET /api/p/%c3%a4: 200 content-type=text/plain content-length=6 x-content-type-options=nosniff
+  body v=[ä]
+GET /api/p/%C3%A4: 200 content-type=text/plain content-length=6 x-content-type-options=nosniff
+  body v=[ä]
+GET /api/p/a%2Fb: 400 content-length=0
+  no body
+GET /api/p/a%2fb: 400 content-length=0
+  no body
+GET /api/p/a%20b: 200 content-type=text/plain content-length=7 x-content-type-options=nosniff
+  body v=[a b]
+GET /api/p/a+b: 200 content-type=text/plain content-length=7 x-content-type-options=nosniff
+  body v=[a+b]
+GET /api/p/%7e: 200 content-type=text/plain content-length=5 x-content-type-options=nosniff
+  body v=[~]
+GET /api/p/%zz: 400 content-length=0
+  no body
+=== exp6-half-close
+[per-platform]
+GET /api/async/30 (the client ends its side after the request): no response, 0 bytes, the connection closed by the server
+GET /api/async/0 (the client ends its side after the request): 200 content-type=text/plain content-length=8 x-content-type-options=nosniff
+  body waited 0
+=== exp6-prefix
+GET /a%70i/n/x: 404 content-type=text/plain content-length=67
+  body the request's path does not start with the servlet's prefix as sent
+GET /API/n/x: 404 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a d0ba35b0

@@ -1,0 +1,70 @@
+node v26.4.0; bare /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f; 64 connections, 3 s warm-up and 10 s measured
+load: 64 conns      39.507 req/s  p50  1596,0 µs  p90  1768,0 µs  p99   2117,0 µs  p99.9   2720,0 µs  max     5,1 ms  errors 0
+profile: 13.4 s sampled, 11.7 s not idle; a request takes 25.3 µs (1/rate), the µs below are its share
+
+time by the innermost layer of ours on the stack, share of the time not idle:
+   53.4 %   13.5 µs  in the servlet: V8 and Node.js below it (the response's write to the socket: writev, node:http)
+   19.5 %    4.9 µs  in the servlet: the container's request and response, called from the servlet
+   16.1 %    4.1 µs  outside the servlet: V8 and Node.js (the socket, node:http's parser and events, garbage collection)
+   10.4 %    2.6 µs  outside the servlet: the container (parsing, dispatch, finishing the response)
+    0.4 %    0.1 µs  in the servlet: the bare servlet's own code
+    0.1 %    0.0 µs  in the servlet: the mapper writes the entity
+    0.1 %    0.0 µs  outside the servlet: other Scala.js code (the scheduler, futures)
+    0.0 %    0.0 µs  in the servlet: the application (the resource method, the filter)
+
+self time by origin, share of the time not idle:
+   46.3 %   11.7 µs  V8 and Node.js native code
+   17.2 %    4.3 µs  Node.js: its own JavaScript (node:http, streams, net)
+   10.9 %    2.8 µs  Scala.js: other
+   10.2 %    2.6 µs  Servlet: the HTTP core and its Node.js engine
+    5.0 %    1.3 µs  V8: (program)
+    4.2 %    1.1 µs  Servlet: the container
+    3.2 %    0.8 µs  the Scala library
+    1.0 %    0.3 µs  other java.* (strings, collections, charsets, streams)
+    1.0 %    0.3 µs  V8: garbage collection
+    0.5 %    0.1 µs  Scala.js: outside a class (helpers)
+    0.4 %    0.1 µs  the adapter and the application (exp6)
+    0.1 %    0.0 µs  Reflection
+    0.0 %    0.0 µs  the mapper, the JSON layer and Property
+
+the 40 functions with the most self time, share of the time not idle:
+   45.1 %   11.4 µs  writev 
+    7.4 %    1.9 µs  $ac_B O
+    5.0 %    1.3 µs  (program) 
+    2.0 %    0.5 µs  (anonymous) Lcom_anjunar_scalaee_http_internal_Ascii$
+    1.8 %    0.5 µs  (anonymous) Lcom_anjunar_scalaee_http_internal_node_Bytes$
+    1.8 %    0.5 µs  writevGeneric node:internal/stream_base_commons
+    1.6 %    0.4 µs  (anonymous) O
+    1.0 %    0.3 µs  (anonymous) Lcom_anjunar_scalaee_http_internal_node_NodeScheduler
+    1.0 %    0.3 µs  $p_Lcom_anjunar_scalaee_servlet_container_internal_Text$__isCharset__T__Z Lcom_anjunar_scalaee_servlet_container_internal_Text$
+    1.0 %    0.3 µs  (garbage collector) 
+    0.9 %    0.2 µs  nextTick node:internal/process/task_queues
+    0.8 %    0.2 µs  (anonymous) Lcom_anjunar_scalaee_servlet_container_internal_ContainerResponse
+    0.7 %    0.2 µs  matchHeader node:_http_outgoing
+    0.7 %    0.2 µs  $p_Lcom_anjunar_scalaee_http_HeaderMap__check__T__T__V Lcom_anjunar_scalaee_http_HeaderMap
+    0.7 %    0.2 µs  wrapSafe node:internal/modules/cjs/loader
+    0.6 %    0.2 µs  parserOnIncoming node:_http_server
+    0.6 %    0.2 µs  (anonymous) Lcom_anjunar_scalaee_http_internal_Connectors$
+    0.5 %    0.1 µs  processTicksAndRejections node:internal/process/task_queues
+    0.5 %    0.1 µs  remove node:internal/linkedlist
+    0.5 %    0.1 µs  _storeHeader node:_http_outgoing
+    0.5 %    0.1 µs  createWriteWrap node:internal/stream_base_commons
+    0.5 %    0.1 µs  resOnFinish node:_http_server
+    0.5 %    0.1 µs  (anonymous) Lcom_anjunar_scalaee_http_internal_RequestTarget$
+    0.5 %    0.1 µs  parserOnHeadersComplete node:_http_common
+    0.4 %    0.1 µs  emit node:events
+    0.4 %    0.1 µs  checkIsHttpToken node:_http_common
+    0.4 %    0.1 µs  $c_Lcom_anjunar_scalaee_http_HttpServerExchange Lcom_anjunar_scalaee_http_HttpServerExchange
+    0.4 %    0.1 µs  (anonymous) Lcom_anjunar_scalaee_servlet_container_internal_Text$
+    0.4 %    0.1 µs  _addListener node:events
+    0.4 %    0.1 µs  (anonymous) Lcom_anjunar_scalaee_rs_rs0_exp6_BareServlet
+    0.4 %    0.1 µs  $p_Lcom_anjunar_scalaee_http_HeaderMap__find__T__Lcom_anjunar_scalaee_http_HeaderMap$Entry Lcom_anjunar_scalaee_http_HeaderMap
+    0.4 %    0.1 µs  RegExp: [^\t\x20-\x7e\x80-\xff] 
+    0.4 %    0.1 µs  $f_sc_IterableOnceOps__copyToArray__O__I__I__I sc_IterableOnceOps
+    0.4 %    0.1 µs  $f_T__indexOf__I__I T
+    0.4 %    0.1 µs  $ac_C O
+    0.3 %    0.1 µs  (anonymous) Lcom_anjunar_scalaee_http_internal_node_NodeExchangeConnection
+    0.3 %    0.1 µs  getLibuvNow 
+    0.3 %    0.1 µs  _send node:_http_outgoing
+    0.3 %    0.1 µs  (anonymous) Lcom_anjunar_scalaee_servlet_container_internal_ServletInitialHandler
+    0.3 %    0.1 µs  socketListenerWrap node:_http_server

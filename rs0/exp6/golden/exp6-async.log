@@ -1,0 +1,4 @@
+GET /api/async/30: 200 content-type=text/plain content-length=9 x-content-type-options=nosniff
+  body waited 30
+GET /api/async/0: 200 content-type=text/plain content-length=8 x-content-type-options=nosniff
+  body waited 0

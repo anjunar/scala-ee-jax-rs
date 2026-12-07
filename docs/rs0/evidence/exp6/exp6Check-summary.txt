@@ -1,0 +1,7 @@
+RS0 experiment 6 (docs/ARCHITECTURE.md 18.1): the REST layer as a servlet on Scala EE Servlet (S5), probed over sockets on HotSpot and Node.js, compared with exp6/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+jvm: 9 scenarios (1 with per-platform golden files), 89 lines, identical to the golden files
+js-javascript: 9 scenarios (1 with per-platform golden files), 88 lines, identical to the golden files
+raw output identical to jvm's: none
+resteasy (not compared with the golden files): 89 lines, 47 differ from jvm's; see resteasy.log
+result: PASS

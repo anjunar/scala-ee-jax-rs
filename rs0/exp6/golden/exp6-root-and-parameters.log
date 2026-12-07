@@ -1,0 +1,8 @@
+GET /api: 200 content-type=text/plain content-length=4 x-content-type-options=nosniff
+  body root
+GET /api/: 200 content-type=text/plain content-length=4 x-content-type-options=nosniff
+  body root
+GET /api/lang?q=a%20b+c: 200 content-type=text/plain content-length=32 x-content-type-options=nosniff
+  body language=de-CH, en;q=0.5 q=a b+c
+GET /api/lang?q=a%2Bb: 200 content-type=text/plain content-length=16 x-content-type-options=nosniff
+  body language=- q=a+b

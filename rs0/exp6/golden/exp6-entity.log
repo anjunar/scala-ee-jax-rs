@@ -1,0 +1,8 @@
+GET /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a dc34eff4
+GET /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f/raw: 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a dc34eff4
+GET /bare/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a dc34eff4
+GET /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f?unused=1: 200 content-type=application/json content-length=1055 x-content-type-options=nosniff
+  body 1055 bytes fnv1a dc34eff4

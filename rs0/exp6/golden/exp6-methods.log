@@ -1,0 +1,13 @@
+GET /api/posts/not-a-uuid: 404 content-type=application/json content-length=73 x-content-type-options=nosniff
+  body {"status":404,"detail":"path parameter 'id': 'not-a-uuid' is not a UUID"}
+DELETE /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 204 x-content-type-options=nosniff
+  no body
+PUT /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 405 content-type=application/json content-length=44 x-content-type-options=nosniff allow=DELETE, GET
+  body {"status":405,"detail":"method not allowed"}
+HEAD /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 405 content-type=application/json content-length=44 x-content-type-options=nosniff allow=DELETE, GET
+  no body
+  bytes after the response: 0
+GET /api/posts/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f (Accept: text/html): 406 content-type=application/json content-length=40 x-content-type-options=nosniff
+  body {"status":406,"detail":"not acceptable"}
+GET /api/no/such: 404 content-type=application/json content-length=50 x-content-type-options=nosniff
+  body {"status":404,"detail":"no resource for /no/such"}
