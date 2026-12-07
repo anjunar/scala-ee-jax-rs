@@ -5,19 +5,19 @@ import scala.concurrent.Future
 // The client meets HTTP through one seam (docs/ARCHITECTURE.md 11.4), as the server meets its floor (9.5).
 
 /** A request as the engine sends it: the URI absolute, or relative to the page in a browser; the headers as the
-  * filters left them; the body written.
+  * filters left them; the body as the writers wrote it.
   */
 final class EngineRequest(
     val method: String,
     val uri: String,
     val headers: Vector[(String, String)],
-    val body: Option[String],
+    val body: Option[Array[Byte]],
     val readTimeoutMillis: Long,
     val credentials: String
 )
 
-/** Header names in lower case, sorted. `uri` is where the response came from, after redirects. */
-final class EngineResponse(val status: Int, val headers: Vector[(String, String)], val body: String, val uri: String)
+/** Header names in lower case, sorted; the body whole. `uri` is where the response came from, after redirects. */
+final class EngineResponse(val status: Int, val headers: Vector[(String, String)], val body: Array[Byte], val uri: String)
 
 /** What an engine fails a call with. `kind`: `timeout`, `cancelled`, `refused` (the platform did not take the request
   * as it is) or `network` (everything else; a browser gives no reason).

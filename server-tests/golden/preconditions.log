@@ -1,0 +1,16 @@
+GET /rs2/doc -> 200 etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-type=application/octet-stream content-length=3 | doc
+GET /rs2/doc [If-None-Match: "v1"] -> 304 etag="v1"
+GET /rs2/doc [If-None-Match: W/"v1"] -> 304 etag="v1"
+GET /rs2/doc [If-None-Match: "v2", "v3"] -> 200 etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-type=application/octet-stream content-length=3 | doc
+GET /rs2/doc [If-None-Match: *] -> 304 etag="v1"
+GET /rs2/doc [If-Match: "v2"] -> 412 etag="v1" content-length=0
+GET /rs2/doc [If-Match: "v1"] -> 200 etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-type=application/octet-stream content-length=3 | doc
+GET /rs2/doc [If-Modified-Since: Wed, 15 Nov 2023 00:00:00 GMT] -> 304 etag="v1"
+GET /rs2/doc [If-Modified-Since: Mon, 13 Nov 2023 00:00:00 GMT] -> 200 etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-type=application/octet-stream content-length=3 | doc
+GET /rs2/doc [If-Unmodified-Since: Mon, 13 Nov 2023 00:00:00 GMT] -> 412 etag="v1" content-length=0
+GET /rs2/doc [If-None-Match: "v2"] [If-Modified-Since: Wed, 15 Nov 2023 00:00:00 GMT] -> 200 etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-type=application/octet-stream content-length=3 | doc
+PUT /rs2/doc [Content-Type: text/plain] [If-Match: "v1"] <3 bytes> -> 204
+PUT /rs2/doc [Content-Type: text/plain] [If-Match: W/"v1"] <3 bytes> -> 412 etag="v1" content-length=0
+PUT /rs2/doc [Content-Type: text/plain] [If-None-Match: *] <3 bytes> -> 412 etag="v1" content-length=0
+DELETE /rs2/doc/gone -> 204
+DELETE /rs2/doc/gone [If-Match: *] -> 412 content-length=0

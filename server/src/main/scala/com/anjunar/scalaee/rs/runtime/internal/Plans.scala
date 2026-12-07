@@ -1,13 +1,28 @@
 package com.anjunar.scalaee.rs.runtime.internal
 
-import com.anjunar.scalaee.reflection.{Constructor, Method, Property}
-import com.anjunar.scalaee.rs.core.MediaType
+import scala.collection.mutable
+import scala.util.control.NonFatal
+
+import com.anjunar.scalaee.reflection.{ClassRegistry, Constructor, Method, Property}
+import com.anjunar.scalaee.rs.common.{Types => Shared}
+import com.anjunar.scalaee.rs.core.Configuration
 import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.spi.InstanceFactory
 
-/** Makes each resource method's plan (5.5) from the model and the conversions deployment chose. */
-final class Plans(built: BuiltModel, factory: InstanceFactory):
+/** Makes each resource method's plan (5.5) from the model, the conversions deployment chose and the providers: its
+  * filters and interceptors, the readers of its entity and the writers of its result, found once here.
+  */
+final class Plans(
+    built: BuiltModel,
+    factory: InstanceFactory,
+    providers: ServerProviders,
+    configuration: Configuration,
+    registry: ClassRegistry,
+    problem: (String, ResourceMethod) => Unit
+):
   import Types.*
+
+  private def entities = providers.entities
 
   def plan(rm: ResourceMethod): MethodPlan =
     val rc     = rm.resource
@@ -17,18 +32,17 @@ final class Plans(built: BuiltModel, factory: InstanceFactory):
       case ResultKind.Entity(t)   => (Results.Entity, t)
       case ResultKind.Optional(t) => (Results.Optional, t)
       case _                      => (Results.Response, null)
-    val byValue = entityType != null && (is(entityType, AnySym) || is(entityType, AnyRefSym))
-    val ownTypes: Seq[MediaType] | Null =
-      if entityType == null || rm.produces.nonEmpty || byValue then null
-      else
-        val p = Entities.producible(entityType)
-        if p == Seq(MediaType.WILDCARD_TYPE) then null else p
+    // The writers of a declared type the registry knows are found now; a top type or an unknown one is the value's.
+    val writers =
+      if entityType == null || Shared.isTop(entityType) || !entities.knows(entityType) then null
+      else entities.writersFor(entityType)
     val constructor =
       if factory.makesResources then null
       else rc.descriptor.primaryConstructor.orNull.asInstanceOf[Constructor[Any] | Null]
+    val info = new ResourceInfoValue(rm)
     new MethodPlan(
       rm,
-      new ResourceInfoValue(rm),
+      info,
       constructor,
       rc.constructorParameters.map(binder).toArray,
       rm.parameters.map(binder).toArray,
@@ -37,9 +51,27 @@ final class Plans(built: BuiltModel, factory: InstanceFactory):
       needsBody = rm.parameters.exists(readsBody),
       later = rm.result.isInstanceOf[ResultKind.Later],
       kind,
-      ownTypes,
-      byValue
+      entityType,
+      writers,
+      rm.annotations,
+      hasProduces = rm.produces.nonEmpty,
+      providersOf(rm, info)
     )
+
+  /** The filters and interceptors of the method (7.4): the global ones, those bound by name, and those each dynamic
+    * feature registers when it is shown the method, once, here.
+    */
+  private def providersOf(rm: ResourceMethod, info: ResourceInfoValue): MethodProviders =
+    val extra = mutable.ArrayBuffer.empty[(Int, ProviderMember)]
+    var start = ServerProviders.DynamicStart
+    for df <- providers.dynamicFeatures do
+      val name = df.getClass.getSimpleName.stripSuffix("$")
+      val ctx  = new DynamicFeatureContext(configuration, registry, name, rm.name, start, problem(_, rm))
+      try df.configure(info, ctx)
+      catch case NonFatal(e) => problem(s"$name: the dynamic feature failed for ${rm.name}: $e", rm)
+      extra ++= ctx.registered
+      start += ServerProviders.DynamicStep
+    providers.forMethod(rm.nameBindings.map(_.id.value).toSet, extra.toSeq)
 
   private def unwrap(k: ResultKind): ResultKind = k match
     case ResultKind.Later(of) => unwrap(of)
@@ -79,5 +111,5 @@ final class Plans(built: BuiltModel, factory: InstanceFactory):
       case ParameterSource.Context =>
         val i = contextTypes.indexWhere(is(p.tpe, _))
         if i < 0 then new Unplanned(s"no context value of type ${p.tpe.show}") else new ContextValue(i)
-      case ParameterSource.Entity => new EntityValue(p.tpe)
-      case other                  => new Unplanned(s"${other.describe} comes after RS1")
+      case ParameterSource.Entity => new EntityValue(p.tpe, p.annotations, entities.readersFor(p.tpe))
+      case other                  => new Unplanned(s"${other.describe} comes after RS2")

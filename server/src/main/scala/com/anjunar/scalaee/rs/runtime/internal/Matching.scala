@@ -533,14 +533,23 @@ object Step3:
     * wildcard type or application/(wildcard) remain; null for 406.
     */
   def responseType(producible: Seq[MediaType], accept: Seq[MediaType]): String | Null =
-    val combined = for a <- accept if a.q > 0; p <- producible if a.isCompatible(p) yield Combined.s(a, p).nn
-    if combined.isEmpty then null
+    val sorted = ordered(producible, accept)
+    if sorted.isEmpty then null
     else
-      val sorted = combined.sortWith((x, y) => if x.rank != y.rank then x.rank > y.rank else if x.q != y.q then x.q > y.q else x.qs > y.qs)
       sorted.find(_.concrete) match
-        case Some(c)                                                                              => s"${c.tpe}/${c.sub}"
-        case None if sorted.exists(c => c.tpe == "*" || (c.tpe == "application" && c.sub == "*")) => MediaType.APPLICATION_OCTET_STREAM
-        case None                                                                                 => null
+        case Some(c)                       => s"${c.tpe}/${c.sub}"
+        case None if sorted.exists(octets) => MediaType.APPLICATION_OCTET_STREAM
+        case None                          => null
+
+  /** The combinations of `Accept` and the producible types in 3.8's order: specificity, q, qs, the client's order
+    * among equals (D9). Stage 8 takes the first concrete one that a writer writes (7.5).
+    */
+  def ordered(producible: Seq[MediaType], accept: Seq[MediaType]): Seq[Combined] =
+    val combined = for a <- accept if a.q > 0; p <- producible if a.isCompatible(p) yield Combined.s(a, p).nn
+    combined.sortWith((x, y) => if x.rank != y.rank then x.rank > y.rank else if x.q != y.q then x.q > y.q else x.qs > y.qs)
+
+  /** The wildcard type or application/(wildcard): what 3.8 answers with application/octet-stream. */
+  def octets(c: Combined): Boolean = c.tpe == "*" || (c.tpe == "application" && c.sub == "*")
 
   def tieNote(step: Int, labels: Seq[String]): String = s"tie in step $step: ${labels.mkString(", ")}"
 

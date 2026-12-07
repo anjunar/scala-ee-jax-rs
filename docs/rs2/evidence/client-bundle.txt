@@ -1,0 +1,45 @@
+client-tests, fullLinkJS (main.js), measured 2026-12-07 with Node's zlib.gzipSync at its default level
+RS1 = commit 7c60bf0, built from a git archive export; RS2 = the working tree of this report
+RS1 3187.1 KiB raw 456.1 KiB gzip
+RS2 3379.8 KiB raw 483.1 KiB gzip
+
+total: old 3187.1 KiB, new 3379.8 KiB, +192.7
+
+by package (KiB: change, new size)
+   128.0   2083.2  
+    43.1     56.6  com.anjunar.scalaee.rs.common
+    12.7     27.9  com.anjunar.scalaee.rs.core
+     3.6    195.5  com.anjunar.scalaee.rs.tests
+     2.6      7.5  com.anjunar.scalaee.rs.json
+     2.1     14.1  java.nio.charset
+     1.3      2.2  com.anjunar.scalaee.rs.container
+     1.3      4.4  java.io
+     0.0     42.8  java.math
+     0.0     62.6  com.anjunar.scalaee.reflection.internal
+     0.0     89.1  com.anjunar.scalaee.reflection.runtime
+     0.0     39.1  com.anjunar.scalaee.json
+     0.0    188.4  com.anjunar.scalaee.reflection
+     0.0     65.1  com.anjunar.scalaee.property.resolution
+     0.0     19.5  com.anjunar.scalaee.property
+     0.0      7.5  com.anjunar.scalaee.reflection.intercept
+     0.0      5.3  com.anjunar.scalaee.reflection.spi
+     0.0     36.8  com.anjunar.scalaee.rs
+     0.0     32.1  com.anjunar.scalaee.rs.model
+     0.0      3.8  com.anjunar.scalaee.annotation
+     0.0      3.6  com.anjunar.scalaee.property.path
+     0.0      1.9  com.anjunar.scalaee.reflection.annotation
+     0.0      1.0  com.anjunar.scalaee.reflection.generated
+     0.0      0.1  java.net
+    -0.0    285.2  com.anjunar.scalaee.json.mapper
+
+by class, largest growth
+   128.0   2083.2  (runtime)
+     7.9      7.9  com_anjunar_scalaee_rs_common_BuiltIns$
+     6.5      6.5  com_anjunar_scalaee_rs_common_EntityProviders$
+     4.3      8.6  com_anjunar_scalaee_rs_common_Types$
+     3.4     24.0  com_anjunar_scalaee_rs_client_Client
+     2.7    180.1  com_anjunar_scalaee_rs_tests_client_Main$
+     2.6      2.6  com_anjunar_scalaee_rs_common_FormMapProvider$
+     2.3      2.3  com_anjunar_scalaee_rs_core_Response$ResponseBuilder
+     2.3      2.3  com_anjunar_scalaee_rs_common_WriterChain
+     1.9      1.9  com_anjunar_scalaee_rs_core_RuntimeType$

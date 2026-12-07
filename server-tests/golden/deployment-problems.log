@@ -7,7 +7,7 @@
 # @DefaultValue on an entity
   DefaultOnEntity.post: the parameter 'body' carries @DefaultValue, which only a converted parameter has [class DefaultOnEntity, method post]
 # an entity no reader reads
-  NoReader.post: no body reader reads the entity parameter 'body' of type Int [class NoReader, method post]
+  NoReader.post: no body reader reads the entity parameter 'body' of type Thing [class NoReader, method post]
 # a result no writer writes
   NoWriter.get: no body writer writes the result of type Thing [class NoWriter, method get]
 # two methods no request tells apart
@@ -29,7 +29,7 @@
 # a generic resource method
   Generic.get: a generic resource method [class Generic, method get]
 # a provider that implements no provider trait
-  NoProviderTrait: a provider that implements no provider trait the runtime uses (ParamConverterProvider, ModelValidator)
+  NoProviderTrait: a provider that implements no provider trait the runtime uses (MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator) [class NoProviderTrait]
 # a member with a parameter annotation
   MemberBinding: the member 'q' carries @QueryParam; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4) [class MemberBinding]
 # @Context on a field
@@ -58,4 +58,4 @@
   WithoutPolicy.get: carries no @Policy [class WithoutPolicy, method get]
 # build() throws them together
   TwoEntities.post: more than one entity parameter (a, b)
-  NoReader.post: no body reader reads the entity parameter 'body' of type Int
+  NoReader.post: no body reader reads the entity parameter 'body' of type Thing

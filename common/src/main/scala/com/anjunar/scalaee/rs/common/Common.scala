@@ -13,17 +13,41 @@ import com.anjunar.scalaee.rs.*
 object Types:
   private def sym[T](using t: TypeToken[T]): SymbolId = t.tpe.classSymbol.getOrElse(sys.error("no class symbol: " + t.tpe.show))
 
-  val StringSym: SymbolId  = sym[String]
-  val IntSym: SymbolId     = sym[Int]
-  val LongSym: SymbolId    = sym[Long]
-  val BooleanSym: SymbolId = sym[Boolean]
-  val UuidSym: SymbolId    = sym[UUID]
-  val UnitSym: SymbolId    = sym[Unit]
-  val OptionSym: SymbolId  = sym[Option[Any]]
-  val SeqSym: SymbolId     = sym[Seq[Any]]
-  val FutureSym: SymbolId  = sym[Future[Any]]
+  val StringSym: SymbolId          = sym[String]
+  val IntSym: SymbolId             = sym[Int]
+  val LongSym: SymbolId            = sym[Long]
+  val ShortSym: SymbolId           = sym[Short]
+  val ByteSym: SymbolId            = sym[Byte]
+  val DoubleSym: SymbolId          = sym[Double]
+  val FloatSym: SymbolId           = sym[Float]
+  val BooleanSym: SymbolId         = sym[Boolean]
+  val CharSym: SymbolId            = sym[Char]
+  val BigIntSym: SymbolId          = sym[BigInt]
+  val BigDecimalSym: SymbolId      = sym[BigDecimal]
+  val UuidSym: SymbolId            = sym[UUID]
+  val UnitSym: SymbolId            = sym[Unit]
+  val AnySym: SymbolId             = sym[Any]
+  val AnyRefSym: SymbolId          = sym[AnyRef]
+  val MatchableSym: SymbolId       = sym[Matchable]
+  val ArraySym: SymbolId           = sym[Array[Byte]]
+  val OptionSym: SymbolId          = sym[Option[Any]]
+  val SeqSym: SymbolId             = sym[Seq[Any]]
+  val MapSym: SymbolId             = sym[Map[Any, Any]]
+  val FutureSym: SymbolId          = sym[Future[Any]]
+  val InputStreamSym: SymbolId     = sym[java.io.InputStream]
+  val StreamingOutputSym: SymbolId = sym[com.anjunar.scalaee.rs.core.StreamingOutput]
+  val FormSym: SymbolId            = sym[com.anjunar.scalaee.rs.core.Form]
+  val ResponseSym: SymbolId        = sym[com.anjunar.scalaee.rs.core.Response]
 
   def is(tpe: Type, symbol: SymbolId): Boolean = tpe.classSymbol.contains(symbol)
+
+  /** `Array[Byte]`. */
+  def isBytes(tpe: Type): Boolean = argumentOf(tpe, ArraySym).exists(is(_, ByteSym))
+
+  /** `Any`, `AnyRef` and `Matchable`: a declared type that says nothing, so that the value's class decides (5.5). */
+  def isTop(tpe: Type): Boolean = tpe.classSymbol match
+    case Some(s) => s == AnySym || s == AnyRefSym || s == MatchableSym
+    case None    => true
 
   /** The argument of `Option[X]`, `Seq[X]` or `Future[X]`. */
   def argumentOf(tpe: Type, symbol: SymbolId): Option[Type] =

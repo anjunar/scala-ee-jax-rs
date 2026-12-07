@@ -1,0 +1,6 @@
+POST /svc/rs2/items -> 201 location=http://localhost/svc/rs2/items/5 content-length=0
+POST /svc/rs2/items/rooted -> 201 location=http://localhost/svc/rs2/items/6 content-length=0
+POST /svc/rs2/items/absolute -> 201 location=http://other.example/items/7 content-length=0
+POST /svc/rs2/items/header -> 201 location=rs2/items/8 content-length=0
+GET /svc/rs2/items/3 -> 200 x-self=http://localhost/svc/rs2/items/3?v=1&v=2 cache-control=no-cache, max-age=60 content-language=de-CH content-type=application/octet-stream content-length=6 | item 3
+GET /svc/rs2/items/template -> 200 content-type=application/octet-stream content-length=42 | http://example.com/one%20two/x/b%2Fc?q=%26

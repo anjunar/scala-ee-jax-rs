@@ -27,7 +27,7 @@ class Widgets:
 
   @GET @Path("{id}/name") @Produces("text/plain") def name(@PathParam id: Int): Option[String] = if id == 1 then Some("one") else None
 
-  @POST @Consumes("text/plain") def create(body: String): Response = Response.of(201, "", Seq("location" -> s"widgets/${body.length}"))
+  @POST @Consumes("text/plain") def create(body: String): Response = Response.status(201).header("Location", s"widgets/${body.length}").build()
 
   @PUT @Path("{id}") @Consumes("text/plain") def update(@PathParam id: Int, body: String): Unit = Widgets.updated = s"$id=$body"
 
@@ -112,7 +112,7 @@ class MoneyConverters extends ParamConverterProvider:
     else
       Some(new ParamConverter[Money]:
         def fromString(value: String): Money =
-          if value == "free" then throw new WebApplicationException(Response.of(402, "pay first", Seq("content-type" -> "text/plain")))
+          if value == "free" then throw new WebApplicationException(Response.status(402).entity("pay first").mediaType("text/plain").build())
           if !value.endsWith("EUR") then throw new IllegalArgumentException(s"no currency in $value")
           new Money((BigDecimal(value.stripSuffix("EUR")) * 100).toLongExact)
         def toString(value: Money): String = s"${value.cents / 100}EUR"
@@ -228,9 +228,9 @@ class ResultsResource:
 
   @GET @Path("some") @Produces("text/plain") def some(): Option[String] = Some("here")
 
-  @GET @Path("response") def response(): Response = Response.of(202, "accepted", Seq("x-kind" -> "response"))
+  @GET @Path("response") def response(): Response = Response.accepted("accepted").header("x-kind", "response").build()
 
-  @GET @Path("typed") def typed(): Response = Response.of(200, "<p/>", Seq("content-type" -> "text/html"))
+  @GET @Path("typed") def typed(): Response = Response.ok("<p/>", "text/html").build()
 
   @GET @Path("now") @Produces("text/plain") def now(): Future[String] = Future.successful("now")
 
@@ -247,7 +247,7 @@ class ResultsResource:
   @GET @Path("not-found") def notFound(): String = throw new NotFoundException("no such thing")
 
   @GET @Path("with-entity") def withEntity(): String =
-    throw new WebApplicationException(Response.of(409, "conflict!", Seq("content-type" -> "text/plain")))
+    throw new WebApplicationException(Response.status(409).entity("conflict!").mediaType("text/plain").build())
 
   @GET @Path("crash") def crash(): String = throw new IllegalStateException("crash")
 

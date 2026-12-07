@@ -1,13 +1,16 @@
 package com.anjunar.scalaee.rs.client
 
+import java.io.InputStream
+
 import scala.annotation.StaticAnnotation
 import scala.collection.mutable
 import scala.concurrent.Future
+import scala.util.Try
 
 import com.anjunar.scalaee.reflection.annotation.{proxied, reflect}
+import com.anjunar.scalaee.reflection.{Annotation, Type, TypeToken}
 import com.anjunar.scalaee.rs.ProcessingException
-import com.anjunar.scalaee.rs.core.Response
-import com.anjunar.scalaee.reflection.Type
+import com.anjunar.scalaee.rs.core.{Form, MediaType, MultivaluedMap, Response}
 
 // The client's types in the API (docs/ARCHITECTURE.md 4.3, 11): what a frontend's code names. `ClientBuilder`, the
 // engines and their SPI are the client module's.
@@ -18,19 +21,21 @@ import com.anjunar.scalaee.reflection.Type
 @reflect @proxied(optional = false, delegating = true, intercepted = false)
 final class RestClient extends StaticAnnotation
 
-/** An entity with its type, captured as a Reflection `Type`, and its media type (11.2). */
-final class Entity(val value: Any, val tpe: Type, val mediaType: String)
+/** An entity with its type, captured as a Reflection `Type`, its media type and the annotations its writer is given
+  * (7.3, 11.2).
+  */
+final class Entity(val value: Any, val tpe: Type, val mediaType: MediaType, val annotations: Seq[Annotation] = Nil)
 
 object Entity:
-  def entity[T](value: T, mediaType: String)(using t: com.anjunar.scalaee.reflection.TypeToken[T]): Entity = new Entity(value, t.tpe, mediaType)
-  def json[T](value: T)(using t: com.anjunar.scalaee.reflection.TypeToken[T]): Entity = new Entity(value, t.tpe, "application/json")
-  def text(value: String): Entity = new Entity(value, summon[com.anjunar.scalaee.reflection.TypeToken[String]].tpe, "text/plain")
+  def entity[T](value: T, mediaType: MediaType)(using t: TypeToken[T]): Entity = new Entity(value, t.tpe, mediaType)
+  def entity[T](value: T, mediaType: String)(using t: TypeToken[T]): Entity  = new Entity(value, t.tpe, MediaType.parse(mediaType))
+  def json[T](value: T)(using t: TypeToken[T]): Entity                       = new Entity(value, t.tpe, MediaType.APPLICATION_JSON_TYPE)
+  def text(value: String): Entity                                            = new Entity(value, summon[TypeToken[String]].tpe, MediaType.TEXT_PLAIN_TYPE)
 
   /** A form entity: the pairs in order, a name repeated as often as it is given. */
-  def form(fields: (String, String)*): Entity = new Entity(Form(fields.toVector), summon[com.anjunar.scalaee.reflection.TypeToken[Form]].tpe, "application/x-www-form-urlencoded")
+  def form(fields: (String, String)*): Entity = form(Form(fields.toVector))
 
-/** The fields of a form entity. */
-final case class Form(fields: Vector[(String, String)])
+  def form(form: Form): Entity = new Entity(form, summon[TypeToken[Form]].tpe, MediaType.APPLICATION_FORM_TYPE)
 
 /** A Scala `Future` cannot be cancelled; this stops the call through its engine and fails its `Future` with a
   * [[CancelledException]] (11.4). Passed with `request.cancellation(c)`, or as a parameter of a trait's method, which is
@@ -62,35 +67,52 @@ final class CallTimeoutException(message: String) extends ProcessingException(me
 
 // --- Filters (11.4), each with a counterpart that returns a Future (8.2)
 
+/** The call as a request filter sees it (Spec 6.2): the method, the address, the headers by name without case, the
+  * entity with its type and media type, the call's properties.
+  */
 final class ClientRequestContext(
     var method: String,
     var uri: String,
-    val headers: mutable.ArrayBuffer[(String, String)],
+    val headers: MultivaluedMap[String, String],
     var entity: Entity | Null,
     val properties: mutable.Map[String, Any]
 ):
   private var abortedWith: Response | Null = null
 
-  def header(name: String): Option[String] = headers.collectFirst { case (n, v) if n.equalsIgnoreCase(name) => v }
+  /** The first value of a header. */
+  def header(name: String): Option[String] = headers.getFirst(name)
+
+  /** Every value of a header, joined by commas. */
+  def getHeaderString(name: String): Option[String] = headers.get(name).map(_.mkString(","))
 
   /** Sets a header, replacing every value it had. */
-  def setHeader(name: String, value: String): Unit =
-    val kept = headers.filterNot(_._1.equalsIgnoreCase(name))
-    headers.clear()
-    headers ++= kept
-    headers += name -> value
+  def setHeader(name: String, value: String): Unit = headers.putSingle(name, value)
 
-  def removeHeader(name: String): Unit =
-    val kept = headers.filterNot(_._1.equalsIgnoreCase(name))
-    headers.clear()
-    headers ++= kept
+  def removeHeader(name: String): Unit = headers.remove(name)
+
+  /** The media types the call accepts, from its `Accept` header; the wildcard where it has none. */
+  def acceptableMediaTypes: Seq[MediaType] =
+    getHeaderString("Accept").flatMap(a => Try(MediaType.parseList(a)).toOption).filter(_.nonEmpty).getOrElse(Seq(MediaType.WILDCARD_TYPE))
 
   /** Answers without a call. The response then passes the response filters (MATERIAL C2). */
   def abortWith(response: Response): Unit = abortedWith = response
   def aborted: Response | Null            = abortedWith
 
-final class ClientResponseContext(var status: Int, val headers: mutable.ArrayBuffer[(String, String)], var body: String):
-  def header(name: String): Option[String] = headers.collectFirst { case (n, v) if n.equalsIgnoreCase(name) => v }
+/** The response as a response filter sees it (Spec 6.2): its status, its headers by name without case, and its body,
+  * a stream over memory that a filter may read or replace (11.4).
+  */
+final class ClientResponseContext(var status: Int, val headers: MultivaluedMap[String, String], private var stream: InputStream):
+  def header(name: String): Option[String] = headers.getFirst(name)
+
+  def getHeaderString(name: String): Option[String] = headers.get(name).map(_.mkString(","))
+
+  def mediaType: Option[MediaType] = header("Content-Type").flatMap(t => Try(MediaType.parse(t)).toOption)
+
+  /** Whether the body has bytes not yet read. */
+  def hasEntity: Boolean = stream.available() > 0
+
+  def entityStream: InputStream                  = stream
+  def entityStream_=(value: InputStream): Unit   = stream = value
 
 /** Runs before the call, by ascending priority. */
 trait ClientRequestFilter:

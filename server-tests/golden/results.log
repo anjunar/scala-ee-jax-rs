@@ -2,7 +2,7 @@ GET /results/unit -> 204
 GET /results/none -> 204
 GET /results/some -> 200 content-type=text/plain;charset=UTF-8 content-length=4 | here
 GET /results/response -> 202 x-kind=response content-type=application/octet-stream content-length=8 | accepted
-GET /results/typed -> 200 content-type=text/html content-length=4 | <p/>
+GET /results/typed -> 200 content-type=text/html;charset=UTF-8 content-length=4 | <p/>
 GET /results/now -> 200 content-type=text/plain;charset=UTF-8 content-length=3 | now
 GET /results/later-none -> 204
 GET /results/null -> 204

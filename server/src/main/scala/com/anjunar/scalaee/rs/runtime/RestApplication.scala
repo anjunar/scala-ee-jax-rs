@@ -6,8 +6,10 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.annotation.Priority
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.{ApplicationPath, DeploymentException, Path}
-import com.anjunar.scalaee.rs.core.{Application, Configuration, Feature}
-import com.anjunar.scalaee.rs.ext.{ParamConverterProvider, Provider}
+import com.anjunar.scalaee.rs.common.EntityProviders
+import com.anjunar.scalaee.rs.container.{ContainerRequestFilter, DynamicFeature, PreMatching}
+import com.anjunar.scalaee.rs.core.{Application, Configuration, Feature, FeatureContext}
+import com.anjunar.scalaee.rs.ext.{AsyncWriterInterceptor, ExceptionMapper, MessageBodyReader, MessageBodyWriter, ParamConverterProvider, Provider}
 import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.internal.*
 import com.anjunar.scalaee.rs.runtime.spi.{InstanceFactory, RestExchange}
@@ -57,6 +59,10 @@ object RestApplication:
 
   /** The priority of a provider without `@Priority`: Jakarta's `Priorities.USER`. */
   final val DefaultPriority = 5000
+
+  /** The provider traits the server's runtime uses, for the problem of a provider that implements none. */
+  final val ProviderTraits =
+    "MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator"
 
 /** 9.2. Discovery and lists may be combined; an `Application` whose `classes` is not empty replaces both (9.1). */
 final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
@@ -189,26 +195,81 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
         case ""    => ""
         case other => "/" + other
 
-      // Providers: those of classes, one instance each (9.3), and those registered; by priority, stable.
-      val instances = mutable.ArrayBuffer.empty[(AnyRef, Int, String)]
+      // Providers (9.2, 9.3): those of classes, one instance each, then those registered, each once by identity. A
+      // Feature registers its own through a context that is kept where its `configure` answers true.
+      val found        = mutable.ArrayBuffer.empty[Found]
+      val seen         = mutable.ArrayBuffer.empty[AnyRef]
+      val instancesGiven        = mutable.ArrayBuffer.empty[AnyRef]
+      val enabled      = mutable.ArrayBuffer.empty[Feature]
+      val featureProps = mutable.LinkedHashMap.empty[String, Any]
+      def appProps: Map[String, Any] = if application == null then Map.empty else application.nn.properties
+      def add(p: AnyRef, priority: Int, known: ClassDescriptor[?] | Null): Unit =
+        if !seen.exists(_ eq p) then
+          seen += p
+          if known == null then instancesGiven += p
+          val d    = if known != null then known else registry.forClass(p.getClass).orNull.asInstanceOf[ClassDescriptor[?] | Null]
+          val name = if d == null then p.getClass.getSimpleName.stripSuffix("$") else d.name
+          p match
+            case f: Feature =>
+              val context = new DeployContext(new ConfigurationValue(appProps ++ props ++ featureProps, Nil, instancesGiven.toSeq, enabled.toSeq))
+              val on =
+                try f.configure(context)
+                catch
+                  case NonFatal(e) =>
+                    problem(s"$name: the feature failed: $e", d)
+                    false
+              if on then
+                enabled += f
+                featureProps ++= context.properties
+                for (c, cp) <- context.pending do add(c, cp, null)
+            case _ => found += new Found(p, if priority >= 0 then priority else priorityOf(d), name, d, found.size)
       for d <- providers do
         if !concrete(d) then problem(s"${d.name}: a provider must be a concrete class", d)
         else
           val made = factory.provider(d) match
             case null => make(d, "a provider")
             case p    => p
-          if made != null then instances += ((made.nn, priorityOf(d), d.name))
-      def add(p: AnyRef, priority: Int): Unit = p match
-        case f: Feature => f.providers.foreach(add(_, priority))
-        case _ =>
-          val d = registry.forClass(p.getClass).orNull.asInstanceOf[ClassDescriptor[?] | Null]
-          instances += ((p, if priority >= 0 then priority else priorityOf(d), if d == null then p.getClass.getSimpleName else d.name))
-      for (p, priority) <- registered do add(p, priority)
-      val ordered    = instances.sortBy(_._2).toVector
-      val converters = mutable.ArrayBuffer.empty[ParamConverterProvider]
-      val validators = mutable.ArrayBuffer.empty[ModelValidator]
-      for (p, _, name) <- ordered do
+          if made != null then add(made.nn, -1, d)
+      for (p, priority) <- registered do add(p, priority, null)
+
+      // 7.3, 7.4, 7.6: the providers by kind.
+      val entityList  = mutable.ArrayBuffer.empty[(AnyRef, Int)]
+      val preMatching = mutable.ArrayBuffer.empty[ProviderMember]
+      val byKind      = Array.fill(4)(mutable.ArrayBuffer.empty[ProviderMember])
+      val mapperList  = mutable.ArrayBuffer.empty[(ExceptionMapper[?], Int, Int)]
+      val dynamic     = mutable.ArrayBuffer.empty[DynamicFeature]
+      val converters  = mutable.ArrayBuffer.empty[ParamConverterProvider]
+      val validators  = mutable.ArrayBuffer.empty[ModelValidator]
+      for f <- found do
+        val p    = f.instance
         var used = false
+        p match
+          case _: MessageBodyReader[?] | _: MessageBodyWriter[?] =>
+            entityList += p -> f.priority
+            used = true
+          case _ =>
+        val kinds = ServerProviders.kinds(p)
+        if kinds.nonEmpty then
+          used = true
+          val d   = f.descriptor
+          val pre = d != null && d.isAnnotated[PreMatching]
+          val m   = new ProviderMember(p, f.priority, f.index, f.name, if d == null || pre then Set.empty else ServerProviders.bindingsOf(d.annotations))
+          for k <- kinds do if pre && k == ServerProviders.RequestFilter then preMatching += m else byKind(k) += m
+        p match
+          case _: AsyncWriterInterceptor =>
+            problem(s"${f.name}: an AsyncWriterInterceptor; the server's writer chain that waits comes with RS3", f.descriptor)
+            used = true
+          case _ =>
+        p match
+          case m: ExceptionMapper[?] =>
+            mapperList += ((m, f.priority, f.index))
+            used = true
+          case _ =>
+        p match
+          case df: DynamicFeature =>
+            dynamic += df
+            used = true
+          case _ =>
         p match
           case c: ParamConverterProvider =>
             converters += c
@@ -219,17 +280,31 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
             validators += v
             used = true
           case _ =>
-        if !used then problem(s"$name: a provider that implements no provider trait the runtime uses (ParamConverterProvider, ModelValidator)")
+        if !used then problem(s"${f.name}: a provider that implements no provider trait the runtime uses (${RestApplication.ProviderTraits})", f.descriptor)
+      val entities = EntityProviders(entityList.toSeq, registry, problem(_))
+      val serverProviders = new ServerProviders(
+        entities,
+        preMatching.sortBy(m => (m.priority, m.index)).map(_.instance.asInstanceOf[ContainerRequestFilter]).toArray,
+        byKind(ServerProviders.RequestFilter).toVector,
+        byKind(ServerProviders.ResponseFilter).toVector,
+        byKind(ServerProviders.ReaderInterceptor).toVector,
+        byKind(ServerProviders.WriterInterceptor).toVector,
+        ServerProviders.orderMappers(mapperList.toSeq),
+        dynamic.toVector,
+        if appDescriptor == null then Set.empty else ServerProviders.bindingsOf(appDescriptor.nn.annotations)
+      )
 
       // 5, 9.4: the model, checked while it is built.
-      val builder = new ModelBuilder(registry, new Converters(registry, converters.toSeq), !factory.makesResources)
+      val builder = new ModelBuilder(registry, new Converters(registry, converters.toSeq), entities, !factory.makesResources)
       for d <- explicitResources.distinctBy(_.id.value) if !builder.isRoot(d) do builder.notARoot(d)
       val built = builder.build(path, resources)
       problems ++= built.problems
       val model = built.model
 
-      // 5.5: the plans; 6: the routes, each template compiled once, here.
-      val plans    = new Plans(built, factory)
+      // 5.5: the plans, with each method's filters and interceptors; 6: the routes, each template compiled once, here.
+      val classes       = (resources ++ providers).distinctBy(_.id.value)
+      val configuration = new ConfigurationValue(appProps ++ props ++ featureProps, classes, instancesGiven.toSeq, enabled.toSeq)
+      val plans         = new Plans(built, factory, serverProviders, configuration, registry, (message, rm) => problem(message, rm.resource.descriptor, rm.method))
       val planned  = mutable.ArrayBuffer.empty[(ResourceMethod, MethodPlan)]
       val specs    = mutable.ArrayBuffer.empty[ClassSpec]
       def compiles(text: String, ofClass: Boolean, d: ClassDescriptor[?], m: Method[?] | Null): Boolean =
@@ -254,21 +329,42 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
         problems += new DeploymentProblem(n.message, first.map(_.resource.descriptor), first.map(_.method))
       val ties    = routes.warnings.map(_.message)
       val shadows = routes.shadows.map(_.message)
+      val unbound = serverProviders.unbound
 
       // 9.4: the application's own checks, with the runtime's.
       for v <- validators do
         try problems ++= v.validate(model)
         catch case NonFatal(e) => problem(s"${v.getClass.getSimpleName}: the model validator failed: $e")
 
-      val classes       = (resources ++ providers).distinctBy(_.id.value)
-      val configuration = new ConfigurationValue((if application == null then Map.empty[String, Any] else application.nn.properties) ++ props, classes, registered.map(_._1).toSeq)
-      val report        = Report(path, model, planned.toSeq, ordered.map(p => (p._3, p._2)), built, factory, problems.toSeq, ties, shadows)
+      val providerLines = found.sortBy(_.priority).map(f => (f.name, f.priority)).toSeq
+      val report   = Report(path, model, planned.toSeq, providerLines, built, factory, problems.toSeq, ties, shadows, unbound)
+      val warnings = ties ++ shadows ++ unbound
       val deployed =
         if problems.nonEmpty then null
         else
-          val dispatcher = new Dispatcher(new Tree(routes), configuration, if application == null then Report.NoApplication else application.nn, factory)
-          new RestApplication(model, ties ++ shadows, report, configuration, dispatcher)
-      new Deployment(model, problems.toSeq, ties ++ shadows, report, deployed)
+          val dispatcher = new Dispatcher(new Tree(routes), configuration, if application == null then Report.NoApplication else application.nn, factory, serverProviders)
+          new RestApplication(model, warnings, report, configuration, dispatcher)
+      new Deployment(model, problems.toSeq, warnings, report, deployed)
+
+  /** A provider as deployment found it: its priority, its place among the registrations, its class's descriptor. */
+  private final class Found(val instance: AnyRef, val priority: Int, val name: String, val descriptor: ClassDescriptor[?] | Null, val index: Int)
+
+  /** What a `Feature` registers with at deployment (9.2): kept only where its `configure` answers true. */
+  private final class DeployContext(val configuration: Configuration) extends FeatureContext:
+    val pending    = mutable.ArrayBuffer.empty[(AnyRef, Int)]
+    val properties = mutable.LinkedHashMap.empty[String, Any]
+
+    def property(name: String, value: Any): FeatureContext =
+      properties(name) = value
+      this
+
+    def register(component: AnyRef): FeatureContext =
+      pending += component -> -1
+      this
+
+    def register(component: AnyRef, priority: Int): FeatureContext =
+      pending += component -> priority
+      this
 
 /** The deployment report (9.4). */
 private object Report:
@@ -283,7 +379,8 @@ private object Report:
       factory: InstanceFactory,
       problems: Seq[DeploymentProblem],
       ties: Seq[String],
-      shadows: Seq[String]
+      shadows: Seq[String],
+      unbound: Seq[String]
   ): String =
     val sb = new StringBuilder
     sb.append(s"Deployment of ${if path.isEmpty then "/" else path}: ${model.resources.size} resource classes, ${model.methods.size} resource methods\n")
@@ -299,10 +396,12 @@ private object Report:
         else if rm.resource.constructorParameters.isEmpty then "one per request"
         else s"one per request, its constructor's ${rm.resource.constructorParameters.map(p => s"${p.name} = ${describe(p, built)}").mkString("; ")}"
       sb.append(s"    instance: $instance; call: ${if plan.caller == null then "Reflection's dispatcher" else plan.caller.nn.describe}\n")
+      for line <- plan.providers.described do sb.append(s"    $line\n")
       sb.append(s"    waits: ${if plan.waits.isEmpty then "no" else plan.waits.mkString(", ")}\n")
     section(sb, "Problems", problems.map(_.message))
     section(sb, "Ties under wildcards", ties)
     section(sb, "Shadowed templates", shadows)
+    section(sb, "Providers that never run", unbound)
     sb.toString
 
   private def section(sb: StringBuilder, title: String, lines: Seq[String]): Unit =

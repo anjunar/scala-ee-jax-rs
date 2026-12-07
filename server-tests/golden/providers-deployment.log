@@ -1,0 +1,78 @@
+Deployment of /: 2 resource classes, 9 resource methods
+Providers: Guard (1000), TraceA (2000), Audit (5000), Brackets (5000), Loudness (5000), NeverRuns (5000), ArgumentMapper (5000), PointText (5000)
+Routes
+  GET /rs2/filters/trace  FilterResource.trace
+    consumes any; produces any
+    parameters: in = header 'X-Trace-In': Seq[String] by Seq of String
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    request filters Guard (1000), TraceA (2000)
+    response filters TraceA (2000)
+    waits: the body
+  GET /rs2/filters/secret  FilterResource.secret
+    consumes any; produces any
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    request filters Guard (1000), TraceA (2000)
+    response filters TraceA (2000)
+    waits: the body
+  GET /rs2/filters/audited  FilterResource.audited
+    consumes any; produces any
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    request filters Guard (1000), TraceA (2000)
+    response filters Audit (5000), TraceA (2000)
+    waits: the body
+  GET /rs2/filters/accepted  FilterResource.accepted
+    consumes any; produces any
+    result: Response
+    instance: one per request; call: Reflection's dispatcher
+    request filters Guard (1000), TraceA (2000)
+    response filters Audit (5000), TraceA (2000)
+    waits: the body
+  POST /rs2/filters/shout  FilterResource.shout
+    consumes text/plain; produces any
+    parameters: body = entity: String
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    request filters Guard (1000), TraceA (2000)
+    response filters TraceA (2000)
+    waits: the body
+  GET /rs2/filters/bracketed  FilterResource.bracketed
+    consumes any; produces any
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    request filters Guard (1000), TraceA (2000)
+    response filters TraceA (2000)
+    writer interceptors Brackets (5000)
+    waits: the body
+  GET /rs2/filters/loud  FilterResource.loudly
+    consumes any; produces any
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    request filters Guard (1000), TraceA (2000)
+    response filters Named (5000), TraceA (2000)
+    writer interceptors Loud (5000)
+    waits: the body
+  POST /rs2/filters/trimmed  FilterResource.trimmed
+    consumes text/plain; produces any
+    parameters: body = entity: String
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    request filters Guard (1000), TraceA (2000)
+    response filters TraceA (2000)
+    waits: the body
+  GET /rs2/audited  AuditedResource.get
+    consumes any; produces any
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    request filters Guard (1000), TraceA (2000)
+    response filters Audit (5000), TraceA (2000)
+    waits: the body
+Providers that never run (1)
+  NeverRuns: bound by Unused, which no resource method and no Application carries; it never runs
+warning: NeverRuns: bound by Unused, which no resource method and no Application carries; it never runs
+# an interceptor that waits
+  WaitingWriter: an AsyncWriterInterceptor; the server's writer chain that waits comes with RS3
+# a dynamic feature that registers a mapper
+  RegistersAMapper: registers NullMapper for AuditedResource.get, which is no filter or interceptor (Spec 6.5.3)

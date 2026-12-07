@@ -3,6 +3,7 @@ package com.anjunar.scalaee.rs.client.engine
 import scala.concurrent.{ExecutionContext, Future, Promise}
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
+import scala.scalajs.js.typedarray.{ArrayBuffer, Int8Array, byteArray2Int8Array, int8Array2ByteArray}
 import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.rs.client.internal.Platform
@@ -44,19 +45,20 @@ final class FetchEngine extends ClientEngine:
       val headers = js.Array[js.Array[String]]()
       request.headers.foreach((n, v) => headers.push(js.Array(n, v)))
       val init = js.Dynamic.literal(method = request.method, headers = headers, signal = controller.signal, credentials = request.credentials, redirect = "follow")
-      request.body.foreach(b => init.body = b)
+      request.body.foreach(b => init.body = byteArray2Int8Array(b))
       if request.readTimeoutMillis > 0 then
         timer = js.Dynamic.global.setTimeout((() => { reason = "timeout"; controller.abort(); () }): js.Function0[Unit], request.readTimeoutMillis.toDouble)
       val received: js.Function1[js.Dynamic, Unit] = response =>
-        val text: js.Function1[String, Unit] = body =>
+        val bytes: js.Function1[ArrayBuffer, Unit] = buffer =>
           clear()
+          val body                                     = int8Array2ByteArray(new Int8Array(buffer))
           val seen                                     = Vector.newBuilder[(String, String)]
           val each: js.Function2[String, String, Unit] = (value, name) => seen += name.toLowerCase -> value
           response.headers.forEach(each)
           promise.trySuccess(new EngineResponse(response.status.asInstanceOf[Int], seen.result().sortBy(_._1), body, response.url.asInstanceOf[String]))
           ()
         // Dynamic calls: Reflection's TASTy inspector cannot read a call of js.Promise#then (RS0 F-RS0-10, R111).
-        response.text().`then`(text, rejected)
+        response.arrayBuffer().`then`(bytes, rejected)
         ()
       js.Dynamic.global.fetch(request.uri, init).`then`(received, rejected)
     catch

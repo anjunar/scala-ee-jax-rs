@@ -8,10 +8,17 @@ import com.anjunar.scalaee.reflection.intercept.ProxyHandler
 import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.client.*
 import com.anjunar.scalaee.rs.common.*
-import com.anjunar.scalaee.rs.core.MediaType
+import com.anjunar.scalaee.rs.core.{Form, MediaType, Response}
 
 // Proxies over annotated traits (docs/ARCHITECTURE.md 11.3): one plan per method, made when the proxy is created; every
 // problem found then, all together; a call fills in values.
+
+/** The client's own types, compared by their class symbols. */
+object ClientTypes:
+  private def sym[T](using t: TypeToken[T]): SymbolId = t.tpe.classSymbol.getOrElse(sys.error("no class symbol: " + t.tpe.show))
+
+  val ResponseSym: SymbolId     = sym[Response]
+  val CancellationSym: SymbolId = sym[Cancellation]
 
 enum ArgumentKind:
   case Path, Query, Header, Form, Entity, Cancel
@@ -24,7 +31,9 @@ final class MethodPlan(
     val template: UriTemplate,
     val arguments: Array[ArgumentPlan],
     val accept: Seq[String],
-    val contentType: String,
+    val contentType: MediaType,
+    /** The method's annotations, which the reader of its result is given (11.6). */
+    val annotations: Seq[Annotation],
     /** The type the response is turned into: the method's result type without its `Future`. */
     val result: Type,
     val waits: Boolean
@@ -60,11 +69,11 @@ final class MethodPlan(
         case ArgumentKind.Entity => entity = new Entity(v, a.tpe, contentType)
         case ArgumentKind.Cancel => cancel = v.asInstanceOf[Cancellation]
       i += 1
-    if hasForm then entity = new Entity(Form(form.toVector), Proxies.FormType, MediaType.APPLICATION_FORM)
+    if hasForm then entity = new Entity(Form(form.toVector), Proxies.FormType, MediaType.APPLICATION_FORM_TYPE)
     val builder = client.target(target.uri.stripSuffix("/") + template.expand(path.toMap)).withQuery(target.query ++ query).request(accept*)
     headers.foreach((n, v) => builder.header(n, v))
     if cancel != null then builder.cancellation(cancel.nn)
-    val future = builder.rx().method[Any](verb, entity)(using new TypeToken[Any](result))
+    val future = builder.callFor(verb, entity, result, annotations)
     if waits then future else client.engine.await(future)
 
 object Proxies:
@@ -88,7 +97,13 @@ object Proxies:
           val template   = new UriTemplate(UriTemplate.join(classPath, methodPath))
           val produces   = Annotated.instances(read.method) { case p: Produces => p.value }.headOption.getOrElse(classProduces)
           val consumes   = Annotated.instances(read.method) { case c: Consumes => c.value }.headOption.getOrElse(classConsumes)
-          val content    = consumes.headOption.getOrElse(MediaType.APPLICATION_JSON)
+          def parsed(text: String, what: String): MediaType =
+            try MediaType.parse(text)
+            catch
+              case e: IllegalArgumentException =>
+                problems += s"$where: $what names a media type that does not parse: '$text'"
+                MediaType.APPLICATION_JSON_TYPE
+          val content = parsed(consumes.headOption.getOrElse(MediaType.APPLICATION_JSON), "@Consumes")
           val arguments = m.parameters.zip(read.parameters).map { (p, annotations) =>
             def named(explicit: String): String = if explicit.isEmpty then p.name else explicit
             def converted(kind: ArgumentKind, name: String): ArgumentPlan =
@@ -105,7 +120,7 @@ object Proxies:
             }.getOrElse {
               if Types.is(p.tpe, ClientTypes.CancellationSym) then new ArgumentPlan(ArgumentKind.Cancel, p.name, p.tpe)
               else
-                if !client.canWrite(p.tpe, content) then problems += s"$where: no registered provider writes ${p.tpe.show} as '$content'"
+                if !client.canWrite(p.tpe, content) then problems += s"$where: no registered provider writes ${p.tpe.show} as '${content.render}'"
                 new ArgumentPlan(ArgumentKind.Entity, p.name, p.tpe)
             }
           }.toArray
@@ -120,10 +135,11 @@ object Proxies:
             case None        => (m.returnType, false)
           if !waits && !client.engine.canBlock then problems += s"$where: its result is not a Future, and this platform cannot wait for a call"
           val entityType = Types.argumentOf(result, Types.OptionSym).getOrElse(result)
-          val reads      = produces.headOption.getOrElse(MediaType.APPLICATION_JSON)
+          val readsText  = produces.headOption.getOrElse(MediaType.APPLICATION_JSON)
+          val reads      = parsed(readsText, "@Produces")
           if !Types.is(entityType, Types.UnitSym) && !Types.is(entityType, ClientTypes.ResponseSym) && !client.canRead(entityType, reads) then
-            problems += s"$where: no registered provider reads ${entityType.show} from '$reads'"
-          Some(m.id.value -> new MethodPlan(m.name, verb, template, arguments, produces, content, result, waits))
+            problems += s"$where: no registered provider reads ${entityType.show} from '$readsText'"
+          Some(m.id.value -> new MethodPlan(m.name, verb, template, arguments, produces, content, read.method, result, waits))
         case several =>
           problems += s"$where: more than one HTTP method (${several.mkString(", ")})"
           None

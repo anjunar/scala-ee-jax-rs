@@ -39,8 +39,8 @@ final class JdkEngine(sslContext: Option[SSLContext] = None) extends ClientEngin
       val b = HttpRequest.newBuilder(URI.create(request.uri))
       request.headers.foreach((n, v) => b.header(n, v))
       if request.readTimeoutMillis > 0 then b.timeout(Duration.ofMillis(request.readTimeoutMillis))
-      b.method(request.method, request.body.fold(HttpRequest.BodyPublishers.noBody())(HttpRequest.BodyPublishers.ofString(_)))
-      val sent = http.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString())
+      b.method(request.method, request.body.fold(HttpRequest.BodyPublishers.noBody())(HttpRequest.BodyPublishers.ofByteArray(_)))
+      val sent = http.sendAsync(b.build(), HttpResponse.BodyHandlers.ofByteArray())
       sent.whenComplete { (response, error) =>
         if error != null then promise.tryFailure(failure(error))
         else

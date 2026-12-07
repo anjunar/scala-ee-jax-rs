@@ -104,7 +104,7 @@ object Main:
       _ <- line("get[Json]")(t.path("posts/1").request("application/json").rx().get[Json])(_.render)
       _ <- line("get[String], two query parameters")(t.path("posts").queryParam("limit", 2).queryParam("tag", "scala").request("application/json").rx().get[String])(identity)
       _ <- line("get[Response], a template resolved")(t.path("posts/{id}").resolveTemplate("id", "1").request().rx().get[Response]) { r =>
-        s"status ${r.status}, content type ${r.mediaType}, entity read twice ${r.readEntity[Json].render == r.readEntity[Json].render}"
+        s"status ${r.status}, content type ${r.mediaType.fold("-")(_.render)}, entity read twice ${r.readEntity[Json].render == r.readEntity[Json].render}"
       }
       _ <- line("post[Json], a text entity")(t.path("echo").queryParam("q", "a b&c").request().header("X-Token", "t1").rx().post[Json](Entity.text("hello"))) { e =>
         s"${pick(e, "method")} ${pick(e, "path")}${pick(e, "query")} x-token ${pick(e, "headers", "x-token")} content-type ${pick(e, "headers", "content-type")} body ${pick(e, "body")}"
@@ -163,7 +163,7 @@ object Main:
       call.map(v => println(s"FAIL $label: completed")).recover {
         case e: WebApplicationException =>
           val r = e.response
-          println(s"$label: ${e.getClass.getSimpleName}, status ${r.status}, content type ${r.mediaType}")
+          println(s"$label: ${e.getClass.getSimpleName}, status ${r.status}, content type ${r.mediaType.fold("-")(_.render)}")
           println(s"  entity as Json: ${r.readEntity[Json].render}")
           println(s"  read again: ${pick(r.readEntity[Json], "detail")}; as String ${r.readEntity[String].length} characters")
       }
@@ -347,7 +347,7 @@ object Main:
         val address = if Host.isBrowser then "/service/echo" else base + "/service/echo"
         c.engine.send(new EngineRequest("GET", address, Vector(name -> value), None, 5000, "same-origin")).response
           .map { r =>
-            pick(Json.parse(r.body), "headers", name.toLowerCase) match
+            pick(Json.parse(com.anjunar.scalaee.rs.common.Text.decode(r.body)), "headers", name.toLowerCase) match
               case `value` => "sent"
               case "-"     => "not sent, without a word"
               case _       => "the platform sent its own value"

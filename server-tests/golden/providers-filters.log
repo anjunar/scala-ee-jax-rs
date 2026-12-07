@@ -1,0 +1,14 @@
+GET /rs2/filters/trace -> 200 content-type=application/octet-stream x-trace=B x-trace=A content-length=6 | in A,B
+GET /rs2/filters/secret -> 401 content-type=text/plain;charset=UTF-8 x-trace=B x-trace=A content-length=12 | who are you?
+GET /rs2/filters/secret [Authorization: Basic eDp5] -> 200 content-type=application/octet-stream x-trace=B x-trace=A content-length=10 | the secret
+GET /rs2/filters/audited -> 200 content-type=application/octet-stream x-audited=GET 200 x-trace=B x-trace=A content-length=7 | audited
+GET /rs2/filters/accepted -> 200 content-type=application/octet-stream x-audited=GET 202 x-trace=B x-trace=A content-length=14 | audited: later
+GET /rs2/audited -> 200 content-type=application/octet-stream x-audited=GET 200 x-trace=B x-trace=A content-length=20 | every method audited
+POST /rs2/filters/shout [Content-Type: text/plain] <12 bytes> -> 200 content-type=application/octet-stream x-trace=B x-trace=A content-length=12 | QUIET PLEASE
+GET /rs2/filters/bracketed -> 200 content-type=application/octet-stream x-trace=B x-trace=A content-length=8 | [inside]
+GET /rs2/filters/loud -> 200 content-type=application/octet-stream x-dynamic=loudly x-trace=B x-trace=A content-length=11 | QUIET WORDS
+POST /rs2/filters/trimmed [Content-Type: text/plain] <10 bytes> -> 200 content-type=application/octet-stream x-trace=B x-trace=A content-length=8 | [spaced]
+GET /rs2/old/b -> 200 content-type=application/octet-stream x-trace=B x-trace=A content-length=18 | new b at rs2/new/b
+POST /rs2/new/a [X-HTTP-Method-Override: DELETE] -> 200 content-type=application/octet-stream x-trace=B x-trace=A content-length=9 | deleted a
+GET /rs2/nowhere -> 404 x-trace=B x-trace=A content-length=0
+PUT /rs2/filters/trace -> 405 allow=GET, HEAD, OPTIONS x-trace=B x-trace=A content-length=0

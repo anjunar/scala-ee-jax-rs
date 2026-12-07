@@ -5,7 +5,7 @@ import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.*
-import com.anjunar.scalaee.rs.common.Annotated
+import com.anjunar.scalaee.rs.common.{Annotated, EntityProviders, Types => Shared}
 import com.anjunar.scalaee.rs.core.{Context, MediaType}
 import com.anjunar.scalaee.rs.model.*
 
@@ -16,7 +16,7 @@ import com.anjunar.scalaee.rs.model.*
 /** The model with what deployment decided for it: each converted parameter's conversion, the problems. */
 final class BuiltModel(val model: ResourceModel, val problems: Vector[DeploymentProblem], val conversions: java.util.IdentityHashMap[ResourceParameter, Conversion])
 
-final class ModelBuilder(registry: ClassRegistry, converters: Converters, runtimeMakesResources: Boolean):
+final class ModelBuilder(registry: ClassRegistry, converters: Converters, entities: EntityProviders, runtimeMakesResources: Boolean):
   import Types.*
 
   private val problems    = mutable.ArrayBuffer.empty[DeploymentProblem]
@@ -215,19 +215,21 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, runtim
     val names = rm.path.variableNames
     for p <- rm.parameters; n <- pathNames(p) if !names.contains(n) do
       problem(s"${rm.name}: the path parameter '$n' names no variable of the template '${rm.path.text}'", d, m)
-    val entities = rm.parameters.filter(_.source == ParameterSource.Entity)
-    if entities.size > 1 then problem(s"${rm.name}: more than one entity parameter (${entities.map(_.name).mkString(", ")})", d, m)
+    val bodies = rm.parameters.filter(_.source == ParameterSource.Entity)
+    if bodies.size > 1 then problem(s"${rm.name}: more than one entity parameter (${bodies.map(_.name).mkString(", ")})", d, m)
     val forms = rm.parameters.flatMap(formNames)
-    if entities.nonEmpty && forms.nonEmpty then
-      problem(s"${rm.name}: the entity parameter '${entities.head.name}' beside form parameters (${forms.mkString(", ")})", d, m)
-    for e <- entities.headOption if !Entities.canRead(e.tpe) do
+    if bodies.nonEmpty && forms.nonEmpty then
+      problem(s"${rm.name}: the entity parameter '${bodies.head.name}' beside form parameters (${forms.mkString(", ")})", d, m)
+    // 7.3: a reader whose type the entity's conforms to; which one reads it decides the media type at the request.
+    for e <- bodies.headOption if entities.readersFor(e.tpe).isEmpty do
       problem(s"${rm.name}: no body reader reads the entity parameter '${e.name}' of type ${e.tpe.show}${consumed(rm)}", d, m)
     def entityOf(k: ResultKind): Option[Type] = k match
       case ResultKind.Entity(t)   => Some(t)
       case ResultKind.Optional(t) => Some(t)
       case ResultKind.Later(of)   => entityOf(of)
       case _                      => None
-    for t <- entityOf(rm.result) if !Entities.canWrite(t) do
+    // A top type is written by the value's class (7.5), which only the request knows.
+    for t <- entityOf(rm.result) if !Shared.isTop(t) && entities.writersFor(t).isEmpty do
       problem(s"${rm.name}: no body writer writes the result of type ${t.show}${if rm.produces.isEmpty then "" else s", as ${rm.produces.map(_.render).mkString(", ")}"}", d, m)
 
   private def consumed(rm: ResourceMethod): String = if rm.consumes.isEmpty then "" else s", as ${rm.consumes.map(_.render).mkString(", ")}"

@@ -1,0 +1,24 @@
+GET /rs2/entities/point -> 200 content-type=text/x-point;charset=UTF-8 content-length=3 | 1,2
+GET /rs2/entities/point [Accept: application/x-point+json] -> 200 content-type=application/x-point+json x-writer=PointJson content-length=13 | {"x":1,"y":2}
+GET /rs2/entities/point [Accept: application/*] -> 200 content-type=application/x-point+json x-writer=PointJson content-length=13 | {"x":1,"y":2}
+GET /rs2/entities/point [Accept: text/x-point;q=0.5, application/x-point+json] -> 200 content-type=application/x-point+json x-writer=PointJson content-length=13 | {"x":1,"y":2}
+GET /rs2/entities/point [Accept: text/html] -> 406 content-length=0
+GET /rs2/entities/shape -> 200 content-type=application/octet-stream content-length=12 | shape circle
+GET /rs2/entities/circle -> 200 content-type=application/octet-stream content-length=10 | circle r=3
+GET /rs2/entities/anything -> 200 content-type=application/octet-stream content-length=10 | circle r=4
+GET /rs2/entities/built -> 200 content-type=application/octet-stream content-length=10 | circle r=5
+GET /rs2/entities/built-shape -> 200 content-type=application/octet-stream content-length=12 | shape circle
+GET /rs2/entities/tag -> 200 content-type=application/octet-stream content-length=7 | first t
+GET /rs2/entities/tag-plain -> 200 content-type=application/octet-stream content-length=8 | second p
+POST /rs2/entities/point [Content-Type: text/x-point] <4 bytes> -> 200 content-type=text/plain;charset=UTF-8 content-length=1 | 7
+POST /rs2/entities/point [Content-Type: text/x-point] <1 bytes> -> 400 content-type=text/plain;charset=UTF-8 content-length=33 | the entity does not read as Point
+POST /rs2/entities/point [Content-Type: text/x-point] <6 bytes> -> 418 content-length=0
+POST /rs2/entities/point-any [Content-Type: text/x-point] <3 bytes> -> 200 content-type=application/octet-stream content-length=3 | 5+6
+POST /rs2/entities/point-any [Content-Type: application/xml] <4 bytes> -> 415 content-length=0
+POST /rs2/entities/point-any <3 bytes> -> 415 content-length=0
+POST /rs2/entities/number [Content-Type: text/plain] <2 bytes> -> 200 content-type=text/plain;charset=UTF-8 content-length=2 | 42
+POST /rs2/entities/number [Content-Type: text/plain] <9 bytes> -> 400 content-type=text/plain;charset=UTF-8 content-length=31 | the entity does not read as Int
+POST /rs2/entities/form [Content-Type: application/x-www-form-urlencoded] <11 bytes> -> 200 content-type=application/octet-stream content-length=9 | a=1 b=2|3
+GET /rs2/entities/html -> 200 content-type=text/html;charset=UTF-8 content-length=4 | <b/>
+GET /rs2/entities/explicit -> 200 content-type=text/csv;charset=UTF-8 content-length=3 | a,b
+GET /rs2/entities/explicit-text -> 200 content-type=text/plain;charset=UTF-8 content-length=5 | plain

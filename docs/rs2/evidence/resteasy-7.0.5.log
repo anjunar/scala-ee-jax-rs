@@ -1,0 +1,84 @@
+=== providers-entities
+GET /rs2/entities/point -> 200 content-type=text/x-point;charset=UTF-8 | 1,2
+GET /rs2/entities/point [Accept: application/x-point+json] -> 200 content-type=application/x-point+json x-writer=PointJson | {"x":1,"y":2}
+GET /rs2/entities/point [Accept: application/*] -> 200 content-type=application/x-point+json x-writer=PointJson | {"x":1,"y":2}
+GET /rs2/entities/point [Accept: text/x-point;q=0.5, application/x-point+json] -> 200 content-type=application/x-point+json x-writer=PointJson | {"x":1,"y":2}
+GET /rs2/entities/point [Accept: text/html] -> 500 content-type=text/plain;charset=UTF-8 | Could not find MessageBodyWriter for response object of type: rc.rs2.Rs2$Point of media type: text/html;charset=UTF-8
+GET /rs2/entities/shape -> 200 content-type=application/octet-stream | circle r=2
+GET /rs2/entities/circle -> 200 content-type=application/octet-stream | circle r=3
+GET /rs2/entities/anything -> 200 content-type=application/octet-stream | circle r=4
+GET /rs2/entities/built -> 200 content-type=application/octet-stream | circle r=5
+GET /rs2/entities/built-shape -> 200 content-type=application/octet-stream | circle r=6
+GET /rs2/entities/tag -> 200 content-type=application/octet-stream | first t
+GET /rs2/entities/tag-plain -> 200 content-type=application/octet-stream | second p
+POST /rs2/entities/point [Content-Type: text/x-point] <4 bytes> -> 200 content-type=text/plain;charset=UTF-8 | 7
+POST /rs2/entities/point [Content-Type: text/x-point] <1 bytes> -> 500 content-type=application/octet-stream | '3' is no point
+POST /rs2/entities/point [Content-Type: text/x-point] <6 bytes> -> 418
+POST /rs2/entities/point-any [Content-Type: text/x-point] <3 bytes> -> 200 content-type=application/octet-stream | 5+6
+POST /rs2/entities/point-any [Content-Type: application/xml] <4 bytes> -> 415
+POST /rs2/entities/point-any <3 bytes> -> 415
+POST /rs2/entities/number [Content-Type: text/plain] <2 bytes> -> 200 content-type=text/plain;charset=UTF-8 | 42
+POST /rs2/entities/number [Content-Type: text/plain] <9 bytes> -> 500 content-type=application/octet-stream |  : null
+POST /rs2/entities/form [Content-Type: application/x-www-form-urlencoded] <11 bytes> -> 200 content-type=application/octet-stream | a=1 b=2|3
+GET /rs2/entities/html -> 200 content-type=text/html;charset=UTF-8 | <b/>
+GET /rs2/entities/explicit -> 200 content-type=text/csv;charset=UTF-8 | a,b
+GET /rs2/entities/explicit-text -> 200 content-type=text/plain;charset=UTF-8 | plain
+=== providers-filters
+GET /rs2/filters/trace -> 200 content-type=application/octet-stream x-trace=B x-trace=A | in A,B
+GET /rs2/filters/secret -> 401 content-type=text/plain;charset=UTF-8 x-trace=B x-trace=A | who are you?
+GET /rs2/filters/secret [Authorization: Basic eDp5] -> 200 content-type=application/octet-stream x-trace=B x-trace=A | the secret
+GET /rs2/filters/audited -> 200 content-type=application/octet-stream x-audited=GET 200 x-trace=B x-trace=A | audited
+GET /rs2/filters/accepted -> 200 content-type=application/octet-stream x-audited=GET 202 x-trace=B x-trace=A | audited: later
+GET /rs2/audited -> 200 content-type=application/octet-stream x-audited=GET 200 x-trace=B x-trace=A | every method audited
+POST /rs2/filters/shout [Content-Type: text/plain] <12 bytes> -> 200 content-type=application/octet-stream x-trace=B x-trace=A | QUIET PLEASE
+GET /rs2/filters/bracketed -> 200 content-type=application/octet-stream x-trace=B x-trace=A | [inside]
+GET /rs2/filters/loud -> 200 content-type=application/octet-stream x-dynamic=loudly x-trace=B x-trace=A | QUIET WORDS
+POST /rs2/filters/trimmed [Content-Type: text/plain] <10 bytes> -> 200 content-type=application/octet-stream x-trace=B x-trace=A | [spaced]
+GET /rs2/old/b -> 200 content-type=application/octet-stream x-trace=B x-trace=A | new b at rs2/new/b
+POST /rs2/new/a [X-HTTP-Method-Override: DELETE] -> 200 content-type=application/octet-stream x-trace=B x-trace=A | deleted a
+GET /rs2/nowhere -> 404 x-trace=B x-trace=A
+PUT /rs2/filters/trace -> 405 allow=HEAD, GET, OPTIONS x-trace=B x-trace=A
+=== providers-mappers
+GET /rs2/mappers/argument -> 400 content-type=text/plain;charset=UTF-8 x-stamp=400 | bad argument: no
+GET /rs2/mappers/state -> 500 content-type=application/octet-stream x-stamp=500 | runtime: IllegalStateException
+GET /rs2/mappers/checked -> 500 content-type=application/octet-stream x-stamp=500 | disk
+GET /rs2/mappers/arithmetic -> thrown IllegalStateException: IllegalStateException: the mapper broke
+GET /rs2/mappers/null -> 204 x-stamp=204
+GET /rs2/mappers/entity -> 409 content-type=text/plain;charset=UTF-8 x-stamp=409 | taken
+GET /rs2/mappers/forbidden -> 500 content-type=application/octet-stream x-stamp=500 | runtime: ForbiddenException
+GET /rs2/mappers/number/x -> 404 content-type=text/plain;charset=UTF-8 x-stamp=404 | nothing here
+GET /rs2/mappers/number/3 -> 200 content-type=application/octet-stream x-stamp=200 | number 3
+GET /rs2/mappers/later -> 400 content-type=text/plain;charset=UTF-8 x-stamp=400 | bad argument: later
+GET /rs2/mappers/missing -> 404 content-type=text/plain;charset=UTF-8 x-stamp=404 | nothing here
+GET /rs2/mappers/state [Accept: application/json] -> 500 content-type=application/json x-stamp=500 | runtime: IllegalStateException
+=== variants
+GET /rs2/variants -> 200 content-language=en content-type=text/plain;charset=UTF-8 vary=Accept, Accept-Language | text/plain en
+GET /rs2/variants [Accept: application/json] [Accept-Language: de] -> 200 content-language=de content-type=application/json vary=Accept, Accept-Language | application/json de
+GET /rs2/variants [Accept: text/plain;q=0.5, application/json;q=0.4] [Accept-Language: fr, de-CH;q=0.5] -> 200 content-language=de content-type=text/plain;charset=UTF-8 vary=Accept, Accept-Language | text/plain de
+GET /rs2/variants [Accept-Language: fr, de;q=0.5] -> 200 content-language=de content-type=text/plain;charset=UTF-8 vary=Accept, Accept-Language | text/plain de
+GET /rs2/variants [Accept: image/png] -> 406 vary=Accept, Accept-Language
+GET /rs2/variants [Accept-Language: fr] -> 406 vary=Accept, Accept-Language
+=== preconditions
+GET /rs2/doc -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue Nov 14 23:13:20 CET 2023 | doc
+GET /rs2/doc [If-None-Match: "v1"] -> 304 etag="v1"
+GET /rs2/doc [If-None-Match: W/"v1"] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue Nov 14 23:13:20 CET 2023 | doc
+GET /rs2/doc [If-None-Match: "v2", "v3"] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue Nov 14 23:13:20 CET 2023 | doc
+GET /rs2/doc [If-None-Match: *] -> 304 etag="v1"
+GET /rs2/doc [If-Match: "v2"] -> 412 etag="v1"
+GET /rs2/doc [If-Match: "v1"] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue Nov 14 23:13:20 CET 2023 | doc
+GET /rs2/doc [If-Modified-Since: Wed, 15 Nov 2023 00:00:00 GMT] -> 304
+GET /rs2/doc [If-Modified-Since: Mon, 13 Nov 2023 00:00:00 GMT] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue Nov 14 23:13:20 CET 2023 | doc
+GET /rs2/doc [If-Unmodified-Since: Mon, 13 Nov 2023 00:00:00 GMT] -> 412 last-modified=Tue Nov 14 23:13:20 CET 2023
+GET /rs2/doc [If-None-Match: "v2"] [If-Modified-Since: Wed, 15 Nov 2023 00:00:00 GMT] -> 304
+PUT /rs2/doc [Content-Type: text/plain] [If-Match: "v1"] <3 bytes> -> 204
+PUT /rs2/doc [Content-Type: text/plain] [If-Match: W/"v1"] <3 bytes> -> 412 etag="v1"
+PUT /rs2/doc [Content-Type: text/plain] [If-None-Match: *] <3 bytes> -> 412 etag="v1"
+DELETE /rs2/doc/gone -> 204
+DELETE /rs2/doc/gone [If-Match: *] -> 412
+=== response-builder
+POST /svc/rs2/items -> 201 location=http://localhost/svc/rs2/items/5
+POST /svc/rs2/items/rooted -> 201 location=http://localhost/svc/rs2/items/6
+POST /svc/rs2/items/absolute -> 201 location=http://other.example/items/7
+POST /svc/rs2/items/header -> 201 location=rs2/items/8
+GET /svc/rs2/items/3 -> 200 cache-control=no-cache, max-age=60 content-language=de-CH content-type=application/octet-stream x-self=http://localhost/svc/rs2/items/3?v=1&v=2 | item 3
+GET /svc/rs2/items/template -> 200 content-type=application/octet-stream | http://example.com/one%20two/x/b%2Fc?q=%26

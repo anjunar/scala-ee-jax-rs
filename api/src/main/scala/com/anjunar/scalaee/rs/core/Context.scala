@@ -87,6 +87,12 @@ trait UserPrincipal:
   def matchedUris: Seq[String]
   /** The resource instances of the request, the current one first. */
   def matchedResources: Seq[Any]
+  /** A builder over the base URI, the absolute path or the request URI (Spec 5.2.1). */
+  def baseUriBuilder: UriBuilder         = UriBuilder.fromUri(baseUri)
+  def absolutePathBuilder: UriBuilder    = UriBuilder.fromUri(absolutePath)
+  def requestUriBuilder: UriBuilder      = UriBuilder.fromUri(requestUri)
+  /** A URI relative to the base URI, resolved against it. */
+  def resolve(uri: URI): URI             = baseUri.resolve(uri)
 
 /** The request's headers (Spec 5.2.2). Names compare without case. */
 @reflect trait HttpHeaders:
@@ -105,10 +111,32 @@ trait UserPrincipal:
   def cookies: Map[String, Cookie]
   /** `Content-Length`, -1 where the request does not give it. */
   def length: Int
+  /** `Date`, in epoch milliseconds. */
+  def date: Option[Long] = getHeaderString("date").flatMap(HttpDate.parse)
 
-/** The request as content negotiation and preconditions see it (Spec 5.2.3); those come with the providers (RS2). */
+/** The request as content negotiation and preconditions see it (Spec 5.2.3, 7.7). */
 @reflect trait Request:
   def method: String
+
+  /** The variant that best matches the request's `Accept`, `Accept-Language` and `Accept-Encoding`, the more explicit
+    * before the less; `None` where none is acceptable. The response gets a `Vary` header from the variants.
+    */
+  def selectVariant(variants: Seq[Variant]): Option[Variant]
+
+  /** `If-Match` and `If-None-Match` for a resource that does not exist: a builder of the response to give instead
+    * (412), or `None` where the request may go on.
+    */
+  def evaluatePreconditions(): Option[Response.ResponseBuilder]
+
+  /** The preconditions of RFC 9110 13.2.2 against the resource's entity tag: `None` where the request may go on, else
+    * a builder of the response to give instead, 304 or 412, with the tag.
+    */
+  def evaluatePreconditions(eTag: EntityTag): Option[Response.ResponseBuilder]
+
+  /** The same against the resource's last modification, in epoch milliseconds (10.1). */
+  def evaluatePreconditions(lastModified: Long): Option[Response.ResponseBuilder]
+
+  def evaluatePreconditions(lastModified: Long, eTag: EntityTag): Option[Response.ResponseBuilder]
 
 /** Who the request is for (Spec 5.2.5), as the floor knows it. */
 @reflect trait SecurityContext:
@@ -123,12 +151,3 @@ trait UserPrincipal:
 trait Application:
   def classes: Seq[ClassDescriptor[?]] = Nil
   def properties: Map[String, Any]     = Map.empty
-
-/** What an application was deployed with: read-only (9.2). */
-@reflect trait Configuration:
-  def properties: Map[String, Any]
-  def property(name: String): Option[Any]
-  /** The resource classes and providers, by their descriptors. */
-  def classes: Seq[ClassDescriptor[?]]
-  /** The providers registered as instances. */
-  def instances: Seq[AnyRef]

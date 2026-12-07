@@ -1,0 +1,6 @@
+GET /rs2/variants -> 200 content-type=text/plain;charset=UTF-8 content-language=en vary=Accept, Accept-Language content-length=13 | text/plain en
+GET /rs2/variants [Accept: application/json] [Accept-Language: de] -> 200 content-type=application/json content-language=de vary=Accept, Accept-Language content-length=19 | application/json de
+GET /rs2/variants [Accept: text/plain;q=0.5, application/json;q=0.4] [Accept-Language: fr, de-CH;q=0.5] -> 406 vary=Accept, Accept-Language content-length=0
+GET /rs2/variants [Accept-Language: fr, de;q=0.5] -> 200 content-type=text/plain;charset=UTF-8 content-language=de vary=Accept, Accept-Language content-length=13 | text/plain de
+GET /rs2/variants [Accept: image/png] -> 406 vary=Accept, Accept-Language content-length=0
+GET /rs2/variants [Accept-Language: fr] -> 406 vary=Accept, Accept-Language content-length=0

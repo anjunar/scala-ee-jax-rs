@@ -1,8 +1,9 @@
 # Scala EE JAX-RS
 
 Jakarta REST for Scala 3 on the JVM, in a GraalVM native image and on Scala.js (JavaScript and WebAssembly), built on
-Scala EE Reflection instead of runtime reflection. The client came first; the server's runtime has its first phase,
-RS1: resource classes, matching, parameters and results on an in-memory floor, without a servlet container yet.
+Scala EE Reflection instead of runtime reflection. The client came first; the server's runtime has its first two
+phases, RS1 and RS2: resource classes, matching, parameters and results, then providers, filters, interceptors,
+exception mappers and negotiation, on an in-memory floor, without a servlet container yet.
 The design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Status: 1.0.0-SNAPSHOT, published to the local Ivy repository only (not on Maven Central). MIT licence.
@@ -25,9 +26,9 @@ only the JSON tree depends on `scala-ee-jax-rs-client` and `scala-ee-jax-rs-json
 
 | Module | Artifact | What it holds |
 |---|---|---|
-| `api` | `scala-ee-jax-rs-api` | `@Path`, `@GET` and the other annotations, the exceptions, `Response`, the provider traits, `@RestClient`, `Entity`, `Form`, `Cancellation`, the filter traits |
-| `common` | `scala-ee-jax-rs-common` | what client and server share: conversions, URI templates, annotation inheritance |
-| `server` | `scala-ee-jax-rs` | the server's runtime: the resource model with its checks and report, matching, the pipeline, the seam to a floor and an in-memory floor |
+| `api` | `scala-ee-jax-rs-api` | `@Path`, `@GET` and the other annotations, the exceptions, `Response` with its builder, `UriBuilder`, the provider traits, the container's and the client's filters and contexts, `Feature`, `DynamicFeature`, `ExceptionMapper`, `Variant`, `EntityTag`, `@RestClient`, `Entity`, `Form`, `Cancellation` |
+| `common` | `scala-ee-jax-rs-common` | what client and server share: the selection of readers and writers, the interceptor chains, the built-in providers, text encoding, conversions, URI templates, annotation inheritance |
+| `server` | `scala-ee-jax-rs` | the server's runtime: the resource model with its checks and report, matching, the pipeline with filters, interceptors, name binding, dynamic features, exception mappers, negotiation and preconditions, the seam to a floor and an in-memory floor |
 | `client` | `scala-ee-jax-rs-client` | `ClientBuilder`, `WebTarget`, the invokers, proxies over traits, the engine SPI; the JDK's HTTP client on the JVM, `fetch` on Scala.js |
 | `json` | `scala-ee-jax-rs-json` | the JSON tree of scala-ee-json as an entity (`JsonFeature`) |
 | `json-mapper` | `scala-ee-jax-rs-json-mapper` | objects as JSON through scala-ee-json-mapper, and `mergeInto` (`JsonMapperFeature`) |
@@ -80,7 +81,10 @@ floor.call(MemoryRequest("GET", "/widgets/7")).text      // "widget 7"
 println(app.report)                                      // the routes, their parameters and plans, the warnings
 ```
 
-The servlet adapter and CDI's module come with RS4; until then the in-memory floor is how the runtime is run.
+Providers are found the same way, `@Provider` classes beside the resources, or listed, or registered by an
+`Application` or a `Feature`; the report lists each route's filters and interceptors with their priorities, and the
+filters no method binds. The servlet adapter and CDI's module come with RS4; until then the in-memory floor is how the
+runtime is run.
 
 ## Checking
 
@@ -95,6 +99,8 @@ GraalVM's `native-image` (or `SCALA_EE_SKIP_NATIVE_IMAGE=1`) and Playwright from
 (or `SCALA_EE_PLAYWRIGHT_HOME`). `serverCheck` runs `server-tests` on the in-memory floor on HotSpot, as a native
 image and on Node.js (JavaScript and WebAssembly) and compares each log with `server-tests/golden/`; its matching
 sections are experiment 5's corpus. `node server-tests/bench.mjs <fullLinkJS main.js>` measures B-RS3 and B-RS5.
+`spikes/resteasy-compare` sends RS2's requests to RESTEasy 7.0.5 and compares the answers with the golden files (its
+README).
 
 Scala EE Reflection, scala-ee-json and scala-ee-json-mapper come from the local Ivy repository until the family is
 on Maven Central.

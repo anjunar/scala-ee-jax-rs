@@ -8,30 +8,89 @@ import scala.util.{Failure, Success}
 
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.*
-import com.anjunar.scalaee.rs.client.internal.{BuiltIn, ClientTypes, Platform, Proxies}
+import com.anjunar.scalaee.rs.client.internal.{ClientTypes, Platform, Proxies}
 import com.anjunar.scalaee.rs.client.spi.*
 import com.anjunar.scalaee.rs.common.*
-import com.anjunar.scalaee.rs.core.{EntityReading, Feature, Response}
+import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.*
 
 // The client (docs/ARCHITECTURE.md 11): the builder, the client with its pipeline, targets and invocations.
 
-final class Registration(val provider: AnyRef, val priority: Int)
+/** A component as it was registered, with its priority. */
+final class Registration(val component: AnyRef, val priority: Int)
 
-/** Builds a client. Nothing is looked up: a program contains what it registers (11.6). */
-final class ClientBuilder:
+/** What a client was configured with (9.2, 11.6): read-only. */
+private[client] final class ClientConfiguration(
+    val properties: Map[String, Any],
+    components: Vector[AnyRef],
+    enabled: Vector[Feature]
+) extends Configuration:
+  def runtimeType: RuntimeType               = RuntimeType.CLIENT
+  def property(name: String): Option[Any]    = properties.get(name)
+  def classes: Seq[ClassDescriptor[?]]       = Nil
+  def instances: Seq[AnyRef]                 = components
+  def isEnabled(feature: Feature): Boolean   = enabled.exists(_ eq feature)
+
+/** Builds a client. Nothing is looked up: a program contains what it registers (11.6). Jakarta's `Configurable`: a
+  * component registered twice counts once, and a feature's providers count when its `configure` answers `true`.
+  */
+final class ClientBuilder extends Configurable[ClientBuilder]:
   private val registrations               = mutable.ArrayBuffer.empty[Registration]
+  private val components                  = mutable.ArrayBuffer.empty[AnyRef]
+  private val features                    = mutable.ArrayBuffer.empty[Feature]
+  private val props                       = mutable.LinkedHashMap.empty[String, Any]
   private var timeout: Long               = 0
   private var chosen: ClientEngine | Null = null
 
-  /** A provider, a filter, an interceptor or a [[com.anjunar.scalaee.rs.core.Feature]]; smaller priorities first (request filters, writer
-    * interceptors), last for response filters. Jakarta's default is 5000.
-    */
-  def register(provider: AnyRef, priority: Int = 5000): ClientBuilder =
-    provider match
-      case f: Feature => f.providers.foreach(p => registrations += new Registration(p, priority))
-      case p          => registrations += new Registration(p, priority)
+  def configuration: Configuration = new ClientConfiguration(props.toMap, components.toVector, features.toVector)
+
+  /** A property of the client and its calls; null removes it. */
+  def property(name: String, value: Any): ClientBuilder =
+    if value == null then props.remove(name) else props(name) = value
     this
+
+  /** A provider, a filter, an interceptor or a [[Feature]], with its class's `@Priority`, else 5000: smaller first for
+    * request filters and interceptors, last for response filters.
+    */
+  def register(component: AnyRef): ClientBuilder = add(component, -1)
+
+  def register(component: AnyRef, priority: Int): ClientBuilder = add(component, priority)
+
+  private def add(component: AnyRef, priority: Int): ClientBuilder =
+    if !components.exists(_ eq component) then
+      components += component
+      component match
+        case f: Feature =>
+          val context = new BuilderContext
+          if f.configure(context) then
+            features += f
+            context.commit()
+        case _ =>
+          registrations += new Registration(component, if priority >= 0 then priority else EntityProviders.priorityOf(component, Reflection.registry))
+    this
+
+  /** What a feature registers with: kept until its `configure` answers `true`. */
+  private final class BuilderContext extends FeatureContext:
+    private val pending    = mutable.ArrayBuffer.empty[(AnyRef, Int)]
+    private val properties = mutable.ArrayBuffer.empty[(String, Any)]
+
+    def configuration: Configuration = ClientBuilder.this.configuration
+
+    def property(name: String, value: Any): FeatureContext =
+      properties += name -> value
+      this
+
+    def register(component: AnyRef): FeatureContext =
+      pending += component -> -1
+      this
+
+    def register(component: AnyRef, priority: Int): FeatureContext =
+      pending += component -> priority
+      this
+
+    def commit(): Unit =
+      properties.foreach((n, v) => ClientBuilder.this.property(n, v))
+      pending.foreach((c, p) => add(c, p))
 
   /** Bounds every call on every engine; a call may set its own. */
   def readTimeout(duration: FiniteDuration): ClientBuilder =
@@ -43,71 +102,69 @@ final class ClientBuilder:
     chosen = engine
     this
 
-  def build(): Client = new Client(if chosen == null then Platform.defaultEngine() else chosen.nn, registrations.toVector, timeout)
+  def build(): Client =
+    new Client(if chosen == null then Platform.defaultEngine() else chosen.nn, registrations.toVector, timeout, configuration)
 
 object ClientBuilder:
   def newBuilder: ClientBuilder = new ClientBuilder
   def newClient(): Client       = newBuilder.build()
 
-/** A client: its providers in order and its engine. Immutable; targets are made from it. */
-final class Client private[client] (val engine: ClientEngine, registrations: Vector[Registration], val readTimeoutMillis: Long) extends EntityReading:
-  private def sorted(pick: AnyRef => Boolean, descending: Boolean = false): Array[AnyRef] =
-    val found = registrations.filter(r => pick(r.provider)).sortBy(_.priority)
-    (if descending then found.reverse else found).map(_.provider).toArray
+/** A client: its providers in order and its engine. Immutable; targets are made from it. Every problem of its
+  * providers is found when it is built, together.
+  */
+final class Client private[client] (val engine: ClientEngine, registrations: Vector[Registration], val readTimeoutMillis: Long, val configuration: Configuration):
+  private def ordered(pick: AnyRef => Boolean, descending: Boolean = false): Vector[AnyRef] =
+    val found = registrations.filter(r => pick(r.component)).sortBy(_.priority)
+    (if descending then found.reverse else found).map(_.component)
 
-  private val requestFilters  = sorted(p => p.isInstanceOf[ClientRequestFilter] || p.isInstanceOf[AsyncClientRequestFilter])
-  private val responseFilters = sorted(p => p.isInstanceOf[ClientResponseFilter] || p.isInstanceOf[AsyncClientResponseFilter], descending = true)
-  private val interceptors    = sorted(p => p.isInstanceOf[WriterInterceptor] || p.isInstanceOf[AsyncWriterInterceptor])
-  private val lastWaiting     = interceptors.lastIndexWhere(_.isInstanceOf[AsyncWriterInterceptor])
+  // Each stage's members in two arrays, the synchronous and the waiting form, one of the two set at each place (8.2).
+  private val requestOrder   = ordered(p => p.isInstanceOf[ClientRequestFilter] || p.isInstanceOf[AsyncClientRequestFilter])
+  private val requestSync    = requestOrder.map { case f: ClientRequestFilter => f; case _ => null }.toArray[ClientRequestFilter | Null]
+  private val requestWaiting = requestOrder.map { case _: ClientRequestFilter => null; case f => f.asInstanceOf[AsyncClientRequestFilter] }.toArray[AsyncClientRequestFilter | Null]
 
-  private val readers: Vector[MessageBodyReader] = registrations.map(_.provider).collect { case r: MessageBodyReader => r } ++ BuiltIn.readers
-  private val writers: Vector[MessageBodyWriter] = registrations.map(_.provider).collect { case w: MessageBodyWriter => w } ++ BuiltIn.writers
+  private val responseOrder   = ordered(p => p.isInstanceOf[ClientResponseFilter] || p.isInstanceOf[AsyncClientResponseFilter], descending = true)
+  private val responseSync    = responseOrder.map { case f: ClientResponseFilter => f; case _ => null }.toArray[ClientResponseFilter | Null]
+  private val responseWaiting = responseOrder.map { case _: ClientResponseFilter => null; case f => f.asInstanceOf[AsyncClientResponseFilter] }.toArray[AsyncClientResponseFilter | Null]
+
+  private val writing = WriterChain.members(ordered(p => p.isInstanceOf[WriterInterceptor] || p.isInstanceOf[AsyncWriterInterceptor]))
+  private val reading = ordered(_.isInstanceOf[ReaderInterceptor]).map(_.asInstanceOf[ReaderInterceptor]).toArray
+
+  private val problems  = mutable.ArrayBuffer.empty[String]
+  private val providers = EntityProviders(registrations.map(r => r.component -> r.priority), Reflection.registry, problems += _)
 
   // The chain rule (8.2, RS0 F-RS0-8): a synchronous interceptor before the last waiting one waits inside its own
   // proceed(); a platform that cannot block refuses that here, when the client is built.
   locally {
-    val problems = interceptors.zipWithIndex.collect {
-      case (s: WriterInterceptor, i) if i < lastWaiting && !engine.canBlock =>
-        s"the writer interceptor ${s.getClass.getSimpleName} is synchronous and comes before ${interceptors(lastWaiting).getClass.getSimpleName}, which waits: this platform cannot wait inside proceed()"
-    }
+    if !engine.canBlock then
+      for i <- 0 until writing.lastWaiting if writing.sync(i) != null do
+        problems += s"the writer interceptor ${writing.sync(i).nn.getClass.getSimpleName} is synchronous and comes before ${writing.waiting(writing.lastWaiting).nn.getClass.getSimpleName}, which waits: this platform cannot wait inside proceed()"
     if problems.nonEmpty then throw new DeploymentException(problems.toVector)
   }
 
   def target(uri: String): WebTarget = new WebTarget(this, uri, Vector.empty)
 
-  def canRead(tpe: Type, mediaType: String): Boolean  = readers.exists(_.isReadable(tpe, mediaType))
-  def canWrite(tpe: Type, mediaType: String): Boolean = writers.exists(_.isWriteable(tpe, mediaType))
+  /** Whether a registered or built-in reader may read the type in the media type. */
+  def canRead(tpe: Type, mediaType: MediaType): Boolean = providers.reader(tpe, Nil, mediaType) != null
 
-  def read(tpe: Type, mediaType: String, body: String, properties: collection.Map[String, Any]): Any =
-    readers.find(_.isReadable(tpe, mediaType)) match
-      case Some(r) => r.readFrom(tpe, mediaType, body, new ReadContext(properties))
-      case None    => throw new ProcessingException(s"no reader for ${tpe.show} and '$mediaType'")
+  /** Whether a registered or built-in writer may write the type in the media type. */
+  def canWrite(tpe: Type, mediaType: MediaType): Boolean = providers.writer(tpe, Nil, mediaType) != null
 
-  // --- The writer chain
+  private val noReader: (Type, MediaType) => Throwable = (t, m) => new ProcessingException(s"no reader for ${t.show} and '${m.render}'")
+  private val noWriter: (Type, MediaType) => Throwable = (t, m) => new ProcessingException(s"no writer for ${t.show} and '${m.render}'")
 
-  private def writeNow(state: WriterState, from: Int): Unit =
-    if from == interceptors.length then
-      writers.find(_.isWriteable(state.tpe, state.mediaType)) match
-        case Some(w) => state.body = w.writeTo(state.entity, state.tpe, state.mediaType)
-        case None    => throw new ProcessingException(s"no writer for ${state.tpe.show} and '${state.mediaType}'")
-    else interceptors(from).asInstanceOf[WriterInterceptor].aroundWriteTo(new WriterInterceptorContext(state, () => writeNow(state, from + 1)))
-
-  private def writeWaiting(state: WriterState, from: Int): Future[Unit] =
-    try
-      if from > lastWaiting then
-        writeNow(state, from)
-        Future.unit
-      else
-        interceptors(from) match
-          case a: AsyncWriterInterceptor => a.aroundWriteTo(new AsyncWriterInterceptorContext(state, () => writeWaiting(state, from + 1)))
-          case s =>
-            s.asInstanceOf[WriterInterceptor].aroundWriteTo(new WriterInterceptorContext(state, () => engine.await(writeWaiting(state, from + 1))))
-            Future.unit
-    catch case NonFatal(e) => Future.failed(e)
+  /** Stage 6 (11.4): a received body read through the reader interceptors and a reader, with the call's properties;
+    * again at each `readEntity`.
+    */
+  private final class CallReading(properties: mutable.Map[String, Any]) extends EntityReading:
+    def read(response: Response, tpe: Type, annotations: Seq[Annotation]): Any =
+      val body      = response.bytes
+      val mediaType = response.mediaType.getOrElse(MediaType.APPLICATION_OCTET_STREAM_TYPE)
+      val input     = new BodyInput(if body == null then Array.emptyByteArray else body.nn)
+      new ReaderChain(reading, providers, tpe, annotations, mediaType, response.stringHeaders, input, properties, noReader).read()
 
   // --- A call (11.4)
 
-  /** Stages 1 to 6: completes with the response whatever its status; fails with a `ProcessingException`. */
+  /** Stages 1 to 5: completes with the response whatever its status; fails with a `ProcessingException`. */
   private[client] def invoke(context: ClientRequestContext, cancellation: Cancellation | Null, credentials: String, timeoutMillis: Long): Future[Response] =
     val promise = Promise[Response]()
 
@@ -136,80 +193,107 @@ final class Client private[client] (val engine: ClientEngine, registrations: Vec
 
     def requestStage(from: Int): Unit =
       var i = from
-      while i < requestFilters.length && context.aborted == null do
-        requestFilters(i) match
-          case f: ClientRequestFilter =>
-            f.filter(context)
-            i += 1
-          case f =>
-            val waiting = f.asInstanceOf[AsyncClientRequestFilter].filter(context)
-            if waiting.value.exists(_.isSuccess) then i += 1
-            else
-              val next = i + 1
-              after(waiting)(requestStage(next))
-              return
+      while i < requestSync.length && context.aborted == null do
+        val f = requestSync(i)
+        if f != null then
+          f.filter(context)
+          i += 1
+        else
+          val waiting = requestWaiting(i).nn.filter(context)
+          if waiting.value.exists(_.isSuccess) then i += 1
+          else
+            val next = i + 1
+            after(waiting)(requestStage(next))
+            return
       val aborted = context.aborted
-      if aborted != null then responseStage(aborted.status, aborted.headers, aborted.body)
-      else writeStage()
+      if aborted != null then abortedStage(aborted.nn) else writeStage()
+
+    /** A response made by `abortWith`: its entity written by the writers, so that it reads like a received one (11.4). */
+    def abortedStage(aborted: Response): Unit =
+      val headers = aborted.stringHeaders
+      aborted.entity match
+        case None => responseStage(aborted.status, headers, Array.emptyByteArray)
+        case Some(value) =>
+          val mediaType = aborted.mediaType.getOrElse(MediaType.APPLICATION_OCTET_STREAM_TYPE)
+          val tpe       = providers.writtenType(value, aborted.entityType.orNull)
+          val writer    = providers.writer(tpe, aborted.entityAnnotations, mediaType)
+          if writer == null then throw noWriter(tpe, mediaType)
+          val out = new BodyOutput()
+          writer.asInstanceOf[MessageBodyWriter[Any]].writeTo(value, tpe, aborted.entityAnnotations, mediaType, headers, out)
+          responseStage(aborted.status, headers, out.bytes)
 
     def writeStage(): Unit =
       val entity = context.entity
-      if entity == null then sendStage(None)
+      if entity == null then sendStage(null)
       else
-        val state = new WriterState(entity.value, entity.tpe, entity.mediaType, context.headers)
-        if lastWaiting < 0 then
-          writeNow(state, 0)
-          sendStage(Some(state))
-        else after(writeWaiting(state, 0))(sendStage(Some(state)))
+        val e   = entity.nn
+        val tpe = providers.writtenType(e.value, e.tpe)
+        if !context.headers.containsKey("Content-Type") then context.headers.putSingle("Content-Type", e.mediaType.render)
+        val out = new BodyOutput()
+        val chain = new WriterChain(
+          writing.sync, writing.waiting, writing.lastWaiting, providers, e.value, tpe, e.annotations, e.mediaType, context.headers, out,
+          context.properties, noWriter, f => engine.await(f)
+        )
+        def written(): Unit =
+          if chain.mediaType != e.mediaType then context.headers.putSingle("Content-Type", chain.mediaType.render)
+          sendStage(out)
+        if writing.lastWaiting < 0 then
+          chain.write()
+          written()
+        else after(chain.writeWaiting())(written())
 
-    def sendStage(written: Option[WriterState]): Unit =
+    def sendStage(body: BodyOutput | Null): Unit =
       if cancellation != null && cancellation.isCancelled then throw new EngineFailure("cancelled", "before the request was sent")
       if engine.forbidsHeaders then
-        context.headers.find((n, _) => Headers.isForbidden(n)).foreach { (n, _) =>
+        context.headers.keys.find(Headers.isForbidden).foreach { n =>
           throw new ProcessingException(s"the header '$n' cannot be set in a browser")
         }
-      written.foreach(s => if context.header("Content-Type").isEmpty then context.headers += "Content-Type" -> s.mediaType)
-      val call = engine.send(new EngineRequest(context.method, context.uri, context.headers.toVector, written.map(_.body.nn), timeoutMillis, credentials))
+      val bytes = if body == null then None else Some(body.nn.bytes)
+      val call  = engine.send(new EngineRequest(context.method, context.uri, context.headers.pairs.toVector, bytes, timeoutMillis, credentials))
       if cancellation != null then cancellation.onCancel(() => call.cancel())
       call.response.onComplete {
         case Success(r) =>
-          try responseStage(r.status, r.headers, r.body)
+          try responseStage(r.status, MultivaluedMap.headers(r.headers), r.body)
           catch case NonFatal(e) => fail(e)
         case Failure(e) => fail(e)
       }(using ExecutionContext.parasitic)
 
-    def responseStage(status: Int, headers: Vector[(String, String)], body: String): Unit =
-      val response = new ClientResponseContext(status, mutable.ArrayBuffer.from(headers), body)
+    def responseStage(status: Int, headers: MultivaluedMap[String, String], body: Array[Byte]): Unit =
+      val input    = new BodyInput(body)
+      val response = new ClientResponseContext(status, headers, input)
       def run(from: Int): Unit =
         var i = from
-        while i < responseFilters.length do
-          responseFilters(i) match
-            case f: ClientResponseFilter =>
-              f.filter(context, response)
-              i += 1
-            case f =>
-              val waiting = f.asInstanceOf[AsyncClientResponseFilter].filter(context, response)
-              if waiting.value.exists(_.isSuccess) then i += 1
-              else
-                val next = i + 1
-                after(waiting)(run(next))
-                return
-        promise.trySuccess(new Response(response.status, response.headers.toVector, response.body).withReading(this, context.properties))
+        while i < responseSync.length do
+          val f = responseSync(i)
+          if f != null then
+            f.filter(context, response)
+            i += 1
+          else
+            val waiting = responseWaiting(i).nn.filter(context, response)
+            if waiting.value.exists(_.isSuccess) then i += 1
+            else
+              val next = i + 1
+              after(waiting)(run(next))
+              return
+        // The body as the filters left it: the one received where none read or replaced it.
+        val kept = if (response.entityStream eq input) && input.available() == body.length then body else Streams.readBytes(response.entityStream)
+        val heads = response.headers.pairs.map((n, v) => n.toLowerCase -> v).toVector
+        promise.trySuccess(Response.received(response.status, heads, kept, new CallReading(context.properties)))
       run(0)
 
     try requestStage(0)
     catch case NonFatal(e) => fail(e)
     promise.future
 
-  /** Stage 7: the result a caller asked for, by the table of 11.3. */
-  private[client] def result(response: Response, tpe: Type): Any =
+  /** Stage 7: the result a caller asked for, by the table of 11.3, read with the annotations of the method that asked. */
+  private[client] def result(response: Response, tpe: Type, annotations: Seq[Annotation]): Any =
     if Types.is(tpe, ClientTypes.ResponseSym) then response
     else if response.status < 200 || response.status >= 300 then throw WebApplicationException.of(response)
     else if Types.is(tpe, Types.UnitSym) then ()
     else
       Types.argumentOf(tpe, Types.OptionSym) match
-        case Some(inner) => if response.status == 204 || !response.hasEntity then None else Some(response.readEntity(inner))
-        case None        => response.readEntity(tpe)
+        case Some(inner) => if response.status == 204 || !response.hasEntity then None else Some(response.readEntity(inner, annotations))
+        case None        => response.readEntity(tpe, annotations)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The fluent API (11.2)
@@ -241,14 +325,14 @@ final class WebTarget private[client] (val client: Client, val uri: String, val 
   def proxy[T](using t: TypeToken[T]): T = Proxies.create(this, t)
 
 final class InvocationBuilder private[client] (client: Client, uri: String):
-  private val headers                     = mutable.ArrayBuffer.empty[(String, String)]
+  private val headers                     = MultivaluedMap.headers()
   private val properties                  = mutable.LinkedHashMap.empty[String, Any]
   private var cancel: Cancellation | Null = null
   private var credentialsMode             = "same-origin"
   private var timeout                     = client.readTimeoutMillis
 
   def header(name: String, value: String): InvocationBuilder =
-    headers += name -> value
+    headers.add(name, value)
     this
 
   def property(name: String, value: Any): InvocationBuilder =
@@ -269,33 +353,38 @@ final class InvocationBuilder private[client] (client: Client, uri: String):
     this
 
   /** The answer is merged into this object instead of read into a new one, and the call completes with it (11.6). A
-    * reader that can merge, the mapper's, honours it.
+    * reader interceptor that can merge, the mapper's, honours it.
     */
   def mergeInto(target: AnyRef): InvocationBuilder = property(InvocationBuilder.MergeTarget, target)
 
   private[client] def call(method: String, entity: Entity | Null): Future[Response] =
-    client.invoke(new ClientRequestContext(method, uri, mutable.ArrayBuffer.from(headers), entity, properties), cancel, credentialsMode, timeout)
+    val context = new ClientRequestContext(method, uri, headers.copy(), entity, mutable.LinkedHashMap.from(properties))
+    client.invoke(context, cancel, credentialsMode, timeout)
+
+  /** The call and its result as `tpe`, read with the annotations of the method that asked (11.3). */
+  private[client] def callFor(method: String, entity: Entity | Null, tpe: Type, annotations: Seq[Annotation]): Future[Any] =
+    call(method, entity).map(r => client.result(r, tpe, annotations))(using ExecutionContext.parasitic)
 
   /** The invoker whose methods return a `Future`: works on every platform. */
-  def rx(): RxInvoker = new RxInvoker(client, this)
+  def rx(): RxInvoker = new RxInvoker(this)
 
   // The synchronous invoker (Q-RS17): where the engine can block; elsewhere an IllegalStateException naming rx().
-  def get[T](using TypeToken[T]): T                                = client.engine.await(rx().get[T])
-  def post[T](entity: Entity)(using TypeToken[T]): T               = client.engine.await(rx().post[T](entity))
-  def put[T](entity: Entity)(using TypeToken[T]): T                = client.engine.await(rx().put[T](entity))
-  def delete[T](using TypeToken[T]): T                             = client.engine.await(rx().delete[T])
+  def get[T](using TypeToken[T]): T                                         = client.engine.await(rx().get[T])
+  def post[T](entity: Entity)(using TypeToken[T]): T                        = client.engine.await(rx().post[T](entity))
+  def put[T](entity: Entity)(using TypeToken[T]): T                         = client.engine.await(rx().put[T](entity))
+  def delete[T](using TypeToken[T]): T                                      = client.engine.await(rx().delete[T])
   def method[T](name: String, entity: Entity | Null)(using TypeToken[T]): T = client.engine.await(rx().method[T](name, entity))
 
 object InvocationBuilder:
   /** The property that names the object an answer is merged into. */
   val MergeTarget = "com.anjunar.scalaee.rs.client.mergeInto"
 
-final class RxInvoker private[client] (client: Client, builder: InvocationBuilder):
+final class RxInvoker private[client] (builder: InvocationBuilder):
   def method[T](name: String, entity: Entity | Null)(using t: TypeToken[T]): Future[T] =
-    builder.call(name, entity).map(r => client.result(r, t.tpe).asInstanceOf[T])(using ExecutionContext.parasitic)
+    builder.callFor(name, entity, t.tpe, Nil).asInstanceOf[Future[T]]
 
-  def get[T](using TypeToken[T]): Future[T]                    = method[T]("GET", null)
-  def post[T](entity: Entity)(using TypeToken[T]): Future[T]   = method[T]("POST", entity)
-  def put[T](entity: Entity)(using TypeToken[T]): Future[T]    = method[T]("PUT", entity)
-  def patch[T](entity: Entity)(using TypeToken[T]): Future[T]  = method[T]("PATCH", entity)
-  def delete[T](using TypeToken[T]): Future[T]                 = method[T]("DELETE", null)
+  def get[T](using TypeToken[T]): Future[T]                   = method[T]("GET", null)
+  def post[T](entity: Entity)(using TypeToken[T]): Future[T]  = method[T]("POST", entity)
+  def put[T](entity: Entity)(using TypeToken[T]): Future[T]   = method[T]("PUT", entity)
+  def patch[T](entity: Entity)(using TypeToken[T]): Future[T] = method[T]("PATCH", entity)
+  def delete[T](using TypeToken[T]): Future[T]                = method[T]("DELETE", null)

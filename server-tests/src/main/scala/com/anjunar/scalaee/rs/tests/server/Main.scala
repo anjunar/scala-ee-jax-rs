@@ -12,6 +12,7 @@ import com.anjunar.scalaee.rs.runtime.internal.{Routes, Tree}
 import com.anjunar.scalaee.rs.runtime.memory.{InMemoryFloor, MemoryRequest, MemoryResponse}
 import com.anjunar.scalaee.rs.runtime.spi.ExchangeKey
 import com.anjunar.scalaee.rs.tests.server.problems as bad
+import com.anjunar.scalaee.rs.tests.server.rs2
 
 /** The server's conformance program (docs/ARCHITECTURE.md 18.3): resources, parameters, results and deployment on the
   * seam's in-memory floor, and experiment 5's corpus through matching. One section per scenario, compared with
@@ -43,7 +44,14 @@ object Main:
     "deployment-report"      -> report,
     "deployment-discovery"   -> discovery,
     "deployment-problems"    -> problems,
-    "deployment-application" -> application
+    "deployment-application" -> application,
+    "providers-entities"     -> entities,
+    "providers-filters"      -> filters,
+    "providers-mappers"      -> mappers,
+    "providers-deployment"   -> providerDeployment,
+    "variants"               -> variants,
+    "preconditions"          -> preconditions,
+    "response-builder"       -> responses
   )
 
   def conformance(): Unit =
@@ -340,6 +348,123 @@ object Main:
     }
     println(s"${requests.size} requests of the corpus's scenario app: ${statuses.groupBy(identity).toSeq.sortBy(_._1).map((s, xs) => s"$s ${xs.size}").mkString(", ")}")
     println(s"reported: ${f.reports.size}")
+
+  // --- RS2: 7.3, entity providers by nearness, media type and priority; 3.8 over the writers (7.5)
+
+  private def entities(): Unit =
+    val f = floor(d[rs2.EntityResource])(
+      _.providers(d[rs2.PointText], d[rs2.PointJson], d[rs2.ShapeWriter], d[rs2.CircleWriter], d[rs2.TagFirst], d[rs2.TagSecond])
+    )
+    send(f, get("/rs2/entities/point"))
+    send(f, get("/rs2/entities/point", "Accept" -> "application/x-point+json"))
+    send(f, get("/rs2/entities/point", "Accept" -> "application/*"))
+    send(f, get("/rs2/entities/point", "Accept" -> "text/x-point;q=0.5, application/x-point+json"))
+    send(f, get("/rs2/entities/point", "Accept" -> "text/html"))
+    send(f, get("/rs2/entities/shape"))
+    send(f, get("/rs2/entities/circle"))
+    send(f, get("/rs2/entities/anything"))
+    send(f, get("/rs2/entities/built"))
+    send(f, get("/rs2/entities/built-shape"))
+    send(f, get("/rs2/entities/tag"))
+    send(f, get("/rs2/entities/tag-plain"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/entities/point", "3, 4", "Content-Type" -> "text/x-point"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/entities/point", "3", "Content-Type" -> "text/x-point"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/entities/point", "teapot", "Content-Type" -> "text/x-point"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/entities/point-any", "5,6", "Content-Type" -> "text/x-point"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/entities/point-any", "<p/>", "Content-Type" -> "application/xml"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/entities/point-any", "5,6"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/entities/number", "41", "Content-Type" -> "text/plain"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/entities/number", "forty-one", "Content-Type" -> "text/plain"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/entities/form", "b=2&a=1&b=3", "Content-Type" -> "application/x-www-form-urlencoded"))
+    send(f, get("/rs2/entities/html"))
+    send(f, get("/rs2/entities/explicit"))
+    send(f, get("/rs2/entities/explicit-text"))
+
+  // --- RS2: 7.4, filters before and after matching, bound by name and by a dynamic feature; interceptors
+
+  private def filters(): Unit =
+    val f = floor(d[rs2.FilterResource], d[rs2.AuditedResource], d[rs2.NewResource])(
+      _.providers(d[rs2.Rewrite], d[rs2.Guard], d[rs2.TraceA], d[rs2.TraceB], d[rs2.Audit], d[rs2.Upper], d[rs2.Brackets], d[rs2.Trim], d[rs2.Loudness])
+    )
+    send(f, get("/rs2/filters/trace"))
+    send(f, get("/rs2/filters/secret"))
+    send(f, get("/rs2/filters/secret", "Authorization" -> "Basic eDp5"))
+    send(f, get("/rs2/filters/audited"))
+    send(f, get("/rs2/filters/accepted"))
+    send(f, get("/rs2/audited"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/filters/shout", "quiet please", "Content-Type" -> "text/plain"))
+    send(f, get("/rs2/filters/bracketed"))
+    send(f, get("/rs2/filters/loud"))
+    send(f, MemoryRequest.withBody("POST", "/rs2/filters/trimmed", "  spaced  ", "Content-Type" -> "text/plain"))
+    send(f, get("/rs2/old/b"))
+    send(f, MemoryRequest("POST", "/rs2/new/a", "X-HTTP-Method-Override" -> "DELETE"))
+    send(f, get("/rs2/nowhere"))
+    send(f, MemoryRequest("PUT", "/rs2/filters/trace"))
+
+  // --- RS2: 7.6, the mapper of the nearest class; what a mapper answers passes the response filters
+
+  private def mappers(): Unit =
+    val f = floor(d[rs2.MapperResource])(
+      _.providers(d[rs2.ArgumentMapper], d[rs2.RuntimeMapper], d[rs2.NotFoundMapper], d[rs2.BrokenMapper], d[rs2.NullMapper], d[rs2.Stamp])
+    )
+    for p <- Seq("argument", "state", "checked", "arithmetic", "null", "entity", "forbidden", "number/x", "number/3", "later") do send(f, get(s"/rs2/mappers/$p"))
+    send(f, get("/rs2/mappers/missing"))
+    send(f, get("/rs2/mappers/state", "Accept" -> "application/json"))
+
+  // --- RS2: 9.4, the providers in the report, and their problems
+
+  private def providerDeployment(): Unit =
+    val app = RestApplication.builder
+      .resources(d[rs2.FilterResource], d[rs2.AuditedResource])
+      .providers(d[rs2.Guard], d[rs2.TraceA], d[rs2.Audit], d[rs2.Brackets], d[rs2.Loudness], d[rs2.NeverRuns], d[rs2.ArgumentMapper], d[rs2.PointText])
+      .build()
+    print(app.report)
+    app.warnings.foreach(w => println(s"warning: $w"))
+    val cases: Seq[(String, RestApplicationBuilder => RestApplicationBuilder)] = Seq(
+      "an interceptor that waits"                    -> (_.resources(d[rs2.FilterResource]).providers(d[rs2.WaitingWriter])),
+      "a dynamic feature that registers a mapper"    -> (_.resources(d[rs2.AuditedResource]).providers(d[rs2.RegistersAMapper]))
+    )
+    for (label, configure) <- cases do
+      println(s"# $label")
+      val deployment = configure(RestApplication.builder).deploy()
+      if deployment.problems.isEmpty then println("  FAIL no problem")
+      for p <- deployment.problems do println(s"  ${p.message}")
+
+  // --- RS2: 7.7, variants; preconditions; responses and URIs a program builds
+
+  private def variants(): Unit =
+    val f = floor(d[rs2.VariantResource])()
+    send(f, get("/rs2/variants"))
+    send(f, get("/rs2/variants", "Accept" -> "application/json", "Accept-Language" -> "de"))
+    send(f, get("/rs2/variants", "Accept" -> "text/plain;q=0.5, application/json;q=0.4", "Accept-Language" -> "fr, de-CH;q=0.5"))
+    send(f, get("/rs2/variants", "Accept-Language" -> "fr, de;q=0.5"))
+    send(f, get("/rs2/variants", "Accept" -> "image/png"))
+    send(f, get("/rs2/variants", "Accept-Language" -> "fr"))
+
+  private def preconditions(): Unit =
+    val f = floor(d[rs2.DocResource])()
+    send(f, get("/rs2/doc"))
+    send(f, get("/rs2/doc", "If-None-Match" -> "\"v1\""))
+    send(f, get("/rs2/doc", "If-None-Match" -> "W/\"v1\""))
+    send(f, get("/rs2/doc", "If-None-Match" -> "\"v2\", \"v3\""))
+    send(f, get("/rs2/doc", "If-None-Match" -> "*"))
+    send(f, get("/rs2/doc", "If-Match" -> "\"v2\""))
+    send(f, get("/rs2/doc", "If-Match" -> "\"v1\""))
+    send(f, get("/rs2/doc", "If-Modified-Since" -> "Wed, 15 Nov 2023 00:00:00 GMT"))
+    send(f, get("/rs2/doc", "If-Modified-Since" -> "Mon, 13 Nov 2023 00:00:00 GMT"))
+    send(f, get("/rs2/doc", "If-Unmodified-Since" -> "Mon, 13 Nov 2023 00:00:00 GMT"))
+    send(f, get("/rs2/doc", "If-None-Match" -> "\"v2\"", "If-Modified-Since" -> "Wed, 15 Nov 2023 00:00:00 GMT"))
+    send(f, MemoryRequest.withBody("PUT", "/rs2/doc", "new", "Content-Type" -> "text/plain", "If-Match" -> "\"v1\""))
+    send(f, MemoryRequest.withBody("PUT", "/rs2/doc", "new", "Content-Type" -> "text/plain", "If-Match" -> "W/\"v1\""))
+    send(f, MemoryRequest.withBody("PUT", "/rs2/doc", "new", "Content-Type" -> "text/plain", "If-None-Match" -> "*"))
+    send(f, MemoryRequest("DELETE", "/rs2/doc/gone"))
+    send(f, MemoryRequest("DELETE", "/rs2/doc/gone", "If-Match" -> "*"))
+
+  private def responses(): Unit =
+    val f = floor(d[rs2.ItemResource])(_.path("svc"))
+    for p <- Seq("", "/rooted", "/absolute", "/header") do send(f, MemoryRequest("POST", s"/svc/rs2/items$p"))
+    send(f, get("/svc/rs2/items/3"))
+    send(f, get("/svc/rs2/items/template"))
 
   // --- 6: experiment 5's corpus, as exp5 printed it
 

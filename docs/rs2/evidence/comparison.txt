@@ -1,0 +1,121 @@
+=== providers-entities
+  same     GET /rs2/entities/point -> 200 content-type=text/x-point;charset=UTF-8 | 1,2
+  same     GET /rs2/entities/point [Accept: application/x-point+json] -> 200 content-type=application/x-point+json x-writer=PointJson | {"x":1,"y":2}
+  same     GET /rs2/entities/point [Accept: application/*] -> 200 content-type=application/x-point+json x-writer=PointJson | {"x":1,"y":2}
+  same     GET /rs2/entities/point [Accept: text/x-point;q=0.5, application/x-point+json] -> 200 content-type=application/x-point+json x-writer=PointJson | {"x":1,"y":2}
+  kept     GET /rs2/entities/point [Accept: text/html]
+             ours:     406 
+             RESTEasy: 500 content-type=text/plain;charset=UTF-8 | Could not find MessageBodyWriter for response object of type: rc.rs2.Rs2$Point of media type: text/html;charset=UTF-8
+             why:      3.8: no writer for text/html, so the type is never chosen and the answer is 406; RESTEasy chooses it and fails with 500
+  kept     GET /rs2/entities/shape
+             ours:     200 content-type=application/octet-stream | shape circle
+             RESTEasy: 200 content-type=application/octet-stream | circle r=2
+             why:      7.5: the writer is chosen for the declared type Shape; RESTEasy takes the runtime class Circle
+  same     GET /rs2/entities/circle -> 200 content-type=application/octet-stream | circle r=3
+  same     GET /rs2/entities/anything -> 200 content-type=application/octet-stream | circle r=4
+  same     GET /rs2/entities/built -> 200 content-type=application/octet-stream | circle r=5
+  kept     GET /rs2/entities/built-shape
+             ours:     200 content-type=application/octet-stream | shape circle
+             RESTEasy: 200 content-type=application/octet-stream | circle r=6
+             why:      7.5: a GenericEntity[Shape] is written as a Shape; RESTEasy takes the runtime class Circle
+  same     GET /rs2/entities/tag -> 200 content-type=application/octet-stream | first t
+  same     GET /rs2/entities/tag-plain -> 200 content-type=application/octet-stream | second p
+  same     POST /rs2/entities/point [Content-Type: text/x-point] <4 bytes> -> 200 content-type=text/plain;charset=UTF-8 | 7
+  kept     POST /rs2/entities/point [Content-Type: text/x-point] <1 bytes>
+             ours:     400 content-type=text/plain;charset=UTF-8 | the entity does not read as Point
+             RESTEasy: 500 content-type=application/octet-stream | '3' is no point
+             why:      7.3: a reader that fails with anything but a WebApplicationException is a 400 the client caused; RESTEasy answers 500
+  same     POST /rs2/entities/point [Content-Type: text/x-point] <6 bytes> -> 418 
+  same     POST /rs2/entities/point-any [Content-Type: text/x-point] <3 bytes> -> 200 content-type=application/octet-stream | 5+6
+  same     POST /rs2/entities/point-any [Content-Type: application/xml] <4 bytes> -> 415 
+  same     POST /rs2/entities/point-any <3 bytes> -> 415 
+  same     POST /rs2/entities/number [Content-Type: text/plain] <2 bytes> -> 200 content-type=text/plain;charset=UTF-8 | 42
+  kept     POST /rs2/entities/number [Content-Type: text/plain] <9 bytes>
+             ours:     400 content-type=text/plain;charset=UTF-8 | the entity does not read as Int
+             RESTEasy: 500 content-type=application/octet-stream |  : null
+             why:      7.3: a number that does not parse is 400; RESTEasy answers 500
+  same     POST /rs2/entities/form [Content-Type: application/x-www-form-urlencoded] <11 bytes> -> 200 content-type=application/octet-stream | a=1 b=2|3
+  same     GET /rs2/entities/html -> 200 content-type=text/html;charset=UTF-8 | <b/>
+  same     GET /rs2/entities/explicit -> 200 content-type=text/csv;charset=UTF-8 | a,b
+  same     GET /rs2/entities/explicit-text -> 200 content-type=text/plain;charset=UTF-8 | plain
+=== providers-filters
+  same     GET /rs2/filters/trace -> 200 content-type=application/octet-stream x-trace=A x-trace=B | in A,B
+  same     GET /rs2/filters/secret -> 401 content-type=text/plain;charset=UTF-8 x-trace=A x-trace=B | who are you?
+  same     GET /rs2/filters/secret [Authorization: Basic eDp5] -> 200 content-type=application/octet-stream x-trace=A x-trace=B | the secret
+  same     GET /rs2/filters/audited -> 200 content-type=application/octet-stream x-audited=GET 200 x-trace=A x-trace=B | audited
+  same     GET /rs2/filters/accepted -> 200 content-type=application/octet-stream x-audited=GET 202 x-trace=A x-trace=B | audited: later
+  same     GET /rs2/audited -> 200 content-type=application/octet-stream x-audited=GET 200 x-trace=A x-trace=B | every method audited
+  same     POST /rs2/filters/shout [Content-Type: text/plain] <12 bytes> -> 200 content-type=application/octet-stream x-trace=A x-trace=B | QUIET PLEASE
+  same     GET /rs2/filters/bracketed -> 200 content-type=application/octet-stream x-trace=A x-trace=B | [inside]
+  same     GET /rs2/filters/loud -> 200 content-type=application/octet-stream x-dynamic=loudly x-trace=A x-trace=B | QUIET WORDS
+  same     POST /rs2/filters/trimmed [Content-Type: text/plain] <10 bytes> -> 200 content-type=application/octet-stream x-trace=A x-trace=B | [spaced]
+  same     GET /rs2/old/b -> 200 content-type=application/octet-stream x-trace=A x-trace=B | new b at rs2/new/b
+  same     POST /rs2/new/a [X-HTTP-Method-Override: DELETE] -> 200 content-type=application/octet-stream x-trace=A x-trace=B | deleted a
+  same     GET /rs2/nowhere -> 404 x-trace=A x-trace=B
+  same     PUT /rs2/filters/trace -> 405 allow=GET, HEAD, OPTIONS x-trace=A x-trace=B
+=== providers-mappers
+  same     GET /rs2/mappers/argument -> 400 content-type=text/plain;charset=UTF-8 x-stamp=400 | bad argument: no
+  same     GET /rs2/mappers/state -> 500 content-type=application/octet-stream x-stamp=500 | runtime: IllegalStateException
+  kept     GET /rs2/mappers/checked
+             ours:     500 
+             RESTEasy: 500 content-type=application/octet-stream x-stamp=500 | disk
+             why:      7.6: an unmapped exception goes to the container, which reports it and answers 500 bare (Spec 3.3.4); RESTEasy writes its message as the entity
+  kept     GET /rs2/mappers/arithmetic
+             ours:     500 
+             RESTEasy: thrown IllegalStateException: IllegalStateException: the mapper broke 
+             why:      7.6: a mapper that throws gives 500 bare and is reported; RESTEasy throws to the container
+  same     GET /rs2/mappers/null -> 204 x-stamp=204
+  same     GET /rs2/mappers/entity -> 409 content-type=text/plain;charset=UTF-8 x-stamp=409 | taken
+  same     GET /rs2/mappers/forbidden -> 500 content-type=application/octet-stream x-stamp=500 | runtime: ForbiddenException
+  same     GET /rs2/mappers/number/x -> 404 content-type=text/plain;charset=UTF-8 x-stamp=404 | nothing here
+  same     GET /rs2/mappers/number/3 -> 200 content-type=application/octet-stream x-stamp=200 | number 3
+  same     GET /rs2/mappers/later -> 400 content-type=text/plain;charset=UTF-8 x-stamp=400 | bad argument: later
+  same     GET /rs2/mappers/missing -> 404 content-type=text/plain;charset=UTF-8 x-stamp=404 | nothing here
+  same     GET /rs2/mappers/state [Accept: application/json] -> 500 content-type=application/json x-stamp=500 | runtime: IllegalStateException
+=== variants
+  same     GET /rs2/variants -> 200 content-language=en content-type=text/plain;charset=UTF-8 vary=Accept, Accept-Language | text/plain en
+  same     GET /rs2/variants [Accept: application/json] [Accept-Language: de] -> 200 content-language=de content-type=application/json vary=Accept, Accept-Language | application/json de
+  kept     GET /rs2/variants [Accept: text/plain;q=0.5, application/json;q=0.4] [Accept-Language: fr, de-CH;q=0.5]
+             ours:     406 vary=Accept, Accept-Language
+             RESTEasy: 200 content-language=de content-type=text/plain;charset=UTF-8 vary=Accept, Accept-Language | text/plain de
+             why:      RFC 4647 3.3.1 basic filtering, as Jersey has it: de-CH does not match the variant de; RESTEasy matches the prefix
+  same     GET /rs2/variants [Accept-Language: fr, de;q=0.5] -> 200 content-language=de content-type=text/plain;charset=UTF-8 vary=Accept, Accept-Language | text/plain de
+  same     GET /rs2/variants [Accept: image/png] -> 406 vary=Accept, Accept-Language
+  same     GET /rs2/variants [Accept-Language: fr] -> 406 vary=Accept, Accept-Language
+=== preconditions
+  same     GET /rs2/doc -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT | doc
+  same     GET /rs2/doc [If-None-Match: "v1"] -> 304 etag="v1"
+  kept     GET /rs2/doc [If-None-Match: W/"v1"]
+             ours:     304 etag="v1"
+             RESTEasy: 200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT | doc
+             why:      RFC 9110 13.1.2: If-None-Match compares weakly, so W/"v1" matches "v1" and the answer is 304; RESTEasy compares strongly
+  same     GET /rs2/doc [If-None-Match: "v2", "v3"] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT | doc
+  same     GET /rs2/doc [If-None-Match: *] -> 304 etag="v1"
+  same     GET /rs2/doc [If-Match: "v2"] -> 412 etag="v1"
+  same     GET /rs2/doc [If-Match: "v1"] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT | doc
+  kept     GET /rs2/doc [If-Modified-Since: Wed, 15 Nov 2023 00:00:00 GMT]
+             ours:     304 etag="v1"
+             RESTEasy: 304 
+             why:      RFC 9110 15.4.5: a 304 carries the ETag a 200 would have; RESTEasy sends none
+  same     GET /rs2/doc [If-Modified-Since: Mon, 13 Nov 2023 00:00:00 GMT] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT | doc
+  kept     GET /rs2/doc [If-Unmodified-Since: Mon, 13 Nov 2023 00:00:00 GMT]
+             ours:     412 etag="v1"
+             RESTEasy: 412 last-modified=Tue, 14 Nov 2023 22:13:20 GMT
+             why:      412 carries the entity tag where there is one; RESTEasy sends Last-Modified (RFC 9110 asks for neither)
+  kept     GET /rs2/doc [If-None-Match: "v2"] [If-Modified-Since: Wed, 15 Nov 2023 00:00:00 GMT]
+             ours:     200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT | doc
+             RESTEasy: 304 
+             why:      RFC 9110 13.2.2: If-Modified-Since is ignored when If-None-Match is present, so the answer is 200; RESTEasy answers 304
+  same     PUT /rs2/doc [Content-Type: text/plain] [If-Match: "v1"] <3 bytes> -> 204 
+  same     PUT /rs2/doc [Content-Type: text/plain] [If-Match: W/"v1"] <3 bytes> -> 412 etag="v1"
+  same     PUT /rs2/doc [Content-Type: text/plain] [If-None-Match: *] <3 bytes> -> 412 etag="v1"
+  same     DELETE /rs2/doc/gone -> 204 
+  same     DELETE /rs2/doc/gone [If-Match: *] -> 412 
+=== response-builder
+  same     POST /svc/rs2/items -> 201 location=http://localhost/svc/rs2/items/5
+  same     POST /svc/rs2/items/rooted -> 201 location=http://localhost/svc/rs2/items/6
+  same     POST /svc/rs2/items/absolute -> 201 location=http://other.example/items/7
+  same     POST /svc/rs2/items/header -> 201 location=rs2/items/8
+  same     GET /svc/rs2/items/3 -> 200 cache-control=no-cache, max-age=60 content-language=de-CH content-type=application/octet-stream x-self=http://localhost/svc/rs2/items/3?v=1&v=2 | item 3
+  same     GET /svc/rs2/items/template -> 200 content-type=application/octet-stream | http://example.com/one%20two/x/b%2Fc?q=%26
+66 same, 12 kept differences, 0 unexplained

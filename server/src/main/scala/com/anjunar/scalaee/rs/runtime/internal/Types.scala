@@ -7,6 +7,7 @@ import scala.concurrent.Future
 import com.anjunar.scalaee.reflection.{SymbolId, Type, TypeToken}
 import com.anjunar.scalaee.rs.container.ResourceInfo
 import com.anjunar.scalaee.rs.core.{Application, Configuration, Cookie, HttpHeaders, Request, Response, SecurityContext, UriInfo}
+import com.anjunar.scalaee.rs.ext.Providers
 
 /** The types the runtime's plans recognise, by their class symbols: decided at deployment, never by a type test on a
   * value (5.5, C37).
@@ -47,9 +48,10 @@ object Types:
   val ResourceInfoSym: SymbolId    = sym[ResourceInfo]
   val ConfigurationSym: SymbolId   = sym[Configuration]
   val ApplicationSym: SymbolId     = sym[Application]
+  val ProvidersSym: SymbolId       = sym[Providers]
 
   /** The context types a `@Context` parameter may have (7.2). */
-  val contextTypes: Seq[SymbolId] = Seq(UriInfoSym, HttpHeadersSym, RequestSym, SecurityContextSym, ResourceInfoSym, ConfigurationSym, ApplicationSym)
+  val contextTypes: Seq[SymbolId] = Seq(UriInfoSym, HttpHeadersSym, RequestSym, SecurityContextSym, ResourceInfoSym, ConfigurationSym, ApplicationSym, ProvidersSym)
 
   def is(tpe: Type, symbol: SymbolId): Boolean = tpe.classSymbol.contains(symbol)
 

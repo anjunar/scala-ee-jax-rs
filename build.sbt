@@ -92,7 +92,7 @@ lazy val server = projectMatrix
 lazy val json = projectMatrix
   .in(file("json"))
   .withId("json")
-  .dependsOn(api)
+  .dependsOn(common)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(
     name            := "scala-ee-jax-rs-json",

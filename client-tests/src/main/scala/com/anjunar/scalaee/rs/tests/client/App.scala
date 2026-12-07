@@ -88,7 +88,7 @@ final class Abort extends ClientRequestFilter:
   def filter(context: ClientRequestContext): Unit =
     if context.header("X-Abort").isDefined then
       Events.add("abort")
-      context.abortWith(Response.of(401, """{"title":"aborted"}""", Seq("Content-Type" -> "application/problem+json")))
+      context.abortWith(Response.status(401).entity("""{"title":"aborted"}""").mediaType("application/problem+json").build())
 
 final class Token(source: () => Future[String]) extends AsyncClientRequestFilter:
   def filter(context: ClientRequestContext): Future[Unit] =
@@ -111,16 +111,21 @@ final class SetCookie extends ClientRequestFilter:
 
 // --- The interceptors of the chain scenarios: one that waits and one that does not.
 
+/** Whether the writer has written to the client's stream over memory. */
+private def written(out: java.io.OutputStream): Boolean = out match
+  case b: java.io.ByteArrayOutputStream => b.size > 0
+  case _                                => false
+
 final class Stamp(waitFor: () => Future[Unit]) extends AsyncWriterInterceptor:
   def aroundWriteTo(context: AsyncWriterInterceptorContext): Future[Unit] =
     Events.add("stamp before")
     waitFor().flatMap { _ =>
-      context.state.headers += "X-Stamp" -> "stamped"
-      context.proceed().map(_ => Events.add(s"stamp after, body written ${context.state.body != null}"))(using ExecutionContext.parasitic)
+      context.headers.add("X-Stamp", "stamped")
+      context.proceed().map(_ => Events.add(s"stamp after, body written ${written(context.outputStream)}"))(using ExecutionContext.parasitic)
     }(using ExecutionContext.parasitic)
 
 final class Wrap extends WriterInterceptor:
   def aroundWriteTo(context: WriterInterceptorContext): Unit =
     Events.add("wrap before")
     context.proceed()
-    Events.add(s"wrap after, body written ${context.state.body != null}")
+    Events.add(s"wrap after, body written ${written(context.outputStream)}")

@@ -1,27 +1,32 @@
 package com.anjunar.scalaee.rs.runtime.internal
 
-import java.nio.charset.StandardCharsets.UTF_8
+import java.io.InputStream
+import java.net.URI
 
 import scala.annotation.switch
 import scala.collection.immutable.ArraySeq
 import scala.collection.mutable
 import scala.concurrent.{ExecutionContext, Future}
+import scala.util.Try
 import scala.util.control.NonFatal
 
-import com.anjunar.scalaee.reflection.{Constructor, Method, Property, Type}
+import com.anjunar.scalaee.reflection.{Annotation, Constructor, Method, Property, Type}
 import com.anjunar.scalaee.rs.*
-import com.anjunar.scalaee.rs.container.ResourceInfo
+import com.anjunar.scalaee.rs.common.{BodyInput, Candidates, ReaderChain, Streams, Text, WriterChain, Types => Shared}
+import com.anjunar.scalaee.rs.container.{ContainerRequestFilter, ResourceInfo}
 import com.anjunar.scalaee.rs.core.*
+import com.anjunar.scalaee.rs.ext.{ExceptionMapper, Providers}
 import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.spi.*
 
-// The pipeline of docs/ARCHITECTURE.md 7.1 as far as RS1 has it: matching (stage 2), the resource instance (4), the
-// parameters (5), the call (7), the result as a response (8), the built-in writers (10), completion (11). The filters,
-// the interceptors, the providers' readers and writers and the exception mappers come with RS2; the counterparts that
-// wait with RS3. What RS1 has of 8.2 is the shape: the stages follow each other in one method, each entered when the
-// call is at it (C38); a stage whose future is not complete records where the call is and ends the turn, and the floor's
-// `execute` enters the same method there in a later turn (8.1). Two stages may wait in RS1: the body, and a result that
-// is a `Future`. Whether a method's plan has them is decided at deployment (5.5); a request tests no member's type.
+// The pipeline of docs/ARCHITECTURE.md 7.1: the pre-matching filters (stage 1), matching (2), the bound request filters
+// (3), the resource instance (4), the parameters with the entity through the reader interceptors and a reader (5), the
+// call (7), the result as a response (8), the response filters (9), the writer interceptors and a writer (10),
+// completion (11); an exception at any stage is answered by 7.6, its response passing stages 9 and 10 once. The
+// counterparts that wait come with RS3. The stages follow each other in one method, each entered when the call is at
+// it (C38); a stage whose future is not complete records where the call is and ends the turn, and the floor's `execute`
+// enters the same method there in a later turn (8.1). Two things may wait in RS2: the body, and a result that is a
+// `Future`. What a method's plan has is decided at deployment (5.5); a request tests no member's type.
 
 /** How one argument comes from the request (7.2), chosen at deployment. */
 abstract class Binder:
@@ -84,11 +89,12 @@ final class ContextValue(kind: Int) extends Binder:
     case 3 => call.securityContext
     case 4 => call.plan.nn.info
     case 5 => call.dispatcher.configuration
-    case _ => call.dispatcher.application
+    case 6 => call.dispatcher.application
+    case _ => call.dispatcher.providersView
 
-/** The entity, through the built-in readers (7.3). */
-final class EntityValue(tpe: Type) extends Binder:
-  def bind(call: Call): Any = Entities.read(tpe, call.body, call.contentType)
+/** The entity, through the reader interceptors and a reader (7.3); its readers' candidates found at deployment. */
+final class EntityValue(tpe: Type, annotations: Seq[Annotation], readers: Candidates) extends Binder:
+  def bind(call: Call): Any = call.readEntity(tpe, annotations, readers)
 
 /** A parameter that deployment could not plan; deployment failed with its problem, so no request reaches it. */
 final class Unplanned(why: String) extends Binder:
@@ -112,8 +118,11 @@ object Results:
   final val Optional = 2
   final val Response = 3
 
+/** A media type a response is given, parsed once, with the text it is sent as. */
+final class ChosenType(val text: String, val tpe: MediaType, val rendered: String)
+
 /** A resource method's plan (5.5): how its instance is made, how each argument is bound, how it is called, what its
-  * result becomes, and which of its stages may wait.
+  * result becomes and how it is written, its filters and interceptors, and which of its stages may wait.
   */
 final class MethodPlan(
     val method: ResourceMethod,
@@ -128,23 +137,28 @@ final class MethodPlan(
     val needsBody: Boolean,
     val later: Boolean,
     val result: Int,
-    /** The types the entity's writer produces where they differ from what matching chose by the method's `@Produces`
-      * (numbers as text/plain); null where matching's type is the answer.
-      */
-    val ownTypes: Seq[MediaType] | Null,
-    /** `Any` or `AnyRef`: the writer is chosen by the value's class (5.5). */
-    val byValue: Boolean
+    /** The type an entity result is written as (7.5); null for a `Response`, `Unit` or nothing. */
+    val entityType: Type | Null,
+    /** The writers of `entityType`, found at deployment; null where the value's class decides (7.3). */
+    val entityWriters: Candidates | Null,
+    /** The method's annotations, which its entity's writer is given (7.3). */
+    val annotations: Seq[Annotation],
+    /** Whether the method or its class names `@Produces`, so that matching chose the response's type (3.8). */
+    val hasProduces: Boolean,
+    val providers: MethodProviders
 ):
-  /** The last media type parsed for a response, with its text: a request parses `Accept`'s choice once per change. */
-  private var lastType: (String, MediaType) = ("", MediaType.WILDCARD_TYPE)
+  /** The last type matching chose for a response: a request parses `Accept`'s choice once per change. */
+  private var lastType: ChosenType = new ChosenType("", MediaType.WILDCARD_TYPE, "")
 
-  def mediaType(text: String): MediaType =
+  /** The type matching chose, with `charset=UTF-8` for a text type (C60). */
+  def chosen(text: String): ChosenType =
     val last = lastType
-    if last._1 == text then last._2
+    if last.text == text then last
     else
-      val parsed = MediaType.parse(text)
-      lastType = (text, parsed)
-      parsed
+      val t = Call.withCharset(MediaType.parse(text))
+      val c = new ChosenType(text, t, t.render)
+      lastType = c
+      c
 
   def construct(call: Call): Any =
     val c = constructor
@@ -156,16 +170,24 @@ final class MethodPlan(
     if c != null then c.call(instance, args) else target.invoke(instance, ArraySeq.unsafeWrapArray(args)*)
 
   /** The stages of this plan that may wait, for the deployment report (9.4). */
-  def waits: Seq[String] = (if needsBody then Seq("the body") else Nil) ++ (if later then Seq("the result, a Future") else Nil)
+  def waits: Seq[String] = (if needsBody || providers.requestFilters.nonEmpty then Seq("the body") else Nil) ++ (if later then Seq("the result, a Future") else Nil)
 
 /** What one deployment dispatches with. */
-final class Dispatcher(val tree: Tree, val configuration: Configuration, val application: Application, val factory: InstanceFactory):
+final class Dispatcher(val tree: Tree, val configuration: Configuration, val application: Application, val factory: InstanceFactory, val providers: ServerProviders):
+  val providersView: Providers = new ProvidersView(providers)
+
   def handle(exchange: RestExchange): Unit = new Call(this, exchange).run()
 
+  /** No reader takes the entity: 415 (7.3). */
+  val noReader: (Type, MediaType) => Throwable = (_, _) => new NotSupportedException()
+
+  /** A writer chain of the server waits in no member in RS2: one that waits is a problem of the deployment (RS3). */
+  val noBlocking: Future[Unit] => Unit = _ => throw new IllegalStateException("a writer interceptor that waits comes with RS3")
+
 object Stage:
-  final val Match    = 0
-  final val Body     = 1
-  final val BodyRead = 2
+  final val PreMatch = 0
+  final val Match    = 1
+  final val Filters  = 2
   final val Instance = 4
   final val Params   = 5
   final val Invoke   = 7
@@ -175,18 +197,34 @@ object Stage:
 
 /** One request on its way through the stages (8.4: one object, carried from stage to stage, no thread-local). */
 final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
-  var stage: Int                    = Stage.Match
-  var outcome: Outcome | Null       = null
-  var plan: MethodPlan | Null       = null
-  var body: Array[Byte]             = Call.NoBody
-  var instance: Any                 = null
-  private var lease: Lease | Null   = null
-  private var args: Array[Any]      = Call.NoArgs
-  private var result: Any           = null
+  var stage: Int              = Stage.PreMatch
+  var outcome: Outcome | Null = null
+  var plan: MethodPlan | Null = null
+  var instance: Any           = null
+
+  /** The request's method and URI, which a pre-matching filter may change (7.1, stage 1). */
+  var method: String           = exchange.method
+  var rawPath: String          = exchange.rawPath
+  var rawQuery: Option[String] = exchange.rawQuery
+  var baseUri: URI             = exchange.baseUri
+
+  /** `Vary` from `Request.selectVariant`, given to the response (7.7). */
+  var vary: String | Null = null
+
+  /** The body as it arrived, whole (8.5); the bytes of a stream a filter set where form parameters read it. */
+  var body: Array[Byte] = Call.NoBody
+
+  private var lease: Lease | Null         = null
+  private var args: Array[Any]            = Call.NoArgs
+  private var result: Any                 = null
   private var pending: Future[Any] | Null = null
-  private var sent: Boolean         = false
-  /** The exception the runtime made for a parameter or a malformed header: its message is the body (7.2). */
-  private var ownError: Throwable | Null = null
+  /** 0: not asked for, 1: arriving, 2: in `body`. */
+  private var bodyState: Int              = 0
+  private var sent: Boolean               = false
+  /** An exception is being answered (7.6): another one is not answered again. */
+  private var answering: Boolean          = false
+  /** The exception the runtime made for a parameter or a malformed header: its message is the body (7.2, C76). */
+  private var ownError: Throwable | Null  = null
 
   // ---------------------------------------------------------------------------------------------------------------
   // The stages
@@ -197,27 +235,27 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
     catch case NonFatal(e) => failed(e)
 
   private def pipeline(): Unit =
+    val d = dispatcher
+    if stage == Stage.PreMatch then
+      val pre = d.providers.preMatching
+      if pre.length > 0 then
+        if !bodyReady() then return
+        if filterRequest(pre, preMatching = true) then return
+      stage = Stage.Match
     if stage == Stage.Match then
-      val o = dispatcher.tree(MatchRequest(exchange.method, exchange.rawPath, header("accept"), header("content-type")))
+      val o = d.tree(MatchRequest(method, rawPath, header("accept"), header("content-type")))
       outcome = o
       if o.chosen == null then return unmatched(o)
       plan = o.chosen.nn.spec.payload.asInstanceOf[MethodPlan]
-      stage = Stage.Body
+      stage = Stage.Filters
     val p = plan.nn
-    if stage == Stage.Body then
-      if p.needsBody && exchange.body.present then
-        stage = Stage.BodyRead
-        val f = exchange.body.bytes
-        pending = f
-        if !f.isCompleted then return suspend(f)
-      else stage = Stage.Instance
-    if stage == Stage.BodyRead then
-      val f = pending.nn
-      pending = null
+    if stage == Stage.Filters then
+      val filters = p.providers.requestFilters
+      if (filters.length > 0 || p.needsBody) && !bodyReady() then return
+      if filters.length > 0 && filterRequest(filters, preMatching = false) then return
       stage = Stage.Instance
-      body = f.value.get.get.asInstanceOf[Array[Byte]]
     if stage == Stage.Instance then
-      val l = dispatcher.factory.lease(p.method)
+      val l = d.factory.lease(p.method)
       if l != null then
         lease = l
         instance = l.instance
@@ -240,6 +278,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
       stage = Stage.Result
       result = f.value.get.get
     if stage == Stage.Result then
+      stage = Stage.Done
       respond(result)
       complete()
 
@@ -249,93 +288,248 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
   private def suspend(f: Future[Any]): Unit =
     f.onComplete(_ => exchange.execute(() => run()))(using ExecutionContext.parasitic)
 
+  /** Whether the body is in memory, read whole (7.3, 8.5): before the first filter, for the entity and for form
+    * parameters. Where it is still arriving, the call waits for it and this answers false.
+    */
+  private def bodyReady(): Boolean =
+    if bodyState == 2 then true
+    else if bodyState == 1 then
+      val f = pending.nn
+      pending = null
+      bodyState = 2
+      body = f.value.get.get.asInstanceOf[Array[Byte]]
+      true
+    else if !exchange.body.present then
+      bodyState = 2
+      true
+    else
+      val f = exchange.body.bytes
+      if f.isCompleted then
+        bodyState = 2
+        body = f.value.get.get
+        true
+      else
+        bodyState = 1
+        val waiting = f.asInstanceOf[Future[Any]]
+        pending = waiting
+        suspend(waiting)
+        false
+
+  /** Stages 1 and 3 (7.1): the request filters in their order. One that answers ends them, and its response is
+    * written as the method's would be (Spec 6.2). True where one answered.
+    */
+  private def filterRequest(filters: Array[ContainerRequestFilter], preMatching: Boolean): Boolean =
+    val c = requestContext
+    c.preMatching = preMatching
+    var answered: Response | Null = null
+    try
+      var i = 0
+      while i < filters.length && answered == null do
+        filters(i).filter(c)
+        requestChanged()
+        answered = c.aborted
+        i += 1
+    finally c.preMatching = false
+    if answered == null then false
+    else
+      c.aborted = null
+      finish(outgoing(answered.nn, if plan == null then Nil else plan.nn.annotations), false)
+      complete()
+      true
+
   /** Matching's answers without a method (7.1, stage 2). */
   private def unmatched(o: Outcome): Unit =
     o.status match
       case 200 =>
-        send(200, mutable.ArrayBuffer("allow" -> o.allow.mkString(", ")), Call.NoBody)
+        val r = Outgoing(200)
+        r.headers.putSingle("Allow", o.allow.mkString(", "))
+        finish(r, false)
         complete()
-      case 405 => throw new NotAllowedException(Response.of(405, "", Seq("allow" -> o.allow.mkString(", "))), null)
+      case 405 => throw new NotAllowedException(Response.status(405).header("Allow", o.allow.mkString(", ")).build())
       case 406 => throw new NotAcceptableException()
       case 415 => throw new NotSupportedException()
       case 400 => throw own(400, o.notes.lastOption.getOrElse("a malformed request"))
       case _   => throw new NotFoundException()
 
-  /** 7.5. */
+  /** Stage 8 (7.5). */
   private def respond(value: Any): Unit =
-    (plan.nn.result: @switch) match
-      case Results.Empty  => send(204, mutable.ArrayBuffer.empty, Call.NoBody)
-      case Results.Entity => entity(value)
+    val p = plan.nn
+    val r = (p.result: @switch) match
+      case Results.Empty  => Outgoing(204)
+      case Results.Entity => if value == null then Outgoing(204) else Outgoing(200).set(value, p.entityType, p.annotations)
       case Results.Optional =>
         val o = value.asInstanceOf[Option[Any]]
-        if o.isEmpty then send(204, mutable.ArrayBuffer.empty, Call.NoBody) else entity(o.get)
+        if o.isEmpty then Outgoing(204) else Outgoing(200).set(o.get, p.entityType, p.annotations)
       case _ =>
-        if value == null then send(204, mutable.ArrayBuffer.empty, Call.NoBody) else response(value.asInstanceOf[Response])
+        if value == null then Outgoing(204) else outgoing(value.asInstanceOf[Response], p.annotations)
+    finish(r, false)
 
-  /** An entity in the type of 3.8, through the built-in writers. */
-  private def entity(value: Any): Unit =
-    if value == null then return send(204, mutable.ArrayBuffer.empty, Call.NoBody)
-    val p     = plan.nn
-    val o     = outcome.nn
-    val types = if p.byValue then Entities.producibleOf(value) else p.ownTypes
-    if types != null && types.isEmpty then throw new IllegalStateException(s"no body writer writes the class ${value.getClass.getName}")
-    val chosen = if types == null then o.mediaType else Step3.responseType(types, o.accept)
-    // 3.8: no acceptable type is 406 without an entity, as in matching.
-    if chosen == null || chosen.isEmpty then throw new NotAcceptableException()
-    Entities.write(value, p.mediaType(chosen.nn)) match
-      case null      => throw new IllegalStateException(s"no body writer writes the class ${value.getClass.getName}")
-      case (bytes, t) => send(200, mutable.ArrayBuffer("content-type" -> t.render), bytes)
-
-  /** A `Response` as built; a body without a type gets the type matching chose. */
-  private def response(r: Response): Unit =
-    val headers = mutable.ArrayBuffer.from(r.headers)
-    val bytes   = if r.body.isEmpty then Call.NoBody else r.body.getBytes(UTF_8)
-    if bytes.length > 0 && !headers.exists(_._1.equalsIgnoreCase("content-type")) then
-      val o    = outcome
-      // The type matching chose; one left open there is 3.8 over the writers of a string, which write any type.
-      val text =
-        if o == null then MediaType.APPLICATION_OCTET_STREAM
-        else if o.mediaType.nonEmpty then o.mediaType
-        else
-          Step3.responseType(Seq(MediaType.WILDCARD_TYPE), o.accept) match
-            case null => throw new NotAcceptableException()
-            case tpe  => tpe.nn
-      val t    = MediaType.parse(text)
-      headers += "content-type" -> (if t.mainType == "text" && t.charset.isEmpty then t.withCharset("UTF-8") else t).render
-    send(r.status, headers, bytes)
-
-  /** Writes the response once (8.5: RS1 writes it whole). `Content-Length` where the status has a body; a `HEAD` gets
-    * the headers of the `GET` and no body (7.1).
+  /** A response a program built; a relative URI given to `location` resolved against the base URI, as RESTEasy
+    * resolves it, a leading '/' as relative too (Jakarta's `ResponseBuilder.location`).
     */
-  private def send(status: Int, headers: mutable.ArrayBuffer[(String, String)], bytes: Array[Byte]): Unit =
-    if status >= 200 && status != 204 && status != 304 && !headers.exists(_._1.equalsIgnoreCase("content-length")) then
-      headers += "content-length" -> bytes.length.toString
-    sent = true
-    exchange.response.send(status, headers.toSeq, if exchange.method.equalsIgnoreCase("HEAD") then Call.NoBody else bytes)
+  private def outgoing(r: Response, annotations: Seq[Annotation]): Outgoing =
+    val o = Outgoing.of(r, annotations)
+    if r.relativeLocation then
+      o.headers.getFirst("location") match
+        case Some(l) =>
+          val b    = baseUri.toString
+          val base = if b.endsWith("/") then baseUri else new URI(b + "/")
+          o.headers.putSingle("Location", base.resolve(l.stripPrefix("/")).toString)
+        case None =>
+    o
 
-  /** 7.6 without mappers, which come with RS2: a `WebApplicationException` is answered with its response, one of the
-    * runtime's own with its message as the body; any other exception goes to the floor's report and is a 500 without
-    * an entity.
+  /** Stages 8 to 10 (7.1, 7.5): the type of 3.8 for an entity whose response names none, the response filters, then
+    * the writer interceptors and one writer; then the response is sent, whole (8.5). With the method's filters and
+    * interceptors where one was matched, else the global ones.
+    */
+  private def finish(o: Outgoing, error: Boolean): Unit =
+    val p  = plan
+    val mp = if p == null then dispatcher.providers.global else p.providers
+    if o.hasEntity then
+      val named = o.headers.getFirst("content-type")
+      if named.isEmpty then
+        if p != null && p.hasProduces && !error && outcome != null && outcome.nn.mediaType.nonEmpty then
+          val c = p.chosen(outcome.nn.mediaType)
+          o.choose(c.tpe, c.rendered)
+        else
+          val t = negotiate(o, error)
+          o.choose(t, t.render)
+      else
+        // The program's type gets the charset too, before the response filters, as RESTEasy gives it (C60).
+        val t = Try(MediaType.parse(named.get)).getOrElse(null)
+        if t != null then
+          val c = Call.withCharset(t)
+          if c ne t then o.choose(c, c.render)
+    val v = vary
+    if v != null && !o.headers.containsKey("vary") then o.headers.putSingle("Vary", v)
+    val filters = mp.responseFilters
+    if filters.length > 0 then
+      val c = requestContext
+      c.responding = true
+      var i = 0
+      while i < filters.length do
+        filters(i).filter(c, o)
+        i += 1
+    val bytes = if o.hasEntity then write(o, mp) else Call.NoBody
+    send(o.status, o.pairs, bytes)
+
+  /** 3.8 over the writers (7.5), where neither the method nor its class names `@Produces`: the producible types are
+    * those of the writers of the entity's type, the wildcard type where it has none; combined with `Accept` in 3.8's order, the
+    * first concrete one that a writer writes; application/octet-stream where only a wildcard remains, else 406. An
+    * error's response (7.6) takes a type the writers write where `Accept` allows none. A text type gets
+    * `charset=UTF-8` (C60).
+    */
+  private def negotiate(o: Outgoing, error: Boolean): MediaType =
+    val e          = dispatcher.providers.entities
+    val tpe        = e.writtenType(o.entityValue, o.declaredType)
+    val c          = writersOf(tpe)
+    val ann        = o.entityAnnotations
+    val found      = e.producible(c, tpe, ann)
+    val producible = if found.isEmpty then Call.AnyTypes else found
+    val m          = Step3.ordered(producible, acceptable)
+    var i          = 0
+    while i < m.length do
+      val x = m(i)
+      if x.concrete then
+        val t = MediaType(x.tpe, x.sub)
+        if e.writer(c, tpe, ann, t) != null then return Call.withCharset(t)
+      i += 1
+    if m.exists(Step3.octets) then MediaType.APPLICATION_OCTET_STREAM_TYPE
+    else if error then
+      producible.find(t => !t.isWildcardType && !t.isWildcardSubtype && e.writer(c, tpe, ann, t) != null).fold(MediaType.APPLICATION_OCTET_STREAM_TYPE)(Call.withCharset)
+    else throw new NotAcceptableException()
+
+  /** The writers of a type: those the plan found for its declared type, else those of the registry's cache. */
+  private def writersOf(tpe: Type): Candidates =
+    val p = plan
+    if p != null && p.entityWriters != null && (tpe eq p.entityType) then p.entityWriters.nn
+    else dispatcher.providers.entities.writersFor(tpe)
+
+  /** `Accept` as matching parsed it, else as the request has it (an exception before matching). */
+  private def acceptable: Seq[MediaType] =
+    val o = outcome
+    if o != null && o.accept.nonEmpty then o.accept
+    else
+      val text = header("accept")
+      val types = if text.isEmpty then Nil else Try(MediaType.parseList(text)).getOrElse(Nil)
+      if types.isEmpty then Call.AnyTypes else types
+
+  /** Stage 10 (7.3): the entity through the writer interceptors and one writer, into memory. */
+  private def write(o: Outgoing, mp: MethodProviders): Array[Byte] =
+    val e      = dispatcher.providers.entities
+    val tpe    = e.writtenType(o.entityValue, o.declaredType)
+    val mt     = o.chosenType
+    val w      = mp.writing
+    val out    = o.body
+    val stream = o.entityStream
+    val value  = o.entityValue
+    // No writer writes it: 500, through the floor's report (7.3); a type that says nothing is named by the value's class.
+    val noWriter: (Type, MediaType) => Throwable = (t, m) =>
+      new IllegalStateException(s"no body writer writes ${if Shared.isTop(t) then s"the class ${value.getClass.getName}" else t.show} as ${m.render}")
+    val chain = new WriterChain(w.sync, w.waiting, w.lastWaiting, e, value, tpe, o.entityAnnotations, mt, o.headers, stream, properties, noWriter, dispatcher.noBlocking)
+    chain.withCandidates(writersOf(tpe))
+    chain.write()
+    if chain.mediaType ne mt then o.headers.putSingle("Content-Type", chain.mediaType.render)
+    // A stream an interceptor or a filter put around the body is closed, so that it writes what it holds.
+    if chain.outputStream ne out then chain.outputStream.close()
+    if (stream ne out) && (stream ne chain.outputStream) then stream.close()
+    out.bytes
+
+  /** Writes the response once (8.5). `Content-Length` where the status has a body and the application set none; a `HEAD`
+    * gets the headers of the `GET` and no body (7.1).
+    */
+  private def send(status: Int, headers: Seq[(String, String)], bytes: Array[Byte]): Unit =
+    val all =
+      if status >= 200 && status != 204 && status != 304 && !headers.exists(_._1 == "content-length") then headers :+ ("content-length" -> bytes.length.toString)
+      else headers
+    sent = true
+    exchange.response.send(status, all, if exchange.method.equalsIgnoreCase("HEAD") then Call.NoBody else bytes)
+
+  /** 7.6: a `WebApplicationException` whose response has an entity is answered with it; one without, and any other
+    * exception, by the mapper of the nearest class; one of the runtime's own without a mapper with its message as a
+    * `text/plain` body (C76); a `WebApplicationException` without a mapper with its response; anything else goes to the
+    * floor's report and is a 500 without an entity. The response passes the response filters and the writers once; an
+    * exception there, or of a mapper, is a 500 without an entity and is not mapped again.
     */
   private def failed(e: Throwable): Unit =
     if sent then exchange.report(e)
+    else if answering then
+      exchange.report(e)
+      bare(500)
     else
+      answering = true
       try
-        e match
-          case w: WebApplicationException =>
-            if w eq ownError then
-              val headers = mutable.ArrayBuffer.from(w.response.headers)
-              headers += "content-type" -> "text/plain;charset=UTF-8"
-              send(w.response.status, headers, String.valueOf(w.getMessage).getBytes(UTF_8))
-            else response(w.response)
-          case other =>
-            exchange.report(other)
-            send(500, mutable.ArrayBuffer.empty, Call.NoBody)
+        val r = answer(e)
+        if r == null then bare(500) else finish(outgoing(r.nn, Nil), true)
       catch
         case NonFatal(again) =>
           exchange.report(again)
-          if !sent then send(500, mutable.ArrayBuffer.empty, Call.NoBody)
+          if !sent then bare(500)
     complete()
+
+  private def answer(e: Throwable): Response | Null =
+    val providers = dispatcher.providers
+    e match
+      case w: WebApplicationException =>
+        if w.response.hasEntity then w.response
+        else
+          val m = providers.mapperFor(w)
+          if m != null then mapped(m, w)
+          else if w eq ownError then Response.fromResponse(w.response).entity(String.valueOf(w.getMessage)).mediaType(Call.TextPlain).build()
+          else w.response
+      case other =>
+        val m = providers.mapperFor(other)
+        if m != null then mapped(m, other)
+        else
+          exchange.report(other)
+          null
+
+  /** A mapper's response; none is 204, as Jakarta REST has it for null. */
+  private def mapped(m: ExceptionMapper[Throwable], e: Throwable): Response =
+    val r = m.toResponse(e)
+    if r == null then Response.noContent().build() else r
+
+  private def bare(status: Int): Unit = send(status, Nil, Call.NoBody)
 
   /** Stage 11: the instance is released, after the response. */
   private def complete(): Unit =
@@ -358,13 +552,101 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
     e
 
   // ---------------------------------------------------------------------------------------------------------------
-  // The request as the binders and the context types read it
+  // The entity (7.3)
+
+  /** Stage 5's entity: the body's stream through the reader interceptors and a reader. A request without
+    * `Content-Type` is read as application/octet-stream; no reader is 415; a reader's failure that is not a
+    * `WebApplicationException` is 400.
+    */
+  def readEntity(tpe: Type, annotations: Seq[Annotation], readers: Candidates): Any =
+    val ct    = contentType
+    val mt    = if ct == null then MediaType.APPLICATION_OCTET_STREAM_TYPE else ct
+    val chain = new ReaderChain(plan.nn.providers.readerInterceptors, dispatcher.providers.entities, tpe, annotations, mt, requestHeaders, entityStream, properties, dispatcher.noReader)
+    chain.withCandidates(readers)
+    try chain.read()
+    catch
+      case w: WebApplicationException => throw w
+      case NonFatal(_)                => throw own(400, s"the entity does not read as ${tpe.show}")
+
+  private var stream: InputStream | Null = null
+  private var streamReplaced: Boolean    = false
+
+  /** The body as a stream over memory; a filter may replace it for the reader (7.4). */
+  def entityStream: InputStream =
+    if stream == null then stream = new BodyInput(body)
+    stream.nn
+
+  def entityStream_=(s: InputStream): Unit =
+    stream = s
+    streamReplaced = true
+
+  def hasEntity: Boolean = if stream != null then stream.nn.available() > 0 else body.length > 0
+
+  /** The body's bytes for form parameters: those of a stream a filter set, read once. */
+  private def formBody: Array[Byte] =
+    if streamReplaced then
+      body = Streams.readBytes(stream.nn)
+      stream = new BodyInput(body)
+      streamReplaced = false
+    body
+
+  private var props: mutable.HashMap[String, Any] | Null = null
+
+  /** The request's properties, shared by its filters and interceptors (Spec 6.2). */
+  def properties: mutable.Map[String, Any] =
+    if props == null then props = mutable.HashMap.empty
+    props.nn
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The request as the binders, the filters and the context types read it
+
+  private var headerMap: MultivaluedMap[String, String] | Null = null
+  private var headerSnapshot: Map[String, Seq[String]] | Null  = null
+
+  /** The request's headers as a filter or a reader sees them; a filter's changes are seen by what comes after it. */
+  def requestHeaders: MultivaluedMap[String, String] =
+    if headerMap == null then
+      val m = MultivaluedMap.headers()
+      for (n, vs) <- exchange.headers; v <- vs do m.add(n, v)
+      headerMap = m
+    headerMap.nn
+
+  /** The headers by name in lower case. */
+  def headers: Map[String, Seq[String]] =
+    val m = headerMap
+    if m == null then exchange.headers
+    else
+      if headerSnapshot == null then headerSnapshot = m.entrySeq.map((k, vs) => k.toLowerCase -> vs).toMap
+      headerSnapshot.nn
+
+  /** A header's values; `name` in lower case. */
+  def headerValues(name: String): Seq[String] =
+    val m = headerMap
+    if m == null then exchange.headers.getOrElse(name, Nil) else m(name)
 
   /** A header's values joined by `,`; empty where the request does not have it. */
   def header(name: String): String =
-    exchange.headers.get(name) match
-      case Some(vs) => if vs.lengthCompare(1) == 0 then vs.head else vs.mkString(",")
-      case None     => ""
+    val vs = headerValues(name)
+    if vs.isEmpty then "" else if vs.lengthCompare(1) == 0 then vs.head else vs.mkString(",")
+
+  /** What a filter changed is read again. */
+  private def requestChanged(): Unit =
+    contentTypeRead = false
+    parsedContentType = null
+    cookieMap = null
+    headerSnapshot = null
+
+  /** A pre-matching filter's new URI (Spec 6.2): the path below the base URI, and the query. */
+  def setRequestUri(base: URI, uri: URI): Unit =
+    val b    = if base.getRawPath != null && base.getRawPath.endsWith("/") then base else new URI(base.toString + "/")
+    val full = b.resolve(uri)
+    val bp   = b.getRawPath
+    val fp   = if full.getRawPath == null || full.getRawPath.isEmpty then "/" else full.getRawPath
+    rawPath = if fp.startsWith(bp) then "/" + fp.substring(bp.length) else fp
+    rawQuery = Option(full.getRawQuery)
+    baseUri = b
+    queryMaps = null
+    matrixMaps = null
 
   private var parsedContentType: MediaType | Null = null
   private var contentTypeRead: Boolean            = false
@@ -374,12 +656,12 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
     if !contentTypeRead then
       contentTypeRead = true
       val text = header("content-type")
-      parsedContentType = if text.isEmpty then null else MediaType.parse(text)
+      parsedContentType = if text.isEmpty then null else Try(MediaType.parse(text)).getOrElse(null)
     parsedContentType
 
-  private var queryMaps: Array[Map[String, Seq[String]] | Null] | Null = null
+  private var queryMaps: Array[Map[String, Seq[String]] | Null] | Null  = null
   private var matrixMaps: Array[Map[String, Seq[String]] | Null] | Null = null
-  private var formMaps: Array[Map[String, Seq[String]] | Null] | Null = null
+  private var formMaps: Array[Map[String, Seq[String]] | Null] | Null   = null
 
   private def cached(maps: Array[Map[String, Seq[String]] | Null], decoded: Boolean)(make: => Map[String, Seq[String]]): Map[String, Seq[String]] =
     val i = if decoded then 0 else 1
@@ -393,20 +675,24 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
   /** The query's parameters; `+` is a space where decoded (C59). */
   def query(decoded: Boolean): Map[String, Seq[String]] =
     if queryMaps == null then queryMaps = new Array(2)
-    cached(queryMaps.nn, decoded)(PathText.grouped(PathText.pairs(exchange.rawQuery.getOrElse("")), decoded))
+    cached(queryMaps.nn, decoded)(PathText.grouped(PathText.pairs(rawQuery.getOrElse("")), decoded))
 
   /** The matrix parameters of the path's last segment. */
   def matrix(decoded: Boolean): Map[String, Seq[String]] =
     if matrixMaps == null then matrixMaps = new Array(2)
-    cached(matrixMaps.nn, decoded)(PathText.grouped(PathText.matrix(PathText.segments(exchange.rawPath).last), decoded, plusIsSpace = false))
+    cached(matrixMaps.nn, decoded)(PathText.grouped(PathText.matrix(PathText.segments(rawPath).last), decoded, plusIsSpace = false))
 
-  /** The fields of a form entity; none where the request's type is not application/x-www-form-urlencoded. */
+  /** The fields of a form entity, decoded in the request's charset by the platform's decoder (C69); none where the
+    * request's type is not application/x-www-form-urlencoded.
+    */
   def form(decoded: Boolean): Map[String, Seq[String]] =
     if formMaps == null then formMaps = new Array(2)
     cached(formMaps.nn, decoded) {
       val t = contentType
       if t == null || t.essence != MediaType.APPLICATION_FORM then Map.empty
-      else PathText.grouped(PathText.pairs(new String(body, UTF_8)), decoded)
+      else
+        val b = formBody
+        PathText.grouped(PathText.pairs(Text.decode(b, 0, b.length, t)), decoded)
     }
 
   /** The values of a template's variable, as many as the templates have. */
@@ -423,7 +709,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
   def values(kind: Int, name: String, decoded: Boolean): Seq[String] = (kind: @switch) match
     case Source.Path   => pathValues(name, decoded)
     case Source.Query  => query(decoded).getOrElse(name, Nil)
-    case Source.Header => exchange.headers.getOrElse(name, Nil)
+    case Source.Header => headerValues(name)
     case Source.Cookie => cookies.get(name).fold(Nil)(_.value :: Nil)
     case Source.Matrix => matrix(decoded).getOrElse(name, Nil)
     case _             => form(decoded).getOrElse(name, Nil)
@@ -432,13 +718,14 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
 
   /** The request's cookies (RFC 6265; RFC 2109's `$Path` and `$Domain` belong to the cookie before them). */
   def cookies: Map[String, Cookie] =
-    if cookieMap == null then cookieMap = Call.parseCookies(exchange.headers.getOrElse("cookie", Nil))
+    if cookieMap == null then cookieMap = Call.parseCookies(headerValues("cookie"))
     cookieMap.nn
 
-  private var uriInfoView: UriInfo | Null         = null
-  private var headersView: HttpHeaders | Null     = null
-  private var requestView: Request | Null         = null
+  private var uriInfoView: UriInfo | Null          = null
+  private var headersView: HttpHeaders | Null      = null
+  private var requestView: Request | Null          = null
   private var securityView: SecurityContext | Null = null
+  private var context: RequestContext | Null       = null
 
   def uriInfo: UriInfo =
     if uriInfoView == null then uriInfoView = new UriInfoView(this)
@@ -449,7 +736,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
     headersView.nn
 
   def request: Request =
-    if requestView == null then requestView = new RequestView(exchange.method)
+    if requestView == null then requestView = new RequestView(this)
     requestView.nn
 
   def securityContext: SecurityContext =
@@ -457,13 +744,28 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
       securityView = exchange.attribute(ExchangeKey.Security).getOrElse(new NoSecurity(exchange.baseUri.getScheme == "https"))
     securityView.nn
 
+  def securityContext_=(c: SecurityContext): Unit = securityView = c
+
+  /** What the request's filters see of it. */
+  def requestContext: RequestContext =
+    if context == null then context = new RequestContext(this)
+    context.nn
+
 object Call:
-  val NoBody: Array[Byte] = new Array[Byte](0)
-  val NoArgs: Array[Any]  = new Array[Any](0)
+  val NoBody: Array[Byte]       = new Array[Byte](0)
+  val NoArgs: Array[Any]        = new Array[Any](0)
+  val AnyTypes: Seq[MediaType]  = Seq(MediaType.WILDCARD_TYPE)
+  val TextPlain: MediaType      = MediaType.TEXT_PLAIN_TYPE.withCharset("UTF-8")
+
+  /** A type of text that names no charset is sent with `charset=UTF-8`, as RESTEasy 7 sends it (C60): every text type and
+    * application/xml and its kin, whether the program or 3.8 chose it; the same type where it names one or is not text.
+    */
+  def withCharset(t: MediaType): MediaType =
+    if t.charset.isEmpty && (t.mainType == "text" || (t.mainType == "application" && t.subtype.startsWith("xml"))) then t.withCharset("UTF-8") else t
 
   def parseCookies(headers: Seq[String]): Map[String, Cookie] =
-    val out                  = mutable.LinkedHashMap.empty[String, Cookie]
-    var last: String | Null  = null
+    val out                 = mutable.LinkedHashMap.empty[String, Cookie]
+    var last: String | Null = null
     for h <- headers; part <- h.split(';') do
       val p  = part.trim
       val eq = p.indexOf('=')

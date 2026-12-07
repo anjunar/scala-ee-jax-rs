@@ -1,0 +1,14 @@
+GET /rs2/mappers/argument -> 400 content-type=text/plain;charset=UTF-8 x-stamp=400 content-length=16 | bad argument: no
+GET /rs2/mappers/state -> 500 content-type=application/octet-stream x-stamp=500 content-length=30 | runtime: IllegalStateException
+GET /rs2/mappers/checked -> 500 content-length=0
+  reported: IOException: disk
+GET /rs2/mappers/arithmetic -> 500 content-length=0
+  reported: IllegalStateException: the mapper broke
+GET /rs2/mappers/null -> 204 x-stamp=204
+GET /rs2/mappers/entity -> 409 content-type=text/plain;charset=UTF-8 x-stamp=409 content-length=5 | taken
+GET /rs2/mappers/forbidden -> 500 content-type=application/octet-stream x-stamp=500 content-length=27 | runtime: ForbiddenException
+GET /rs2/mappers/number/x -> 404 content-type=text/plain;charset=UTF-8 x-stamp=404 content-length=12 | nothing here
+GET /rs2/mappers/number/3 -> 200 content-type=application/octet-stream x-stamp=200 content-length=8 | number 3
+GET /rs2/mappers/later -> 400 content-type=text/plain;charset=UTF-8 x-stamp=400 content-length=19 | bad argument: later
+GET /rs2/mappers/missing -> 404 content-type=text/plain;charset=UTF-8 x-stamp=404 content-length=12 | nothing here
+GET /rs2/mappers/state [Accept: application/json] -> 500 content-type=application/json x-stamp=500 content-length=30 | runtime: IllegalStateException

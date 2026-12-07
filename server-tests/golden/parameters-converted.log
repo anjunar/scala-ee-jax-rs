@@ -25,4 +25,4 @@ GET /params/described?color=Blue -> 404 content-type=text/plain;charset=UTF-8 co
 GET /params/described?span=13 -> 404 content-type=text/plain;charset=UTF-8 content-length=57 | the query parameter 'span': '13' does not convert to Span
 GET /params/money?price=12.5EUR -> 200 content-type=application/octet-stream content-length=17 | price=Money(1250)
 GET /params/money?price=12 -> 404 content-type=text/plain;charset=UTF-8 content-length=77 | the query parameter 'price': '12' does not convert to Money (MoneyConverters)
-GET /params/money?price=free -> 402 content-type=text/plain content-length=9 | pay first
+GET /params/money?price=free -> 402 content-type=text/plain;charset=UTF-8 content-length=9 | pay first

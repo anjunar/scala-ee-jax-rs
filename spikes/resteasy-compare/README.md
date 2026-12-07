@@ -19,3 +19,24 @@ Run, in this directory, in PowerShell:
     sbt -batch shutdown
 
 Then, in `rs0/`: `node exp5/compare.mjs`.
+
+## RS2's corpus
+
+RS2's comparison (`docs/rs2/report.md` 4): the scenarios `providers-entities`, `providers-filters`,
+`providers-mappers`, `variants`, `preconditions` and `response-builder` of `server-tests`, against RESTEasy 7.0.5's mock
+dispatcher.
+
+* `src/main/java/rc/rs2/Rs2.java` mirrors `server-tests/.../Rs2.scala` with Jakarta's annotations: the same resources,
+  providers, filters, interceptors, bindings, the dynamic feature and the mappers.
+* `rc.rs2.Rs2Compare` registers, per scenario, what `server-tests` registers, sends the same requests and writes the
+  answers in the conformance program's form: `METHOD target [Name: value]... <n bytes> -> status name=value ... | body`.
+* `rs2-compare.mjs` compares that log with `server-tests/golden/` (or with the output of `sbt serverTests/run`):
+  headers as a multiset, `Allow` and `Vary` as sets, `Content-Length` dropped, the mock's `Last-Modified` read as an
+  HTTP date. A difference must be in its list of kept differences, each with its reason, or the run fails; a listed one
+  that no longer differs fails it too.
+
+Run, in this directory, in PowerShell:
+
+    $env:COURSIER_MODE = "offline"
+    sbt -batch "runMain rc.rs2.Rs2Compare <absolute path>/target/rs2-resteasy.log" shutdown
+    node rs2-compare.mjs ../../server-tests/golden target/rs2-resteasy.log

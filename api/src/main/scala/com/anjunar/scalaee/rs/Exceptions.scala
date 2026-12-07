@@ -13,48 +13,48 @@ class ProcessingException(message: String, cause: Throwable | Null = null) exten
   */
 class WebApplicationException(val response: Response, message: String | Null = null)
     extends RuntimeException(if message == null then s"HTTP ${response.status}" else message):
-  def this(status: Int) = this(Response.of(status), null)
-  def this(status: Int, message: String) = this(Response.of(status), message)
+  def this(status: Int) = this(Response.status(status).build(), null)
+  def this(status: Int, message: String) = this(Response.status(status).build(), message)
 
 class RedirectionException(response: Response, message: String | Null = null) extends WebApplicationException(response, message)
 class ClientErrorException(response: Response, message: String | Null = null) extends WebApplicationException(response, message)
 final class BadRequestException(response: Response, message: String | Null) extends ClientErrorException(response, message):
   def this(response: Response) = this(response, null)
-  def this() = this(Response.of(400), null)
-  def this(message: String) = this(Response.of(400), message)
+  def this() = this(Response.status(400).build(), null)
+  def this(message: String) = this(Response.status(400).build(), message)
 final class NotAuthorizedException(response: Response, message: String | Null) extends ClientErrorException(response, message):
   def this(response: Response) = this(response, null)
-  def this() = this(Response.of(401), null)
-  def this(message: String) = this(Response.of(401), message)
+  def this() = this(Response.status(401).build(), null)
+  def this(message: String) = this(Response.status(401).build(), message)
 final class ForbiddenException(response: Response, message: String | Null) extends ClientErrorException(response, message):
   def this(response: Response) = this(response, null)
-  def this() = this(Response.of(403), null)
-  def this(message: String) = this(Response.of(403), message)
+  def this() = this(Response.status(403).build(), null)
+  def this(message: String) = this(Response.status(403).build(), message)
 final class NotFoundException(response: Response, message: String | Null) extends ClientErrorException(response, message):
   def this(response: Response) = this(response, null)
-  def this() = this(Response.of(404), null)
-  def this(message: String) = this(Response.of(404), message)
+  def this() = this(Response.status(404).build(), null)
+  def this(message: String) = this(Response.status(404).build(), message)
 final class NotAllowedException(response: Response, message: String | Null) extends ClientErrorException(response, message):
   def this(response: Response) = this(response, null)
-  def this() = this(Response.of(405), null)
-  def this(message: String) = this(Response.of(405), message)
+  def this() = this(Response.status(405).build(), null)
+  def this(message: String) = this(Response.status(405).build(), message)
 final class NotAcceptableException(response: Response, message: String | Null) extends ClientErrorException(response, message):
   def this(response: Response) = this(response, null)
-  def this() = this(Response.of(406), null)
-  def this(message: String) = this(Response.of(406), message)
+  def this() = this(Response.status(406).build(), null)
+  def this(message: String) = this(Response.status(406).build(), message)
 final class NotSupportedException(response: Response, message: String | Null) extends ClientErrorException(response, message):
   def this(response: Response) = this(response, null)
-  def this() = this(Response.of(415), null)
-  def this(message: String) = this(Response.of(415), message)
+  def this() = this(Response.status(415).build(), null)
+  def this(message: String) = this(Response.status(415).build(), message)
 class ServerErrorException(response: Response, message: String | Null = null) extends WebApplicationException(response, message)
 final class InternalServerErrorException(response: Response, message: String | Null) extends ServerErrorException(response, message):
   def this(response: Response) = this(response, null)
-  def this() = this(Response.of(500), null)
-  def this(message: String) = this(Response.of(500), message)
+  def this() = this(Response.status(500).build(), null)
+  def this(message: String) = this(Response.status(500).build(), message)
 final class ServiceUnavailableException(response: Response, message: String | Null) extends ServerErrorException(response, message):
   def this(response: Response) = this(response, null)
-  def this() = this(Response.of(503), null)
-  def this(message: String) = this(Response.of(503), message)
+  def this() = this(Response.status(503).build(), null)
+  def this(message: String) = this(Response.status(503).build(), message)
 
 object WebApplicationException:
   /** The exception of a status: its own class where Jakarta REST has one, else its family's (MATERIAL C5). */

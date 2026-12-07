@@ -28,7 +28,7 @@ final class Opaque(val x: Int)
   @POST def post(@DefaultValue("x") body: String): String = ""
 
 @Path("bad/reader") class NoReader:
-  @POST def post(body: Int): String = ""
+  @POST def post(body: Thing): String = ""
 
 final case class Thing(n: Int)
 

@@ -9,10 +9,11 @@ import com.anjunar.scalaee.rs.container.ResourceInfo
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.model.ResourceMethod
 
-// The context types of 7.2 for a request, made when a parameter asks for one: views of the call, read on demand.
+// The context types of 7.2 for a request, made when a parameter or a filter asks for one: views of the call, read on
+// demand, so that what a pre-matching filter changed is what they show.
 
 final class UriInfoView(call: Call) extends UriInfo:
-  private def raw: String = call.exchange.rawPath
+  private def raw: String = call.rawPath
 
   def path: String = getPath(true)
 
@@ -30,11 +31,11 @@ final class UriInfoView(call: Call) extends UriInfo:
 
   private def relative: String = if raw.startsWith("/") then raw.substring(1) else raw
 
-  def requestUri: URI = baseUri.resolve(relative + call.exchange.rawQuery.fold("")("?" + _))
+  def requestUri: URI = baseUri.resolve(relative + call.rawQuery.fold("")("?" + _))
 
   def absolutePath: URI = baseUri.resolve(relative)
 
-  def baseUri: URI = call.exchange.baseUri
+  def baseUri: URI = call.baseUri
 
   def pathParameters: Map[String, Seq[String]] = getPathParameters(true)
 
@@ -54,11 +55,13 @@ final class UriInfoView(call: Call) extends UriInfo:
   def matchedResources: Seq[Any] = if call.instance == null then Nil else Seq(call.instance)
 
 final class HttpHeadersView(call: Call) extends HttpHeaders:
-  def requestHeaders: Map[String, Seq[String]] = call.exchange.headers
+  def requestHeaders: Map[String, Seq[String]] = call.headers
 
-  def getRequestHeader(name: String): Seq[String] = call.exchange.headers.getOrElse(name.toLowerCase, Nil)
+  def getRequestHeader(name: String): Seq[String] = call.headerValues(name.toLowerCase)
 
-  def getHeaderString(name: String): Option[String] = call.exchange.headers.get(name.toLowerCase).map(_.mkString(","))
+  def getHeaderString(name: String): Option[String] =
+    val vs = call.headerValues(name.toLowerCase)
+    if vs.isEmpty then None else Some(vs.mkString(","))
 
   def acceptableMediaTypes: Seq[MediaType] =
     val text  = call.header("accept")
@@ -83,7 +86,26 @@ final class HttpHeadersView(call: Call) extends HttpHeaders:
 
   def length: Int = call.header("content-length").toIntOption.getOrElse(-1)
 
-final class RequestView(val method: String) extends Request
+/** Content negotiation and preconditions (7.7) for the call's request. */
+final class RequestView(call: Call) extends Request:
+  def method: String = call.method
+
+  def selectVariant(variants: Seq[Variant]): Option[Variant] =
+    if variants.isEmpty then throw new IllegalArgumentException("selectVariant needs at least one variant")
+    call.vary = Response.vary(variants)
+    Negotiation.select(call, variants)
+
+  def evaluatePreconditions(): Option[Response.ResponseBuilder] = Negotiation.preconditionsWithout(call)
+
+  def evaluatePreconditions(eTag: EntityTag): Option[Response.ResponseBuilder] =
+    if eTag == null then throw new IllegalArgumentException("the entity tag is null")
+    Negotiation.preconditions(call, -1, eTag)
+
+  def evaluatePreconditions(lastModified: Long): Option[Response.ResponseBuilder] = Negotiation.preconditions(call, lastModified, null)
+
+  def evaluatePreconditions(lastModified: Long, eTag: EntityTag): Option[Response.ResponseBuilder] =
+    if eTag == null then throw new IllegalArgumentException("the entity tag is null")
+    Negotiation.preconditions(call, lastModified, eTag)
 
 /** Without the floor's word, a request is for nobody (9.5). */
 final class NoSecurity(val isSecure: Boolean) extends SecurityContext:
@@ -96,5 +118,12 @@ final class ResourceInfoValue(val resource: ResourceMethod) extends ResourceInfo
   def resourceMethod: Method[?]         = resource.method
 
 /** What a deployment was given (9.2), read-only. */
-final class ConfigurationValue(val properties: Map[String, Any], val classes: Seq[ClassDescriptor[?]], val instances: Seq[AnyRef]) extends Configuration:
-  def property(name: String): Option[Any] = properties.get(name)
+final class ConfigurationValue(
+    val properties: Map[String, Any],
+    val classes: Seq[ClassDescriptor[?]],
+    val instances: Seq[AnyRef],
+    enabled: Seq[Feature]
+) extends Configuration:
+  def runtimeType: RuntimeType                = RuntimeType.SERVER
+  def property(name: String): Option[Any]     = properties.get(name)
+  def isEnabled(feature: Feature): Boolean    = enabled.exists(_ eq feature)
