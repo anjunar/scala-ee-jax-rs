@@ -107,9 +107,38 @@ Read by this project as: the six recommendations stand, as they were put to him 
   with its name.
 * Q-RS15: `None` as a result is 204; a missing resource is `NotFoundException`.
 
-To be recorded in draft 0.4.
+Recorded in draft 0.4 (17.3.5).
 
 ## 4. State of the questions
 
 Decided: Q-RS1 to Q-RS9, Q-RS12 to Q-RS15, Q-RS17. Open: Q-RS10, Q-RS11, Q-RS16, Q-RS18. The server's first phase
-(RS1) needs none of the open ones (18.2).
+(RS1) needs none of the open ones (18.2). Recorded in draft 0.4.
+
+## 5. The order of the work after the client's first part (2026-12-07)
+
+Four messages that decide no question of 17.3 and set what is done, in which order, and how. Times are given where
+this project has them.
+
+> Mach mal bitte nur scala-ee-ui vorantreiben und das wir für scala-ee-ui den jaxrs proxy client haben
+
+Read by this project as: the client's proxies come first, as far as Scala EE UI needs them, and the server waits.
+CL1 and CL2 were built in that scope and published to the local repository (`60fc8d1`); what they leave out is listed
+in the architecture's 18.2. Recorded in draft 0.3's change log and in draft 0.4.
+
+> alles außer das orm
+
+Passed on by the coordinator as the word to go on with everything but the ORM. Read by this project as: the server's
+part of RS0 on the floor he had decided (Q-RS1), then the server's phases; the ORM's own work aside, and the entity
+loader behind its SPI until the ORM is there (12.4).
+
+> ja und frag nicht mehr nach!
+
+08:14Z, in answer to a question for a local commit. Read by this project as: local commits and `publishLocal`
+without asking first. Nothing is pushed, and nothing goes to Maven Central before the family is
+at 1.0, as he decided on 2026-12-05 ("Alles ja, wir publishen erst wenn alles auf 1.0 steht", 19:09:00Z, project
+chat).
+
+> dann mal weiter
+
+10:57Z, after a pause of the session, passed on by the coordinator with its list: experiment 6 committed, the report
+of RS0's second part, draft 0.4, then RS1. Read by this project as that order.
