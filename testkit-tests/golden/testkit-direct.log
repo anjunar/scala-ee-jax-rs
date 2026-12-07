@@ -1,0 +1,5 @@
+base URI -> http://localhost/api/
+GET hello -> 200 content-type: application/octet-stream; content-length: 10 | Hello, Ada
+POST echo -> 200 content-type: application/octet-stream; content-length: 9 | echo: abc
+GET missing -> 404
+GET outside the application -> 404

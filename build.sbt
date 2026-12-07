@@ -297,17 +297,56 @@ lazy val cdiBroken = project
 lazy val cdiCheck         = taskKey[Unit]("RS4: the CDI module's conformance program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with cdi-tests/golden/.")
 lazy val cdiValidateCheck = taskKey[Unit]("RS4: cdiValidate of cdi-broken fails with the resource method's problem as a CDI deployment problem.")
 
+
+// RS4 (18.2): the test kit, an application on the in-memory floor and a client engine that sends to it in the process.
+lazy val testkit = projectMatrix
+  .in(file("testkit"))
+  .withId("testkit")
+  .dependsOn(server, client)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(name := "scala-ee-jax-rs-testkit", reflectionScope := ReflectionScope.Annotated)
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+lazy val testkitTests = projectMatrix
+  .in(file("testkit-tests"))
+  .withId("testkitTests")
+  .dependsOn(testkit)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-testkit-tests",
+    notPublished,
+    reflectionScope     := ReflectionScope.All,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.testkit.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = scriptLinking)
+
+lazy val testkitTestsWasm = project
+  .in(file("testkit-tests-wasm"))
+  .dependsOn(testkitTests.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-testkit-tests-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.testkit.Main"),
+    wasmLinking
+  )
+
+lazy val testkitCheck = taskKey[Unit]("RS4: the test kit's program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with testkit-tests/golden/.")
+
 lazy val servletCheck = taskKey[Unit]("RS4: the REST servlet behind SeBootstrap on the JVM's engine and on Node's, probed over sockets, compared with servlet-tests/golden/.")
 
 lazy val serverCheck = taskKey[Unit]("The server's conformance program on HotSpot, as a native image and on Node.js (JavaScript, WebAssembly), compared with server-tests/golden/.")
 
 lazy val clientCheck = taskKey[Unit]("The client against client-tests/server.mjs on HotSpot, as a native image, on Node.js (JavaScript, WebAssembly) and in a headless browser, compared with client-tests/golden/.")
 
-lazy val product = Seq(api, common, client, server, json, jsonMapper, servlet, cdi)
+lazy val product = Seq(api, common, client, server, json, jsonMapper, servlet, cdi, testkit)
 
 lazy val root = project
   .in(file("."))
-  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ cdiTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm, cdiTestsWasm))*)
+  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ cdiTests.projectRefs ++ testkitTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm, cdiTestsWasm, testkitTestsWasm))*)
   .settings(
     // Not the server module's name: sbt 2 derives the output directory from it.
     name := "scala-ee-jax-rs-root",
@@ -376,6 +415,25 @@ lazy val root = project
           if (missing.nonEmpty) sys.error("cdiValidateCheck: cdiValidate failed, but without " + missing.mkString(", ") + "; see " + out)
           log.info(s"[cdi] cdiValidate of cdi-broken fails as expected, with the resource method's problem ($out)")
       }
+    },
+    testkitCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val base    = (ThisBuild / baseDirectory).value
+      val jvmCp   = (testkitTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (testkitTests.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir   = (testkitTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (testkitTestsWasm / Compile / fastLinkJS).value
+      val wasmDir = (testkitTestsWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.rs.tests.testkit.Main",
+        Seq("js-javascript" -> jsDir / "main.js", "js-wasm" -> wasmDir / "main.mjs"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        base / "testkit-tests" / "golden",
+        base / "target" / "conformance" / "testkit",
+        streams.value.log,
+        title = "Scala EE JAX-RS test kit (18.2 RS4): an application on the in-memory floor and a client on it, on four hosts, compared with testkit-tests/golden/"
+      )
     },
     serverCheck := Def.uncached {
       val conv    = fileConverter.value

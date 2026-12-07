@@ -1,0 +1,5 @@
+get[String] -> Hello, Bob
+post[String] -> echo: xyz
+get[Response] on a 404 -> 404
+get[String] on a 404 -> NotFoundException: HTTP 404
+another origin -> ProcessingException: the platform refused the request: http://example.org/api is not on http://localhost
