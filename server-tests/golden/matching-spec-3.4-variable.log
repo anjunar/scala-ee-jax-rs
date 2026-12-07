@@ -1,0 +1,4 @@
+# Spec 3.4: @Path("widgets/{id}")
+0001 GET /widgets/xxx -> 200 Widget.get {id=xxx} application/octet-stream
+0002 GET /widgets -> 404
+0003 GET /widgets/xxx/yyy -> 404

@@ -1,0 +1,226 @@
+Deployment of /service: 5 resource classes, 39 resource methods
+Providers: MoneyConverters (100)
+Routes
+  GET /widgets  Widgets.list
+    consumes any; produces any
+    parameters: page = query 'page': Option[Int] by Option of Int; tags = query 'tag': Seq[String] by Seq of String; limit = query 'limit': Int by Int, default '10'
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /widgets/{id}  Widgets.get
+    consumes any; produces text/plain
+    parameters: id = path 'id': Int by Int
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /widgets/{id}/name  Widgets.name
+    consumes any; produces text/plain
+    parameters: id = path 'id': Int by Int
+    result: Option[String]
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  POST /widgets  Widgets.create
+    consumes text/plain; produces any
+    parameters: body = entity: String
+    result: Response
+    instance: one per request; call: Reflection's dispatcher
+    waits: the body
+  PUT /widgets/{id}  Widgets.update
+    consumes text/plain; produces any
+    parameters: id = path 'id': Int by Int; body = entity: String
+    result: Unit
+    instance: one per request; call: Reflection's dispatcher
+    waits: the body
+  DELETE /widgets/{id}  Widgets.delete
+    consumes any; produces any
+    parameters: id = path 'id': Int by Int
+    result: Unit
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /widgets/count  Widgets.count
+    consumes any; produces any
+    result: Int
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /widgets/ratio  Widgets.ratio
+    consumes any; produces any
+    result: BigDecimal
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /widgets/flag  Widgets.flag
+    consumes any; produces any
+    result: Boolean
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /widgets/bytes  Widgets.bytes
+    consumes any; produces application/octet-stream
+    result: Array[Byte]
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /widgets/json  Widgets.json
+    consumes any; produces application/json, text/plain
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /widgets/plain  Widgets.plain
+    consumes any; produces any
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /widgets/any  Widgets.any
+    consumes any; produces any
+    parameters: kind = query 'kind': String by String
+    result: Any
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /params/path/{n}/{l}/{u}/{s}  Params.path
+    consumes any; produces any
+    parameters: n = path 'n': Int by Int; l = path 'l': Long by Long; u = path 'u': UUID by UUID; s = path 's': String by String
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /params/encoded/{s}  Params.encoded
+    consumes any; produces any
+    parameters: s = path 's': String by String; raw = path 's': String by String, encoded; q = query 'q': Option[String] by Option of String; rawQ = query 'q': Option[String] by Option of String, encoded
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /params/query  Params.query
+    consumes any; produces any
+    parameters: n = query 'n': Option[Int] by Option of Int; list = query 't': List[String] by List of String; set = query 't': Set[String] by Set of String; vector = query 't': Vector[String] by Vector of String; d = query 'd': String by String, default 'x y'; b = query 'b': Option[Boolean] by Option of Boolean; c = query 'c': Option[Char] by Option of Char; big = query 'big': Option[BigDecimal] by Option of BigDecimal
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /params/required  Params.required
+    consumes any; produces any
+    parameters: n = query 'n': Int by Int
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /params/header  Params.header
+    consumes any; produces any
+    parameters: count = header 'X-Count': Int by Int; tags = header 'X-Tag': Seq[String] by Seq of String; none = header 'X-None': Option[String] by Option of String
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /params/cookie  Params.cookie
+    consumes any; produces any
+    parameters: session = cookie 'session': String by String; theme = cookie 'theme': Cookie; n = cookie 'n': Option[Int] by Option of Int; other = cookie 'other': Option[Cookie]
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /params/matrix/{name}  Params.matrix
+    consumes any; produces any
+    parameters: name = path 'name': String by String; color = matrix 'color': Option[String] by Option of String; n = matrix 'n': Seq[Int] by Seq of Int
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  POST /params/form  Params.form
+    consumes application/x-www-form-urlencoded; produces any
+    parameters: name = form 'name': String by String; n = form 'n': Option[Int] by Option of Int; tags = form 't': Seq[String] by Seq of String
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: the body
+  GET /params/described  Params.described
+    consumes any; produces any
+    parameters: slug = query 'slug': Option[Slug] by Option of new Slug(String); code = query 'code': Option[Code] by Option of Code.valueOf; span = query 'span': Option[Span] by Option of Span.parse; color = query 'color': Option[Color] by Option of Color's cases by name; size = query 'size': Option[Size] by Option of Size.fromString
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /params/money  Params.money
+    consumes any; produces any
+    parameters: price = query 'price': Money by MoneyConverters's converter
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /beans  Beans.search
+    consumes any; produces any
+    parameters: search = bean Search(q = query 'q': Option[String] by Option of String, page = query 'page': Int by Int, default '1', trace = header 'X-Trace': Option[String] by Option of String, sort = query 'sort': Seq[String] by Seq of String)
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /made/{id}  Made.get
+    consumes any; produces any
+    result: String
+    instance: one per request, its constructor's id = path 'id': Int by Int; verbose = query 'v': Option[Boolean] by Option of Boolean; uri = context: UriInfo; call: Reflection's dispatcher
+    waits: no
+  GET /results/unit  ResultsResource.unit
+    consumes any; produces any
+    result: Unit
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /results/none  ResultsResource.none
+    consumes any; produces any
+    result: Option[String]
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /results/some  ResultsResource.some
+    consumes any; produces text/plain
+    result: Option[String]
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /results/response  ResultsResource.response
+    consumes any; produces any
+    result: Response
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /results/typed  ResultsResource.typed
+    consumes any; produces any
+    result: Response
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /results/now  ResultsResource.now
+    consumes any; produces text/plain
+    result: Future[String]
+    instance: one per request; call: Reflection's dispatcher
+    waits: the result, a Future
+  GET /results/later  ResultsResource.later
+    consumes any; produces text/plain
+    parameters: which = query 'which': String by String
+    result: Future[String]
+    instance: one per request; call: Reflection's dispatcher
+    waits: the result, a Future
+  GET /results/later-none  ResultsResource.laterNone
+    consumes any; produces any
+    result: Future[Option[String]]
+    instance: one per request; call: Reflection's dispatcher
+    waits: the result, a Future
+  GET /results/failed  ResultsResource.failed
+    consumes any; produces any
+    result: Future[String]
+    instance: one per request; call: Reflection's dispatcher
+    waits: the result, a Future
+  GET /results/broken  ResultsResource.broken
+    consumes any; produces any
+    result: Future[String]
+    instance: one per request; call: Reflection's dispatcher
+    waits: the result, a Future
+  GET /results/null  ResultsResource.nullValue
+    consumes any; produces any
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /results/not-found  ResultsResource.notFound
+    consumes any; produces any
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /results/with-entity  ResultsResource.withEntity
+    consumes any; produces any
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /results/crash  ResultsResource.crash
+    consumes any; produces any
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+Shadowed templates (7)
+  shadowed PUT,DELETE widgets/{id} at widgets/count: 405 where Widgets.update, Widgets.delete would answer
+  shadowed PUT,DELETE widgets/{id} at widgets/ratio: 405 where Widgets.update, Widgets.delete would answer
+  shadowed PUT,DELETE widgets/{id} at widgets/flag: 405 where Widgets.update, Widgets.delete would answer
+  shadowed PUT,DELETE widgets/{id} at widgets/bytes: 405 where Widgets.update, Widgets.delete would answer
+  shadowed PUT,DELETE widgets/{id} at widgets/json: 405 where Widgets.update, Widgets.delete would answer
+  shadowed PUT,DELETE widgets/{id} at widgets/plain: 405 where Widgets.update, Widgets.delete would answer
+  shadowed PUT,DELETE widgets/{id} at widgets/any: 405 where Widgets.update, Widgets.delete would answer
+warnings 7; model: 5 classes, 39 methods; find(Widgets) widgets

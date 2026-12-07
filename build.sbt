@@ -8,11 +8,18 @@
 //   client       scala-ee-jax-rs-client       ClientBuilder, Client, WebTarget, the invokers, proxies over traits that
 //                                             carry @RestClient, the engine SPI; the JDK's client on the JVM, fetch on
 //                                             Scala.js (11).
+//   server       scala-ee-jax-rs              the server's runtime: RestApplication and its builder, the model, matching,
+//                                             the pipeline, the deployment report, the SPI of the floor and of instances,
+//                                             and the floor in memory (5 to 9).
 //   json         scala-ee-jax-rs-json         the JSON tree of scala-ee-json as an entity.
 //   json-mapper  scala-ee-jax-rs-json-mapper  the glue to the mapper: objects as JSON, mergeInto (11.6, 12.4).
 //   client-tests (not published)              the client's conformance program against client-tests/server.mjs on
 //                                             HotSpot, a native image, Node.js (JavaScript, WebAssembly) and a headless
 //                                             browser (clientCheck).
+//   server-tests (not published)              the server's conformance program on the in-memory floor, with experiment
+//                                             5's corpus and the application's 117 resource classes, on HotSpot, a
+//                                             native image and Node.js (JavaScript, WebAssembly) (serverCheck); B-RS3
+//                                             and B-RS5 with its argument bench.
 //
 // Scala EE Reflection 1.0.0, scala-ee-json and scala-ee-json-mapper 1.0.0-SNAPSHOT come from the local Ivy repository
 // until the family is on Maven Central (4.4); the mapper was published there with the owner's OK on 2026-12-07.
@@ -22,6 +29,7 @@ import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
 lazy val scalaV      = "3.9.0"
 lazy val reflectionV = "1.0.0"
 lazy val jsonV       = "1.0.0-SNAPSHOT"
+lazy val annotationV = "1.0.0-SNAPSHOT"
 
 ThisBuild / organization         := "com.anjunar"
 ThisBuild / organizationName     := "Anjunar"
@@ -44,7 +52,11 @@ lazy val api = projectMatrix
     name := "scala-ee-jax-rs-api",
     // Only the classes that carry @reflect: the annotation classes and RestClient.
     reflectionScope := ReflectionScope.Annotated,
-    libraryDependencies += "com.anjunar" %% "scala-ee-reflection-api" % reflectionV
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-reflection-api" % reflectionV,
+      // @Priority, the family's (10.1): the one CDI uses.
+      "com.anjunar" %% "scala-ee-annotation" % annotationV
+    )
   )
   .jvmPlatform(scalaVersions = Seq(scalaV))
   .jsPlatform(scalaVersions = Seq(scalaV))
@@ -64,6 +76,16 @@ lazy val client = projectMatrix
   .dependsOn(common)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(name := "scala-ee-jax-rs-client", reflectionScope := ReflectionScope.Annotated)
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+// Its id is not "runtime", which sbt's key parser takes for the configuration.
+lazy val server = projectMatrix
+  .in(file("server"))
+  .withId("server")
+  .dependsOn(common)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(name := "scala-ee-jax-rs", reflectionScope := ReflectionScope.Annotated)
   .jvmPlatform(scalaVersions = Seq(scalaV))
   .jsPlatform(scalaVersions = Seq(scalaV))
 
@@ -134,16 +156,66 @@ lazy val clientTestsWasm = project
     wasmLinking
   )
 
+lazy val serverTests = projectMatrix
+  .in(file("server-tests"))
+  .withId("serverTests")
+  .dependsOn(server)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-server-tests",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    libraryDependencies += "com.anjunar" %% "scala-ee-json" % jsonV,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.server.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = scriptLinking ++ Seq(Compile / fullLinkJS / scalaJSLinkerConfig ~= (_.withSemantics(_.optimized))))
+
+// The same program linked to WebAssembly. The floor in memory runs every turn on the caller's stack: no JSPI needed.
+lazy val serverTestsWasm = project
+  .in(file("server-tests-wasm"))
+  .dependsOn(serverTests.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-server-tests-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.server.WasmMain"),
+    wasmLinking
+  )
+
+lazy val serverCheck = taskKey[Unit]("The server's conformance program on HotSpot, as a native image and on Node.js (JavaScript, WebAssembly), compared with server-tests/golden/.")
+
 lazy val clientCheck = taskKey[Unit]("The client against client-tests/server.mjs on HotSpot, as a native image, on Node.js (JavaScript, WebAssembly) and in a headless browser, compared with client-tests/golden/.")
 
-lazy val product = Seq(api, common, client, json, jsonMapper)
+lazy val product = Seq(api, common, client, server, json, jsonMapper)
 
 lazy val root = project
   .in(file("."))
-  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs :+ (clientTestsWasm: ProjectReference))*)
+  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm))*)
   .settings(
-    name := "scala-ee-jax-rs",
+    // Not the server module's name: sbt 2 derives the output directory from it.
+    name := "scala-ee-jax-rs-root",
     notPublished,
+    serverCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val base    = (ThisBuild / baseDirectory).value
+      val jvmCp   = (serverTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (serverTests.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir   = (serverTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (serverTestsWasm / Compile / fastLinkJS).value
+      val wasmDir = (serverTestsWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.rs.tests.server.Main",
+        Seq("js-javascript" -> jsDir / "main.js", "js-wasm" -> wasmDir / "main.mjs"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        base / "server-tests" / "golden",
+        base / "target" / "conformance" / "server",
+        streams.value.log,
+        title = "Scala EE JAX-RS server conformance: resources, parameters, results, deployment and experiment 5's corpus on the in-memory floor, on four hosts, compared with server-tests/golden/"
+      )
+    },
     clientCheck := Def.uncached {
       val log     = streams.value.log
       val conv    = fileConverter.value

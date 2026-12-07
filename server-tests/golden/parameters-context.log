@@ -1,0 +1,26 @@
+GET /svc/context/one/two%20x;m=1?x=1&y=a+b [X-A: 1] [X-A: 2] [Accept: text/plain;q=0.5, application/json, text/*] [Accept-Language: de;q=0.8, en] [Content-Type: text/plain] [Content-Language: de-CH] [Cookie: b=2; a=1] [Content-Length: 0] -> 200 content-type=application/json content-length=680 |
+    path=context/one/two x;m=1 raw=context/one/two%20x;m=1
+    pathParameters=a:one,b:two x
+    queryParameters=x:1,y:a b
+    matchedUris=context/one/two x,context/one matchedResources=1
+    requestUri=http://localhost/svc/context/one/two%20x;m=1?x=1&y=a+b absolutePath=http://localhost/svc/context/one/two%20x;m=1 baseUri=http://localhost/svc/
+    pathSegments=context,one,two x;m=1
+    header X-A=1,2 X-Missing=- values=1|2
+    accept=application/json,text/*,text/plain;q=0.5 languages=en,de
+    mediaType=text/plain language=de-CH length=0 cookies=a,b
+    method=GET user=- admin=false secure=false scheme=-
+    resource=ContextResource.all template=context/{a}/{b}
+    property color=red classes=ContextResource application=
+with the floor's security context -> 200 content-type=application/octet-stream content-length=564 |
+    path=context/one/two raw=context/one/two
+    pathParameters=a:one,b:two
+    queryParameters=
+    matchedUris=context/one/two,context/one matchedResources=1
+    requestUri=http://localhost/svc/context/one/two absolutePath=http://localhost/svc/context/one/two baseUri=http://localhost/svc/
+    pathSegments=context,one,two
+    header X-A=- X-Missing=- values=
+    accept=*/* languages=*
+    mediaType=- language=- length=-1 cookies=
+    method=GET user=ada admin=true secure=true scheme=BASIC
+    resource=ContextResource.all template=context/{a}/{b}
+    property color=red classes=ContextResource application=

@@ -1,0 +1,7 @@
+started a, b, c: 3 turns run; answered: a false, b false, c false
+b's future completes: 1 turn run; b -> 200 content-type=text/plain;charset=UTF-8 content-length=3 | bee; a false
+c's future fails, a's completes: 2 turns run; a -> 200 content-type=text/plain;charset=UTF-8 content-length=2 | ay; c -> 406 content-length=0
+turns: a 2, b 2, c 2
+a body that arrives later: 1 turn run; answered false
+the body arrives: 1 turn run; -> 200 content-type=application/octet-stream content-length=13 | 4 chars: late; turns 2
+a body beyond the floor's limit -> 413 content-length=0

@@ -1,0 +1,5 @@
+path /api; resource classes Widgets, ContextResource; problems 0
+GET /api/widgets/7 -> 200 content-type=text/plain;charset=UTF-8 content-length=8 | widget 7
+GET /widgets/7 -> 404 content-length=0
+GET /api/widgets/money -> 404 content-type=text/plain;charset=UTF-8 content-length=56 | the path parameter 'id': 'money' does not convert to Int
+GET /api/context/a/b -> 200: property color=blue classes=ContextResource,MoneyConverters,Widgets application=(color,blue)

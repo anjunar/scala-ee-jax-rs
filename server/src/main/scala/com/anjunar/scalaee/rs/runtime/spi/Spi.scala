@@ -1,0 +1,105 @@
+package com.anjunar.scalaee.rs.runtime.spi
+
+import java.net.URI
+
+import scala.concurrent.Future
+
+import com.anjunar.scalaee.reflection.ClassDescriptor
+import com.anjunar.scalaee.rs.core.SecurityContext
+import com.anjunar.scalaee.rs.model.ResourceMethod
+
+// The runtime's seams (docs/ARCHITECTURE.md 9.3, 9.5): to the floor that serves a request, and to whatever makes the
+// instances of resource classes and providers. Each has an implementation of the runtime's own: the in-memory floor of
+// `runtime.memory`, and instances made through primary constructors and called through Reflection's dispatchers. The
+// servlet adapter and CDI's module implement them again (RS4).
+
+/** One request, as the floor gives it (9.5). */
+trait RestExchange:
+  def method: String
+
+  /** The path below the application's path, as sent: not decoded, with its matrix parameters; `/` for the root. */
+  def rawPath: String
+
+  /** The query as sent, not decoded; `None` without a `?`. */
+  def rawQuery: Option[String]
+
+  /** The application's base URI: scheme, authority and the application's path, ending in `/`. */
+  def baseUri: URI
+
+  /** The request's headers, names in lower case, values in the order they came. */
+  def headers: Map[String, Seq[String]]
+
+  /** Whether code on this execution may block (8.1): the JVM, a native image, WebAssembly with JSPI. */
+  def canBlock: Boolean
+
+  def body: RequestBody
+
+  def response: ResponseSink
+
+  /** Runs `task` in a later turn on the request's execution (8.1): a continuation is never run in the callback of
+    * whoever completed what the request waited for.
+    */
+  def execute(task: () => Unit): Unit
+
+  /** What the floor carries beside the request: its own request object, the security seam. */
+  def attribute[T](key: ExchangeKey[T]): Option[T]
+
+  /** An exception that no mapper answered, or one of a lease's release: for the floor's error report (7.6). The
+    * response says nothing of it.
+    */
+  def report(cause: Throwable): Unit
+
+/** The request's body (7.3, 8.5): read whole, up to the floor's limit, before the readers run. */
+trait RequestBody:
+  /** Whether the request has a body at all: a `Content-Length` above 0 or a chunked transfer (C70). */
+  def present: Boolean
+
+  /** The body's bytes, once it has arrived; a failed future where it exceeds the limit (413) or the connection fails. */
+  def bytes: Future[Array[Byte]]
+
+/** Where the response goes. RS1 writes a response once, whole: the status, the headers, the body. A stream for bodies
+  * beyond the buffer, and a failure after the response is committed, come with RS3 (8.5).
+  */
+trait ResponseSink:
+  def send(status: Int, headers: Seq[(String, String)], body: Array[Byte]): Unit
+
+/** A key of what the floor carries (9.5); compared by identity. */
+final class ExchangeKey[T](val name: String):
+  override def toString: String = s"ExchangeKey($name)"
+
+object ExchangeKey:
+  /** Who the request is for, where the floor knows it; without it the security context has no user and is not secure. */
+  val Security: ExchangeKey[SecurityContext] = new ExchangeKey("security")
+
+/** The resource instance of one request, from stage 4 to stage 11 (7.1, 9.3). */
+trait Lease:
+  def instance: Any
+  def release(): Unit
+
+/** What calls a resource method at stage 7: Reflection's dispatcher, or CDI's invoker (12.3). */
+trait Caller:
+  /** For the deployment report. */
+  def describe: String
+  def call(instance: Any, arguments: Array[Any]): Any
+
+/** Where instances come from (9.3). Each member answers null where the runtime's own way is meant: a provider through
+  * its constructor without parameters, one resource instance per request through the class's primary constructor with
+  * its parameters bound like a resource method's, the call through Reflection's dispatcher.
+  */
+trait InstanceFactory:
+  /** At deployment: a provider's one instance. */
+  def provider(descriptor: ClassDescriptor[?]): AnyRef | Null = null
+
+  /** At stage 4 of a request: the resource instance, released at stage 11. */
+  def lease(method: ResourceMethod): Lease | Null = null
+
+  /** At deployment: what calls this method at stage 7. */
+  def caller(method: ResourceMethod): Caller | Null = null
+
+  /** Whether this factory makes the resource instances itself, so that their constructors' parameters are its
+    * injection points and not the runtime's to bind (9.3).
+    */
+  def makesResources: Boolean = false
+
+object InstanceFactory:
+  val default: InstanceFactory = new InstanceFactory {}

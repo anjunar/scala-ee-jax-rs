@@ -1,0 +1,4 @@
+GET /made/5?v=true -> 200 content-type=application/octet-stream content-length=43 | made 5 verbose=true path=made/5 instances=1
+GET /made/6 -> 200 content-type=application/octet-stream content-length=40 | made 6 verbose=- path=made/6 instances=2
+GET /made/x -> 404 content-type=text/plain;charset=UTF-8 content-length=52 | the path parameter 'id': 'x' does not convert to Int
+  instances made: 2

@@ -1,0 +1,3 @@
+# Two methods of one template, HTTP method and media type: ambiguous
+deployment: ambiguous GET amb/x: Amb.first, Amb.second; Content-Type any, Accept application/json
+0001 GET /amb/x -> 200 Amb.first application/json | tie in step 3: Amb.first, Amb.second

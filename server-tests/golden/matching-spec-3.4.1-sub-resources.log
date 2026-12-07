@@ -1,0 +1,4 @@
+# Spec 3.4.1: a sub-resource method and a sub-resource locator
+0001 GET /widgets/offers -> 200 WidgetsResource.getDiscounted application/octet-stream
+0002 GET /widgets/1 -> 200 WidgetResource.getDetails {id=1} application/octet-stream
+0003 GET /widgets -> 404

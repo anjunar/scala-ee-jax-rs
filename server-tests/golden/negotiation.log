@@ -1,0 +1,9 @@
+GET /widgets/plain -> 200 content-type=application/octet-stream content-length=4 | text
+GET /widgets/plain [Accept: text/html] -> 200 content-type=text/html;charset=UTF-8 content-length=4 | text
+GET /widgets/plain [Accept: text/*] -> 406 content-length=0
+GET /widgets/plain [Accept: application/*] -> 200 content-type=application/octet-stream content-length=4 | text
+GET /widgets/json [Accept: text/plain;q=0.5, application/json] -> 200 content-type=application/json content-length=7 | {"a":1}
+GET /widgets/json [Accept: text/plain] -> 200 content-type=text/plain;charset=UTF-8 content-length=7 | {"a":1}
+GET /widgets/json [Accept: text/plain, application/json] -> 200 content-type=text/plain;charset=UTF-8 content-length=7 | {"a":1}
+GET /widgets/count [Accept: application/json] -> 406 content-length=0
+GET /widgets/count [Accept: text/*] -> 200 content-type=text/plain;charset=UTF-8 content-length=1 | 3

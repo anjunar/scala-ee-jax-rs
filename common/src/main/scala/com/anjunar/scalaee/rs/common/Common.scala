@@ -182,7 +182,11 @@ object Annotated:
     annotations.flatMap(a => a.metaAnnotations.flatMap(_.instance).collect { case h: HttpMethod => h.value })
 
   def isRest(a: Annotation): Boolean = a.instance match
-    case Some(_: Path | _: Produces | _: Consumes | _: PathParam | _: QueryParam | _: HeaderParam | _: FormParam) => true
+    case Some(
+          _: Path | _: Produces | _: Consumes | _: PathParam | _: QueryParam | _: HeaderParam | _: FormParam | _: CookieParam | _: MatrixParam |
+          _: BeanParam | _: DefaultValue | _: Encoded | _: com.anjunar.scalaee.rs.core.Context
+        ) =>
+      true
     case _ => a.metaAnnotations.exists(m => m.instance.exists(i => i.isInstanceOf[HttpMethod] || i.isInstanceOf[NameBinding]))
 
   /** What a method is read from: its annotations and, by position, its parameters'. */

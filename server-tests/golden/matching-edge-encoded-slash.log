@@ -1,0 +1,4 @@
+# An encoded "/" stays in its segment; the query is not part of the path
+0001 GET /p/a%2Fb -> 200 P.one {id=a/b} application/octet-stream
+0002 GET /p/a%2fb -> 200 P.one {id=a/b} application/octet-stream
+0003 GET /p/x?y=1 -> 200 P.one {id=x} application/octet-stream

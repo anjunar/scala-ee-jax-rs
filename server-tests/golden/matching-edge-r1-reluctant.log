@@ -1,0 +1,4 @@
+# R1: a variable without a pattern is ([^/]+?) by 3.7.3, ([^/]+) in RESTEasy
+0001 GET /files/a.b.c -> 200 Files.byName {ext=b.c,name=a} application/octet-stream
+0002 GET /files/a.b -> 200 Files.byName {ext=b,name=a} application/octet-stream
+0003 GET /files/abc -> 404

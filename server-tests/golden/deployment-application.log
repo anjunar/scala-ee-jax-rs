@@ -1,0 +1,16 @@
+117 resource classes, 486 resource methods, 0 problems, 13 warnings
+warning: tie under wildcards POST core/media: MediaController.upload, MediaController.store; no Content-Type, Accept */*
+warning: shadowed PUT calendar/bookings/{id} at calendar/bookings/slots: 405 where CalendarBookingsController.update would answer
+warning: shadowed PUT commissions/{id} at commissions/mine: 405 where CommissionsController.update would answer
+warning: shadowed PUT,DELETE content/pages/{id} at content/pages/home: 405 where ContentPagesController.update, ContentPagesController.delete would answer
+warning: shadowed PUT courses/{id} at courses/mine: 405 where CoursesController.update would answer
+warning: shadowed PUT group/terms/{id} at group/terms/offers: 405 where GroupTermsController.update would answer
+warning: shadowed GET core/media/{id} at core/media/fetch: 405 where MediaController.content would answer
+warning: shadowed PUT mixcloud/{id} at mixcloud/radio: 405 where MixcloudController.update would answer
+warning: shadowed PUT dashboard/offers/{id} at dashboard/offers/editor: 405 where ModuleOffersController.update would answer
+warning: shadowed PUT profile/{id} at profile/biography: 405 where ProfileController.update would answer
+warning: shadowed PUT profile/biography/{id} at profile/biography/editor: 405 where ProfileController.updateBiography would answer
+warning: shadowed PUT,DELETE content/structured/pages/{id} at content/structured/pages/home: 405 where StructuredPagesController.update, StructuredPagesController.delete would answer
+warning: shadowed PUT support/{id} at support/admin: 405 where TicketsController.update would answer
+1994 requests of the corpus's scenario app: 200 573, 204 17, 404 294, 405 1110
+reported: 0

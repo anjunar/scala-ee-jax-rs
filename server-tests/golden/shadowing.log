@@ -1,0 +1,5 @@
+warning: shadowed GET users/{id}/profile by the class template users/{id} (UserResource): UsersResource.profile is not reached
+GET /users -> 200 content-type=application/octet-stream content-length=5 | users
+GET /users/5 -> 200 content-type=application/octet-stream content-length=6 | user 5
+GET /users/5/settings -> 200 content-type=application/octet-stream content-length=10 | settings 5
+GET /users/5/profile -> 404 content-length=0

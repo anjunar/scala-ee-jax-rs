@@ -1,0 +1,5 @@
+# Step 2: a sub-resource method before a locator of the same template
+0001 GET /l/1 -> 200 L.get {id=1} application/octet-stream
+0002 POST /l/1 -> 405 allow=GET,HEAD,OPTIONS
+0003 GET /l/1/x -> 200 Sub.x {id=1} application/octet-stream
+0004 GET /l/1/ -> 200 L.get {id=1} application/octet-stream

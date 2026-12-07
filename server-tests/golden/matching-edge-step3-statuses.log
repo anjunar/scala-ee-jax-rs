@@ -1,0 +1,6 @@
+# Step 3: 405 with Allow, 415, 406; a request without Content-Type; a Content-Type with a parameter
+0001 PUT /media/x -> 405 allow=GET,HEAD,OPTIONS,POST
+0002 POST /media/x ct=text/plain -> 415
+0003 GET /media/x accept=text/html -> 406
+0004 POST /media/x -> 200 Media.write application/octet-stream
+0005 POST /media/x ct=application/json; charset=UTF-8 -> 200 Media.write application/octet-stream

@@ -1,0 +1,3 @@
+# 3.4 and 3.7.1: a template outside ASCII is encoded; the request's escapes are normalized to upper case
+0001 GET /caf%C3%A9 -> 200 Cafe.get application/octet-stream
+0002 GET /caf%c3%a9 -> 200 Cafe.get application/octet-stream

@@ -1,0 +1,3 @@
+# Spec 3.5.1: with qs=1 and qs=0.75 an implementation is "REQUIRED to select the media type application/xml"
+0001 GET /widgets2 accept=application/*; q=0.5, text/html -> 200 WidgetsResource2.getWidget application/xml
+0002 GET /widgets2 accept=application/json, application/xml -> 200 WidgetsResource2.getWidget application/xml

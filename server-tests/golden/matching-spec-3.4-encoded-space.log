@@ -1,0 +1,2 @@
+# Spec 3.4: "The value of the annotation is automatically encoded": @Path("widget list/{id}")
+0001 GET /widget%20list/1 -> 200 Widget.get {id=1} application/octet-stream

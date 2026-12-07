@@ -1,0 +1,5 @@
+# Step 3: the consumed type as the primary key, S(t,c) with its distance
+0001 POST /cs ct=text/plain -> 200 Cs.plain application/octet-stream
+0002 POST /cs ct=text/html -> 200 Cs.textStar application/octet-stream
+0003 POST /cs ct=application/json -> 200 Cs.star application/octet-stream
+0004 POST /cs -> 200 Cs.plain application/octet-stream

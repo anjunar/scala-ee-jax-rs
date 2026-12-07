@@ -1,0 +1,19 @@
+HotSpot       registry     cold     14.80 ms (14.56 to 16.40)  warm -
+HotSpot       deployment   cold    281.87 ms (274.03 to 301.84)  warm 8.597 ms
+native image  registry     cold      0.08 ms (0.08 to 0.09)  warm -
+native image  deployment   cold     11.38 ms (11.23 to 11.71)  warm 6.841 ms
+Node.js       registry     cold      1.63 ms (1.58 to 1.70)  warm -
+Node.js       deployment   cold    104.44 ms (102.69 to 113.11)  warm 25.520 ms
+B-RS3 on the JVM: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree  501 ns with 5 methods, 533 ns with 486: ratio 1.06 (rounds 0.95 to 1.07; budget 1.5)
+  the application's 486 requests, one per method, among 486: 789 ns per match
+  (checksum 3543679600)
+B-RS3 on the JVM: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree  887 ns with 5 methods, 921 ns with 486: ratio 1.03 (rounds 1.02 to 1.05; budget 1.5)
+  the application's 486 requests, one per method, among 486: 1295 ns per match
+  (checksum 2210649200)
+B-RS3 on Node.js: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree  2366 ns with 5 methods, 2461 ns with 486: ratio 1.04 (rounds 1.03 to 1.06; budget 1.5)
+  the application's 486 requests, one per method, among 486: 3342 ns per match
+  (checksum 830534800)
+written C:\Users\Patrick\IdeaProjects\scala-ee-jax-rs\target\conformance\server\bench.txt and bench-matching.txt

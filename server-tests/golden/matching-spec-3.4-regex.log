@@ -1,0 +1,4 @@
+# Spec 3.4: @Path("widgets/{path:.+}"); "given the request path widgets/small/a the value of path would be small/a"
+0001 GET /widgets/small/a -> 200 Widget.get {path=small/a} application/octet-stream
+0002 GET /widgets -> 404
+0003 GET /widgets/ -> 404

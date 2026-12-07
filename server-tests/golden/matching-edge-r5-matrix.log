@@ -1,0 +1,4 @@
+# R5: matrix parameters, which the specification does not mention for matching and RESTEasy removes
+0001 GET /m/1;color=red -> 200 M.one {id=1} application/octet-stream
+0002 GET /m;x=1 -> 200 M.list application/octet-stream
+0003 GET /m;x=1/2 -> 200 M.one {id=2} application/octet-stream

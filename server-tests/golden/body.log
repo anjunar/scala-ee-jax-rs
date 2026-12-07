@@ -1,0 +1,4 @@
+POST /body/text [Content-Type: text/plain;charset=UTF-8] <6 bytes> -> 200 content-type=application/octet-stream content-length=15 | 5 chars: h\u00e9llo
+POST /body/text [Content-Type: text/plain;charset=ISO-8859-1] <5 bytes> -> 200 content-type=application/octet-stream content-length=15 | 5 chars: h\u00e9llo
+POST /body/bytes [Content-Type: application/octet-stream] <3 bytes> -> 200 content-type=application/octet-stream content-length=7 | 3 bytes
+POST /body/text -> 200 content-type=application/octet-stream content-length=9 | 0 chars: 

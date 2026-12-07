@@ -1,0 +1,22 @@
+B-RS3 on the runtime's tree (server-tests Bench.matching, experiment 5's measurement): the five methods of
+AdventureCanonController and their 10 requests that answer 200, the tree of those 5 against the application's tree of 486;
+every case warmed for 1 s, then 9 rounds of 300 ms per case, the ratio the median of the rounds' ratios.
+One process per host, 2026-12-07 14:00 (UTC+1), after B-RS5 (B-RS5-bench.txt), on an otherwise idle machine.
+java: java version "25.0.4.1" 2026-08-18 LTS; node: v26.4.0; Intel(R) Core(TM) i7-14700KF, 28 logical processors; win32 10.0.26200
+HotSpot and the native image from target/conformance/server (serverCheck), Node.js the fullLinkJS of serverTestsJS.
+
+B-RS3 on HotSpot: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree  521 ns with 5 methods, 550 ns with 486: ratio 1.06 (rounds 0.84 to 1.07; budget 1.5)
+  the application's 486 requests, one per method, among 486: 814 ns per match
+  (checksum 3470630400)
+B-RS3 on a native image: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree  881 ns with 5 methods, 902 ns with 486: ratio 1.03 (rounds 1.02 to 1.05; budget 1.5)
+  the application's 486 requests, one per method, among 486: 1275 ns per match
+  (checksum 2238502000)
+B-RS3 on Node.js: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree  2359 ns with 5 methods, 2470 ns with 486: ratio 1.04 (rounds 1.02 to 1.06; budget 1.5)
+  the application's 486 requests, one per method, among 486: 3342 ns per match
+  (checksum 831486800)
+
+The first run of the same measurement, in B-RS3-B-RS5-console.txt, gave 1.06, 1.03 and 1.04; there the program still
+named both JVM hosts "the JVM", the second block being the native image.

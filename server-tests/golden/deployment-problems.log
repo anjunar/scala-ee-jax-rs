@@ -1,0 +1,61 @@
+# a @PathParam that names no variable
+  PathParamNotInTemplate.get: the path parameter 'id' names no variable of the template 'bad/path-param' [class PathParamNotInTemplate, method get]
+# a parameter no converter makes
+  NoConverter.get: the parameter 'q' (query 'q') is of type Opaque, which no converter makes [class NoConverter, method get]
+# a default value that does not convert
+  DefaultDoesNotConvert.get: the parameter 'n' (query 'n'): its default value does not convert: 'ten' does not convert to Int [class DefaultDoesNotConvert, method get]
+# @DefaultValue on an entity
+  DefaultOnEntity.post: the parameter 'body' carries @DefaultValue, which only a converted parameter has [class DefaultOnEntity, method post]
+# an entity no reader reads
+  NoReader.post: no body reader reads the entity parameter 'body' of type Int [class NoReader, method post]
+# a result no writer writes
+  NoWriter.get: no body writer writes the result of type Thing [class NoWriter, method get]
+# two methods no request tells apart
+  ambiguous GET bad/ambiguous: Ambiguous.first, Ambiguous.second; Content-Type any, Accept text/plain [class Ambiguous, method first]
+# a template that does not parse
+  TemplateDoesNotParse: the braces of the template 'bad/{unbalanced' do not balance [class TemplateDoesNotParse]
+# a variable's name that is none
+  VariableNameDoesNotParse: 'a b' in the template 'bad/{a b}' is not a variable's name [class VariableNameDoesNotParse]
+# a media type that does not parse
+  MediaTypeDoesNotParse.get: 'text' of @Produces is not a media type [class MediaTypeDoesNotParse, method get]
+# a pattern outside the platform's dialect
+  PatternDoesNotCompile: a pattern of the template 'bad/pattern/{id: [a-}' is not one this platform's regular expressions take [class PatternDoesNotCompile]
+# two entity parameters
+  TwoEntities.post: more than one entity parameter (a, b) [class TwoEntities, method post]
+# an entity beside @FormParam
+  EntityBesideForm.post: the entity parameter 'body' beside form parameters (a) [class EntityBesideForm, method post]
+# a resource method that is not public
+  NotPublic.get: a resource method that is not public [class NotPublic, method get]
+# a generic resource method
+  Generic.get: a generic resource method [class Generic, method get]
+# a provider that implements no provider trait
+  NoProviderTrait: a provider that implements no provider trait the runtime uses (ParamConverterProvider, ModelValidator)
+# a member with a parameter annotation
+  MemberBinding: the member 'q' carries @QueryParam; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4) [class MemberBinding]
+# @Context on a field
+  ContextField: the member 'info' carries @Context; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4) [class ContextField]
+# @Context on a setter
+  ContextSetter.setInfo: a method without an HTTP method carries @Context; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4) [class ContextSetter, method setInfo]
+# a val with a parameter annotation in a bean
+  ValBean: the val 'b' carries a parameter annotation, and only a var or a constructor's parameter can take a value (7.2) [class ValInBean, method get]
+# a sub-resource locator
+  Locator.sub: a sub-resource locator (@Path without an HTTP method); locators come after 1.0 (Q-RS9) [class Locator, method sub]
+# two HTTP methods
+  TwoHttpMethods.both: more than one HTTP method (GET, POST) [class TwoHttpMethods, method both]
+# @Context of another type
+  ContextOfOtherType.get: the parameter 's': @Context gives UriInfo, HttpHeaders, Request, SecurityContext, ResourceInfo, Configuration or Application, not String [class ContextOfOtherType, method get]
+# two parameter annotations
+  TwoBindings.get: the parameter 'x' carries @QueryParam and @HeaderParam [class TwoBindings, method get]
+# a constructor's parameter without an annotation
+  UnannotatedConstructorParameter: the constructor's parameter 'plain' has no parameter annotation; without CDI the runtime makes the instance and binds only annotated parameters (9.3) [class UnannotatedConstructorParameter]
+# a constructor's @PathParam that names no variable
+  ConstructorPathParamNotInTemplate: the constructor's path parameter 'id' names no variable of the class's template 'bad/constructor-path' [class ConstructorPathParamNotInTemplate]
+# a Cookie with a default value
+  CookieWithDefault.get: the parameter 'c': a Cookie has no default value [class CookieWithDefault, method get]
+# a class listed as a resource that is none
+  NotAResource: listed as a resource class, but it is no concrete class with @Path [class NotAResource]
+# the application's own rule, a ModelValidator
+  WithoutPolicy.get: carries no @Policy [class WithoutPolicy, method get]
+# build() throws them together
+  TwoEntities.post: more than one entity parameter (a, b)
+  NoReader.post: no body reader reads the entity parameter 'body' of type Int

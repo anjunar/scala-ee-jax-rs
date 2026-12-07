@@ -1,0 +1,3 @@
+# Spec 3.4: WidgetsResource with a resource method and the sub-resource method {id}
+0001 GET /widgets -> 200 WidgetsResource.getWidgets application/octet-stream
+0002 GET /widgets/1 -> 200 WidgetsResource.findWidget {id=1} application/octet-stream

@@ -1,0 +1,28 @@
+GET /params/path/1/2/123e4567-e89b-12d3-a456-426614174000/a%20b+c -> 200 content-type=application/octet-stream content-length=54 | n=1 l=2 u=123e4567-e89b-12d3-a456-426614174000 s=a b+c
+GET /params/path/1/x/123e4567-e89b-12d3-a456-426614174000/s -> 404 content-type=text/plain;charset=UTF-8 content-length=52 | the path parameter 'l': 'x' does not convert to Long
+GET /params/path/1/2/not-a-uuid/s -> 404 content-type=text/plain;charset=UTF-8 content-length=61 | the path parameter 'u': 'not-a-uuid' does not convert to UUID
+GET /params/encoded/a%20b?q=c%20d+e -> 200 content-type=application/octet-stream content-length=36 | s=a b raw=a%20b q=c d e rawQ=c%20d+e
+GET /params/query?n=4&t=b&t=a&t=b&b=TRUE&c=z&big=1.50&d=given -> 200 content-type=application/octet-stream content-length=63 | n=4 list=b,a,b set=a,b vector=b,a,b d=given b=true c=z big=1.50
+GET /params/query -> 200 content-type=application/octet-stream content-length=42 | n=- list= set= vector= d=x y b=- c=- big=-
+GET /params/query?n=x -> 404 content-type=text/plain;charset=UTF-8 content-length=52 | the query parameter 'n': 'x' does not convert to Int
+GET /params/query?b=yes -> 404 content-type=text/plain;charset=UTF-8 content-length=58 | the query parameter 'b': 'yes' does not convert to Boolean
+GET /params/query?c=zz -> 404 content-type=text/plain;charset=UTF-8 content-length=54 | the query parameter 'c': 'zz' does not convert to Char
+GET /params/required -> 400 content-type=text/plain;charset=UTF-8 content-length=61 | the query parameter 'n' is required, and the request has none
+GET /params/required?n=5 -> 200 content-type=application/octet-stream content-length=3 | n=5
+GET /params/header [X-Count: 3] [X-Tag: a] [X-Tag: b] -> 200 content-type=application/octet-stream content-length=23 | count=3 tags=a|b none=-
+GET /params/header [X-Count: three] -> 400 content-type=text/plain;charset=UTF-8 content-length=53 | the header 'X-Count': 'three' does not convert to Int
+GET /params/header -> 400 content-type=text/plain;charset=UTF-8 content-length=58 | the header 'X-Count' is required, and the request has none
+GET /params/cookie [Cookie: session=s1; theme="dark"; $Path=/x; n=2] -> 200 content-type=application/octet-stream content-length=41 | session=s1 theme=dark path=/x n=2 other=-
+GET /params/cookie [Cookie: theme=light] -> 400 content-type=text/plain;charset=UTF-8 content-length=58 | the cookie 'session' is required, and the request has none
+GET /params/cookie [Cookie: session=s1; theme=light; n=two] -> 400 content-type=text/plain;charset=UTF-8 content-length=45 | the cookie 'n': 'two' does not convert to Int
+GET /params/matrix/car;color=red;n=1;n=2 -> 200 content-type=application/octet-stream content-length=24 | name=car color=red n=1,2
+GET /params/matrix/car;n=one -> 404 content-type=text/plain;charset=UTF-8 content-length=55 | the matrix parameter 'n': 'one' does not convert to Int
+POST /params/form [Content-Type: application/x-www-form-urlencoded] <25 bytes> -> 200 content-type=application/octet-stream content-length=24 | name=Ada L. n=3 tags=x,y
+POST /params/form [Content-Type: application/x-www-form-urlencoded] <3 bytes> -> 400 content-type=text/plain;charset=UTF-8 content-length=63 | the form parameter 'name' is required, and the request has none
+POST /params/form [Content-Type: application/x-www-form-urlencoded] <14 bytes> -> 400 content-type=text/plain;charset=UTF-8 content-length=55 | the form parameter 'n': 'three' does not convert to Int
+GET /params/described?slug=s1&code=ab&span=1-3&color=Green&size=s -> 200 content-type=application/octet-stream content-length=66 | slug=Slug(s1) code=Code(AB) span=Span(1..3) color=Green size=Small
+GET /params/described?color=Blue -> 404 content-type=text/plain;charset=UTF-8 content-length=61 | the query parameter 'color': 'Blue' does not convert to Color
+GET /params/described?span=13 -> 404 content-type=text/plain;charset=UTF-8 content-length=57 | the query parameter 'span': '13' does not convert to Span
+GET /params/money?price=12.5EUR -> 200 content-type=application/octet-stream content-length=17 | price=Money(1250)
+GET /params/money?price=12 -> 404 content-type=text/plain;charset=UTF-8 content-length=77 | the query parameter 'price': '12' does not convert to Money (MoneyConverters)
+GET /params/money?price=free -> 402 content-type=text/plain content-length=9 | pay first

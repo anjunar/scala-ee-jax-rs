@@ -1,0 +1,4 @@
+# Templates with patterns: the tertiary key, and a pattern over several segments
+0001 GET /r/42 -> 200 R.byId {id=42} application/octet-stream
+0002 GET /r/abc -> 200 R.byName {name=abc} application/octet-stream
+0003 GET /tree/a/b/c -> 200 Tree.get {path=a/b/c} application/octet-stream

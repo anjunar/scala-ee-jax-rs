@@ -1,0 +1,233 @@
+package com.anjunar.scalaee.rs.runtime.internal
+
+import scala.collection.mutable
+import scala.util.control.NonFatal
+
+import com.anjunar.scalaee.reflection.*
+import com.anjunar.scalaee.rs.*
+import com.anjunar.scalaee.rs.common.Annotated
+import com.anjunar.scalaee.rs.core.{Context, MediaType}
+import com.anjunar.scalaee.rs.model.*
+
+// The resource model built from Reflection's registry (docs/ARCHITECTURE.md 5.2, 5.3) and checked while it is built
+// (9.4): every problem is collected, with the class and the method it belongs to (C54), and none stops the others
+// from being found.
+
+/** The model with what deployment decided for it: each converted parameter's conversion, the problems. */
+final class BuiltModel(val model: ResourceModel, val problems: Vector[DeploymentProblem], val conversions: java.util.IdentityHashMap[ResourceParameter, Conversion])
+
+final class ModelBuilder(registry: ClassRegistry, converters: Converters, runtimeMakesResources: Boolean):
+  import Types.*
+
+  private val problems    = mutable.ArrayBuffer.empty[DeploymentProblem]
+  private val conversions = new java.util.IdentityHashMap[ResourceParameter, Conversion]()
+
+  private def problem(message: String, resource: ClassDescriptor[?] | Null = null, method: Method[?] | Null = null): Unit =
+    problems += new DeploymentProblem(message, Option(resource), Option(method))
+
+  /** Whether the class is a root resource class: a concrete class that declares `@Path`, or inherits it from a class
+    * (this project's addition, 5.3; R-RS9). An annotation of a trait is not inherited (Spec 3.6).
+    */
+  def isRoot(d: ClassDescriptor[?]): Boolean =
+    d.kind == ClassKind.Class && !d.modifiers.isAbstract && (
+      d.declaredAnnotations.exists(_.instance.exists(_.isInstanceOf[Path])) ||
+        d.annotations.exists(a => a.instance.exists(_.isInstanceOf[Path]) && registry.bySymbol(a.source).exists(_.kind == ClassKind.Class))
+    )
+
+  def build(applicationPath: String, candidates: Seq[ClassDescriptor[?]]): BuiltModel =
+    val classes = candidates.filter(isRoot).map(resourceClass)
+    new BuiltModel(new ResourceModel(applicationPath, classes), problems.toVector, conversions)
+
+  /** Problems of a class that the deployment lists as a resource but that is none. */
+  def notARoot(d: ClassDescriptor[?]): Unit =
+    problem(s"${d.name}: listed as a resource class, but it is no concrete class with @Path", d)
+
+  private def instances[A](annotations: Seq[Annotation])(pick: PartialFunction[Any, A]): Seq[A] = Annotated.instances(annotations)(pick)
+
+  private def mediaTypes(values: Seq[String], what: String, d: ClassDescriptor[?], m: Method[?] | Null): Seq[MediaType] =
+    values.flatMap { v =>
+      try Seq(MediaType.parse(v))
+      catch
+        case e: IllegalArgumentException =>
+          problem(s"${where(d, m)}: '$v' of $what is not a media type", d, m)
+          Nil
+    }
+
+  private def where(d: ClassDescriptor[?], m: Method[?] | Null): String = if m == null then d.name else s"${d.name}.${m.nn.name}"
+
+  private def template(text: String, d: ClassDescriptor[?], m: Method[?] | Null): PathTemplate =
+    try PathTemplate.parse(text)
+    catch
+      case e: IllegalArgumentException =>
+        problem(s"${where(d, m)}: ${e.getMessage}", d, m)
+        PathTemplate.Empty
+
+  private def resourceClass(d: ClassDescriptor[?]): ResourceClass =
+    val classPath = template(d.annotation[Path].fold("")(_.value), d, null)
+    val produces  = mediaTypes(d.annotation[Produces].fold(Seq.empty[String])(_.value), "@Produces", d, null)
+    val consumes  = mediaTypes(d.annotation[Consumes].fold(Seq.empty[String])(_.value), "@Consumes", d, null)
+    val classEncoded = d.isAnnotated[Encoded]
+    // 10.4: no injection into fields or setters; @Context only on parameters (Q-RS7).
+    for p <- d.properties if p.constructorParameter.isEmpty do
+      val bindings = p.declaredAnnotations.filter(a => a.instance.exists(isBinding))
+      if bindings.nonEmpty then
+        problem(s"${d.name}: the member '${p.name}' carries ${bindings.map(a => "@" + a.annotationType.simpleName).mkString(", ")}; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4)", d)
+    val ctorParameters =
+      if !runtimeMakesResources then Nil
+      else
+        d.primaryConstructor match
+          case None =>
+            problem(s"${d.name}: no primary constructor; without CDI the runtime makes a resource instance per request through it (9.3)", d)
+            Nil
+          case Some(c) =>
+            c.parameters.map { p =>
+              val rp = parameter(p.index, p.name, p.tpe, p.declaredAnnotations, classEncoded, d, null, constructor = true)
+              if rp.source == ParameterSource.Entity then
+                problem(s"${d.name}: the constructor's parameter '${p.name}' has no parameter annotation; without CDI the runtime makes the instance and binds only annotated parameters (9.3)", d)
+              rp
+            }
+    for p <- ctorParameters do
+      pathNames(p).foreach(n => if !classPath.variableNames.contains(n) then problem(s"${d.name}: the constructor's path parameter '$n' names no variable of the class's template '${classPath.text}'", d))
+    new ResourceClass(d, classPath, consumes, produces, d.annotations, ctorParameters, rc => d.methods.flatMap(m => resourceMethod(rc, m, classEncoded)))
+
+  private def isBinding(a: Any): Boolean = a match
+    case _: PathParam | _: QueryParam | _: HeaderParam | _: CookieParam | _: MatrixParam | _: FormParam | _: BeanParam | _: Context => true
+    case _                                                                                                                         => false
+
+  private def resourceMethod(rc: ResourceClass, m: Method[?], classEncoded: Boolean): Option[ResourceMethod] =
+    val d    = rc.descriptor
+    val read = Annotated.read(m)
+    val own  = read.method
+    val verbs = Annotated.httpMethod(own).distinct
+    val subPathText = instances(own) { case p: Path => p.value }.headOption
+    if verbs.isEmpty then
+      if subPathText.isDefined then problem(s"${d.name}.${m.name}: a sub-resource locator (@Path without an HTTP method); locators come after 1.0 (Q-RS9)", d, m)
+      else
+        // 10.4: no injection through a setter, which is a method without an HTTP method that carries a binding.
+        val bindings = (own ++ read.parameters.flatten).filter(a => a.instance.exists(isBinding))
+        if bindings.nonEmpty then
+          problem(s"${d.name}.${m.name}: a method without an HTTP method carries ${bindings.map(a => "@" + a.annotationType.simpleName).distinct.mkString(", ")}; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4)", d, m)
+      None
+    else if verbs.size > 1 then
+      problem(s"${d.name}.${m.name}: more than one HTTP method (${verbs.mkString(", ")})", d, m)
+      None
+    else
+      if m.visibility != Visibility.Public then problem(s"${d.name}.${m.name}: a resource method that is not public", d, m)
+      if m.typeParameters.nonEmpty then problem(s"${d.name}.${m.name}: a generic resource method", d, m)
+      val subPath  = subPathText.map(t => template(t, d, m))
+      val produces = instances(own) { case p: Produces => p.value }.headOption.map(mediaTypes(_, "@Produces", d, m)).getOrElse(rc.produces)
+      val consumes = instances(own) { case c: Consumes => c.value }.headOption.map(mediaTypes(_, "@Consumes", d, m)).getOrElse(rc.consumes)
+      val encoded  = classEncoded || own.exists(_.instance.exists(_.isInstanceOf[Encoded]))
+      val params   = m.parameters.zip(read.parameters).map((p, anns) => parameter(p.index, p.name, p.tpe, anns, encoded, d, m, constructor = false))
+      val result   = resultKind(m.returnType)
+      val bindings = (own ++ rc.annotations).filter(_.metaAnnotations.exists(_.instance.exists(_.isInstanceOf[NameBinding])))
+        .map(_.annotationType).distinct.flatMap(registry.bySymbol)
+      val method = new ResourceMethod(rc, m, verbs.head, subPath, consumes, produces, params, result, own, bindings, read.inherited)
+      check(method)
+      Some(method)
+
+  private def resultKind(tpe: Type): ResultKind =
+    if is(tpe, UnitSym) then ResultKind.Empty
+    else if is(tpe, ResponseSym) then ResultKind.Response
+    else
+      argumentOf(tpe, FutureSym) match
+        case Some(inner) => ResultKind.Later(resultKind(inner))
+        case None        => argumentOf(tpe, OptionSym).fold(ResultKind.Entity(tpe))(ResultKind.Optional(_))
+
+  /** A parameter's source from its annotations (7.2); its conversion where it is a converted string. */
+  private def parameter(index: Int, name: String, tpe: Type, annotations: Seq[Annotation], encodedAround: Boolean, d: ClassDescriptor[?], m: Method[?] | Null, constructor: Boolean): ResourceParameter =
+    val at       = if constructor then s"${d.name}: the constructor's parameter '$name'" else s"${where(d, m)}: the parameter '$name'"
+    val values   = annotations.flatMap(_.instance)
+    val bindings = values.filter(isBinding)
+    if bindings.size > 1 then
+      problem(s"$at carries ${annotations.filter(_.instance.exists(isBinding)).map("@" + _.annotationType.simpleName).mkString(" and ")}", d, m)
+    def named(explicit: String): String = if explicit.isEmpty then name else explicit
+    val source: ParameterSource = bindings.headOption match
+      case Some(p: PathParam)   => ParameterSource.Path(named(p.value))
+      case Some(q: QueryParam)  => ParameterSource.Query(named(q.value))
+      case Some(h: HeaderParam) => ParameterSource.Header(named(h.value))
+      case Some(c: CookieParam) => ParameterSource.Cookie(named(c.value))
+      case Some(x: MatrixParam) => ParameterSource.Matrix(named(x.value))
+      case Some(f: FormParam)   => ParameterSource.Form(named(f.value))
+      case Some(_: BeanParam)   => bean(tpe, at, d, m, encodedAround)
+      case Some(_: Context)     =>
+        if !contextTypes.exists(is(tpe, _)) then
+          problem(s"$at: @Context gives UriInfo, HttpHeaders, Request, SecurityContext, ResourceInfo, Configuration or Application, not ${tpe.show}", d, m)
+        ParameterSource.Context
+      case _ => ParameterSource.Entity
+    val cookieObject = source.isInstanceOf[ParameterSource.Cookie] && (is(tpe, CookieSym) || argumentOf(tpe, OptionSym).exists(is(_, CookieSym)))
+    val default = values.collectFirst { case v: DefaultValue => v.value }
+    val encoded = encodedAround || values.exists(_.isInstanceOf[Encoded])
+    val rp      = new ResourceParameter(index, name, tpe, source, default, encoded, annotations)
+    source match
+      case ParameterSource.Cookie(_) if cookieObject =>
+        if default.isDefined then problem(s"$at: a Cookie has no default value", d, m)
+      case ParameterSource.Path(_) | ParameterSource.Query(_) | ParameterSource.Header(_) | ParameterSource.Cookie(_) | ParameterSource.Matrix(_) | ParameterSource.Form(_) =>
+        converters.plan(tpe, annotations) match
+          case Left(why) => problem(s"$at (${source.describe}) is $why", d, m)
+          case Right(c) =>
+            conversions.put(rp, c)
+            default.foreach { v =>
+              try c.convert(Seq(v))
+              catch case NonFatal(e) => problem(s"$at (${source.describe}): its default value does not convert: ${e.getMessage}", d, m)
+            }
+      case _ =>
+        if default.isDefined then problem(s"$at carries @DefaultValue, which only a converted parameter has", d, m)
+    rp
+
+  /** `@BeanParam`: the class's primary constructor's parameters and its `var` members that carry an annotation (7.2). */
+  private def bean(tpe: Type, at: String, d: ClassDescriptor[?], m: Method[?] | Null, encoded: Boolean): ParameterSource =
+    tpe.classSymbol.flatMap(registry.bySymbol) match
+      case None =>
+        problem(s"$at: the bean parameter's class ${tpe.show} is not described by Reflection", d, m)
+        ParameterSource.Context
+      case Some(bd) =>
+        val ctor = bd.primaryConstructor
+        if ctor.isEmpty then problem(s"$at: the bean parameter's class ${bd.name} has no primary constructor", d, m)
+        val ps = ctor.toSeq.flatMap(_.parameters).map { p =>
+          val rp = parameter(p.index, p.name, p.tpe, p.declaredAnnotations, encoded, bd, null, constructor = true)
+          if rp.source == ParameterSource.Entity then problem(s"${bd.name}: the constructor's parameter '${p.name}' of a bean parameter's class has no parameter annotation", d, m)
+          rp
+        }
+        val members = bd.properties.filter(p => p.constructorParameter.isEmpty && p.declaredAnnotations.exists(_.instance.exists(isBinding))).zipWithIndex.flatMap { (p, i) =>
+          if !p.isWritable then
+            problem(s"${bd.name}: the val '${p.name}' carries a parameter annotation, and only a var or a constructor's parameter can take a value (7.2)", d, m)
+            None
+          else Some(parameter(i, p.name, p.tpe, p.declaredAnnotations, encoded, bd, null, constructor = false))
+        }
+        ParameterSource.Bean(bd, ps, members)
+
+  /** The names of the path parameters a parameter reads, through bean parameters too. */
+  private def pathNames(p: ResourceParameter): Seq[String] = p.source match
+    case ParameterSource.Path(n)          => Seq(n)
+    case ParameterSource.Bean(_, ps, ms)  => (ps ++ ms).flatMap(pathNames)
+    case _                                => Nil
+
+  private def formNames(p: ResourceParameter): Seq[String] = p.source match
+    case ParameterSource.Form(n)          => Seq(n)
+    case ParameterSource.Bean(_, ps, ms)  => (ps ++ ms).flatMap(formNames)
+    case _                                => Nil
+
+  /** The checks of 9.4 that need the whole method. */
+  private def check(rm: ResourceMethod): Unit =
+    val d = rm.resource.descriptor
+    val m = rm.method
+    val names = rm.path.variableNames
+    for p <- rm.parameters; n <- pathNames(p) if !names.contains(n) do
+      problem(s"${rm.name}: the path parameter '$n' names no variable of the template '${rm.path.text}'", d, m)
+    val entities = rm.parameters.filter(_.source == ParameterSource.Entity)
+    if entities.size > 1 then problem(s"${rm.name}: more than one entity parameter (${entities.map(_.name).mkString(", ")})", d, m)
+    val forms = rm.parameters.flatMap(formNames)
+    if entities.nonEmpty && forms.nonEmpty then
+      problem(s"${rm.name}: the entity parameter '${entities.head.name}' beside form parameters (${forms.mkString(", ")})", d, m)
+    for e <- entities.headOption if !Entities.canRead(e.tpe) do
+      problem(s"${rm.name}: no body reader reads the entity parameter '${e.name}' of type ${e.tpe.show}${consumed(rm)}", d, m)
+    def entityOf(k: ResultKind): Option[Type] = k match
+      case ResultKind.Entity(t)   => Some(t)
+      case ResultKind.Optional(t) => Some(t)
+      case ResultKind.Later(of)   => entityOf(of)
+      case _                      => None
+    for t <- entityOf(rm.result) if !Entities.canWrite(t) do
+      problem(s"${rm.name}: no body writer writes the result of type ${t.show}${if rm.produces.isEmpty then "" else s", as ${rm.produces.map(_.render).mkString(", ")}"}", d, m)
+
+  private def consumed(rm: ResourceMethod): String = if rm.consumes.isEmpty then "" else s", as ${rm.consumes.map(_.render).mkString(", ")}"

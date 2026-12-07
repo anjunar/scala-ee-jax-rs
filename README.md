@@ -1,7 +1,8 @@
 # Scala EE JAX-RS
 
 Jakarta REST for Scala 3 on the JVM, in a GraalVM native image and on Scala.js (JavaScript and WebAssembly), built on
-Scala EE Reflection instead of runtime reflection. The client comes first; the server follows.
+Scala EE Reflection instead of runtime reflection. The client came first; the server's runtime has its first phase,
+RS1: resource classes, matching, parameters and results on an in-memory floor, without a servlet container yet.
 The design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Status: 1.0.0-SNAPSHOT, published to the local Ivy repository only (not on Maven Central). MIT licence.
@@ -26,6 +27,7 @@ only the JSON tree depends on `scala-ee-jax-rs-client` and `scala-ee-jax-rs-json
 |---|---|---|
 | `api` | `scala-ee-jax-rs-api` | `@Path`, `@GET` and the other annotations, the exceptions, `Response`, the provider traits, `@RestClient`, `Entity`, `Form`, `Cancellation`, the filter traits |
 | `common` | `scala-ee-jax-rs-common` | what client and server share: conversions, URI templates, annotation inheritance |
+| `server` | `scala-ee-jax-rs` | the server's runtime: the resource model with its checks and report, matching, the pipeline, the seam to a floor and an in-memory floor |
 | `client` | `scala-ee-jax-rs-client` | `ClientBuilder`, `WebTarget`, the invokers, proxies over traits, the engine SPI; the JDK's HTTP client on the JVM, `fetch` on Scala.js |
 | `json` | `scala-ee-jax-rs-json` | the JSON tree of scala-ee-json as an entity (`JsonFeature`) |
 | `json-mapper` | `scala-ee-jax-rs-json-mapper` | objects as JSON through scala-ee-json-mapper, and `mergeInto` (`JsonMapperFeature`) |
@@ -60,16 +62,39 @@ provider reads) is reported together, in one `DeploymentException`, when the pro
 In a browser a result must be a `Future`; a program linked to WebAssembly with JSPI may set
 `FetchEngine.direct` and then wait where it stands, as the JVM can.
 
+## A server without a server
+
+```scala
+import com.anjunar.scalaee.rs.*
+import com.anjunar.scalaee.rs.runtime.RestApplication
+import com.anjunar.scalaee.rs.runtime.memory.{InMemoryFloor, MemoryRequest}
+
+@Path("widgets")
+class Widgets:
+  @GET @Path("{id}") @Produces("text/plain")
+  def get(@PathParam id: Int): String = s"widget $id"
+
+val app   = RestApplication.builder.discover().build()   // every @Path class Reflection describes; all problems at once
+val floor = new InMemoryFloor(app)
+floor.call(MemoryRequest("GET", "/widgets/7")).text      // "widget 7"
+println(app.report)                                      // the routes, their parameters and plans, the warnings
+```
+
+The servlet adapter and CDI's module come with RS4; until then the in-memory floor is how the runtime is run.
+
 ## Checking
 
 ```
 sbt clientCheck
+sbt serverCheck
 ```
 
 runs `client-tests` against `client-tests/server.mjs` on HotSpot, as a native image, on Node.js (JavaScript and
 WebAssembly) and in headless Chromium, and compares each host's log with `client-tests/golden/`. It needs Node.js,
 GraalVM's `native-image` (or `SCALA_EE_SKIP_NATIVE_IMAGE=1`) and Playwright from `../scalajs-ui`
-(or `SCALA_EE_PLAYWRIGHT_HOME`).
+(or `SCALA_EE_PLAYWRIGHT_HOME`). `serverCheck` runs `server-tests` on the in-memory floor on HotSpot, as a native
+image and on Node.js (JavaScript and WebAssembly) and compares each log with `server-tests/golden/`; its matching
+sections are experiment 5's corpus. `node server-tests/bench.mjs <fullLinkJS main.js>` measures B-RS3 and B-RS5.
 
 Scala EE Reflection, scala-ee-json and scala-ee-json-mapper come from the local Ivy repository until the family is
 on Maven Central.

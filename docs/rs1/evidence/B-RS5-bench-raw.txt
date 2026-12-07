@@ -1,0 +1,42 @@
+HotSpot	phase=registry cold_us=14556 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=16404 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=15548 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=14611 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=14621 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=15410 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=14803 warm_us=- n=0 sink=1
+HotSpot	phase=deployment cold_us=301837 warm_us=8750 n=50 sink=0
+HotSpot	phase=deployment cold_us=277113 warm_us=8268 n=50 sink=0
+HotSpot	phase=deployment cold_us=296665 warm_us=9317 n=50 sink=1
+HotSpot	phase=deployment cold_us=274033 warm_us=8415 n=50 sink=0
+HotSpot	phase=deployment cold_us=278747 warm_us=8597 n=50 sink=1
+HotSpot	phase=deployment cold_us=284017 warm_us=8842 n=50 sink=1
+HotSpot	phase=deployment cold_us=281867 warm_us=8410 n=50 sink=1
+native image	phase=registry cold_us=87 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=84 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=85 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=84 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=82 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=83 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=93 warm_us=- n=0 sink=1
+native image	phase=deployment cold_us=11377 warm_us=6880 n=50 sink=1
+native image	phase=deployment cold_us=11385 warm_us=6927 n=50 sink=1
+native image	phase=deployment cold_us=11713 warm_us=6841 n=50 sink=1
+native image	phase=deployment cold_us=11324 warm_us=6896 n=50 sink=1
+native image	phase=deployment cold_us=11477 warm_us=6826 n=50 sink=1
+native image	phase=deployment cold_us=11354 warm_us=6753 n=50 sink=0
+native image	phase=deployment cold_us=11226 warm_us=6774 n=50 sink=1
+Node.js	phase=registry cold_us=1633 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=1604 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=1585 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=1612 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=1642 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=1704 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=1656 warm_us=- n=0 sink=1
+Node.js	phase=deployment cold_us=102686 warm_us=26035 n=50 sink=0
+Node.js	phase=deployment cold_us=113105 warm_us=25801 n=50 sink=0
+Node.js	phase=deployment cold_us=104439 warm_us=25763 n=50 sink=0
+Node.js	phase=deployment cold_us=104779 warm_us=25506 n=50 sink=0
+Node.js	phase=deployment cold_us=103807 warm_us=25520 n=50 sink=0
+Node.js	phase=deployment cold_us=104654 warm_us=25110 n=50 sink=0
+Node.js	phase=deployment cold_us=104003 warm_us=25159 n=50 sink=0
