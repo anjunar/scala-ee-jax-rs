@@ -1,0 +1,6 @@
+resource classes 117, resource methods 486
+GET 235, POST 129, PUT 89, DELETE 30, HEAD 3
+parameters: path 352, query 8, header 0, entity 78, bean 68; fields of bean parameters 340
+bean parameter classes 59
+methods with a name binding 486
+problems 0

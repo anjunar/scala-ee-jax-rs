@@ -1,0 +1,7 @@
+RS0 budget B-RS5 (docs/ARCHITECTURE.md 15.2): the deployment of the application's 486 resource methods on three targets, compared with budget/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+jvm: 4 scenarios (0 with per-platform golden files), 32 lines, identical to the golden files
+js-javascript: 4 scenarios (0 with per-platform golden files), 32 lines, identical to the golden files
+native-image: 4 scenarios (0 with per-platform golden files), 32 lines, identical to the golden files
+raw output identical to the JVM's: js-javascript, native-image (the [per-platform] scenarios differ by design)
+result: PASS

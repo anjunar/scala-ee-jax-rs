@@ -1,0 +1,6 @@
+deployment problems 0
+GET /audio/files/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f/metadata: 200; the tree: 200 AudioController.read {id=3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f} application/json
+GET /audio/files?index=2&limit=5&sort=name&sort=-date&q=talk: 200; the tree: 200 AudioController.list application/json
+DELETE /audio/files/3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f: 204; the tree: 200 AudioController.delete {id=3f2b8c4e-1d6a-4e5b-9c7d-2a1b0c9d8e7f} application/octet-stream
+GET /: 200; the tree: 200 ApplicationController.main application/json
+GET /no/such/path: 404 [Content-Type: application/json] {"status":404,"detail":"no resource for /no/such/path"}; the tree: 404

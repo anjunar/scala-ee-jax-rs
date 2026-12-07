@@ -1,0 +1,224 @@
+HotSpot	phase=registry cold_us=155306 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=150249 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=151642 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=161268 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=145041 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=150283 warm_us=- n=0 sink=1
+HotSpot	phase=registry cold_us=138700 warm_us=- n=0 sink=1
+HotSpot	phase=model cold_us=224828 warm_us=5514 n=50 sink=0
+HotSpot	phase=model cold_us=215281 warm_us=5634 n=50 sink=0
+HotSpot	phase=model cold_us=201178 warm_us=5262 n=50 sink=0
+HotSpot	phase=model cold_us=153960 warm_us=5091 n=50 sink=0
+HotSpot	phase=model cold_us=162289 warm_us=5040 n=50 sink=0
+HotSpot	phase=model cold_us=146273 warm_us=4892 n=50 sink=0
+HotSpot	phase=model cold_us=179253 warm_us=4910 n=50 sink=0
+HotSpot	phase=templates cold_us=6202 warm_us=1593 n=50 sink=0
+HotSpot	phase=templates cold_us=4953 warm_us=1518 n=50 sink=0
+HotSpot	phase=templates cold_us=4887 warm_us=1651 n=50 sink=0
+HotSpot	phase=templates cold_us=5755 warm_us=1761 n=50 sink=0
+HotSpot	phase=templates cold_us=5493 warm_us=1821 n=50 sink=0
+HotSpot	phase=templates cold_us=6635 warm_us=2005 n=50 sink=0
+HotSpot	phase=templates cold_us=4983 warm_us=1806 n=50 sink=0
+HotSpot	phase=application cold_us=227049 warm_us=5365 n=50 sink=1
+HotSpot	phase=application cold_us=209607 warm_us=5539 n=50 sink=1
+HotSpot	phase=application cold_us=231342 warm_us=5273 n=50 sink=1
+HotSpot	phase=application cold_us=228375 warm_us=5391 n=50 sink=1
+HotSpot	phase=application cold_us=210825 warm_us=5624 n=50 sink=1
+HotSpot	phase=application cold_us=203864 warm_us=4499 n=50 sink=1
+HotSpot	phase=application cold_us=193373 warm_us=4722 n=50 sink=1
+HotSpot	phase=matching cold_us=75018 warm_us=5673 n=50 sink=1
+HotSpot	phase=matching cold_us=79110 warm_us=4639 n=50 sink=1
+HotSpot	phase=matching cold_us=69204 warm_us=4957 n=50 sink=1
+HotSpot	phase=matching cold_us=71244 warm_us=5250 n=50 sink=1
+HotSpot	phase=matching cold_us=69441 warm_us=4840 n=50 sink=1
+HotSpot	phase=matching cold_us=77258 warm_us=5058 n=50 sink=1
+HotSpot	phase=matching cold_us=73340 warm_us=5017 n=50 sink=1
+HotSpot	phase=deployment cold_us=263355 warm_us=7678 n=50 sink=0
+HotSpot	phase=deployment cold_us=264886 warm_us=9943 n=50 sink=0
+HotSpot	phase=deployment cold_us=238950 warm_us=6882 n=50 sink=0
+HotSpot	phase=deployment cold_us=238895 warm_us=6480 n=50 sink=0
+HotSpot	phase=deployment cold_us=244208 warm_us=6839 n=50 sink=0
+HotSpot	phase=deployment cold_us=229445 warm_us=6927 n=50 sink=0
+HotSpot	phase=deployment cold_us=224060 warm_us=7503 n=50 sink=0
+HotSpot	phase=cdi-bare cold_us=165409 warm_us=767 n=20 sink=1
+HotSpot	phase=cdi-bare cold_us=163595 warm_us=766 n=20 sink=1
+HotSpot	phase=cdi-bare cold_us=169344 warm_us=770 n=20 sink=1
+HotSpot	phase=cdi-bare cold_us=167300 warm_us=859 n=20 sink=1
+HotSpot	phase=cdi-bare cold_us=168596 warm_us=724 n=20 sink=1
+HotSpot	phase=cdi-bare cold_us=161338 warm_us=966 n=20 sink=1
+HotSpot	phase=cdi-bare cold_us=160834 warm_us=812 n=20 sink=1
+HotSpot	phase=cdi-rest cold_us=392998 warm_us=18590 n=20 sink=0
+HotSpot	phase=cdi-rest cold_us=373974 warm_us=16778 n=20 sink=0
+HotSpot	phase=cdi-rest cold_us=382476 warm_us=17047 n=20 sink=0
+HotSpot	phase=cdi-rest cold_us=379709 warm_us=17472 n=20 sink=0
+HotSpot	phase=cdi-rest cold_us=396984 warm_us=21162 n=20 sink=0
+HotSpot	phase=cdi-rest cold_us=382435 warm_us=18373 n=20 sink=0
+HotSpot	phase=cdi-rest cold_us=386764 warm_us=21458 n=20 sink=0
+HotSpot C2	phase=registry cold_us=120883 warm_us=- n=0 sink=1
+HotSpot C2	phase=registry cold_us=114344 warm_us=- n=0 sink=1
+HotSpot C2	phase=registry cold_us=112654 warm_us=- n=0 sink=1
+HotSpot C2	phase=registry cold_us=112678 warm_us=- n=0 sink=1
+HotSpot C2	phase=registry cold_us=113527 warm_us=- n=0 sink=1
+HotSpot C2	phase=registry cold_us=113535 warm_us=- n=0 sink=1
+HotSpot C2	phase=registry cold_us=114730 warm_us=- n=0 sink=1
+HotSpot C2	phase=model cold_us=149136 warm_us=4007 n=50 sink=0
+HotSpot C2	phase=model cold_us=143491 warm_us=3790 n=50 sink=0
+HotSpot C2	phase=model cold_us=139632 warm_us=4009 n=50 sink=0
+HotSpot C2	phase=model cold_us=138562 warm_us=3996 n=50 sink=0
+HotSpot C2	phase=model cold_us=138605 warm_us=3841 n=50 sink=0
+HotSpot C2	phase=model cold_us=139381 warm_us=3725 n=50 sink=0
+HotSpot C2	phase=model cold_us=143594 warm_us=4027 n=50 sink=0
+HotSpot C2	phase=templates cold_us=5313 warm_us=1153 n=50 sink=0
+HotSpot C2	phase=templates cold_us=4742 warm_us=1157 n=50 sink=0
+HotSpot C2	phase=templates cold_us=6634 warm_us=1134 n=50 sink=0
+HotSpot C2	phase=templates cold_us=4943 warm_us=1082 n=50 sink=0
+HotSpot C2	phase=templates cold_us=4964 warm_us=1241 n=50 sink=0
+HotSpot C2	phase=templates cold_us=4638 warm_us=1418 n=50 sink=0
+HotSpot C2	phase=templates cold_us=5005 warm_us=1140 n=50 sink=0
+HotSpot C2	phase=application cold_us=151967 warm_us=3477 n=50 sink=1
+HotSpot C2	phase=application cold_us=155701 warm_us=3694 n=50 sink=1
+HotSpot C2	phase=application cold_us=157593 warm_us=4170 n=50 sink=1
+HotSpot C2	phase=application cold_us=153141 warm_us=3749 n=50 sink=1
+HotSpot C2	phase=application cold_us=155735 warm_us=4244 n=50 sink=1
+HotSpot C2	phase=application cold_us=154714 warm_us=4292 n=50 sink=1
+HotSpot C2	phase=application cold_us=157227 warm_us=4129 n=50 sink=1
+HotSpot C2	phase=matching cold_us=62456 warm_us=3812 n=50 sink=1
+HotSpot C2	phase=matching cold_us=64860 warm_us=4176 n=50 sink=1
+HotSpot C2	phase=matching cold_us=63017 warm_us=3543 n=50 sink=1
+HotSpot C2	phase=matching cold_us=61891 warm_us=3837 n=50 sink=1
+HotSpot C2	phase=matching cold_us=63948 warm_us=3980 n=50 sink=1
+HotSpot C2	phase=matching cold_us=61638 warm_us=4020 n=50 sink=1
+HotSpot C2	phase=matching cold_us=69662 warm_us=3989 n=50 sink=1
+HotSpot C2	phase=deployment cold_us=213771 warm_us=6610 n=50 sink=0
+HotSpot C2	phase=deployment cold_us=216297 warm_us=6057 n=50 sink=0
+HotSpot C2	phase=deployment cold_us=210526 warm_us=6114 n=50 sink=0
+HotSpot C2	phase=deployment cold_us=214767 warm_us=5986 n=50 sink=0
+HotSpot C2	phase=deployment cold_us=221155 warm_us=5833 n=50 sink=0
+HotSpot C2	phase=deployment cold_us=225671 warm_us=6066 n=50 sink=0
+HotSpot C2	phase=deployment cold_us=214037 warm_us=5961 n=50 sink=0
+HotSpot C2	phase=cdi-bare cold_us=158248 warm_us=625 n=20 sink=1
+HotSpot C2	phase=cdi-bare cold_us=152314 warm_us=651 n=20 sink=1
+HotSpot C2	phase=cdi-bare cold_us=155682 warm_us=775 n=20 sink=1
+HotSpot C2	phase=cdi-bare cold_us=159015 warm_us=608 n=20 sink=1
+HotSpot C2	phase=cdi-bare cold_us=161027 warm_us=605 n=20 sink=1
+HotSpot C2	phase=cdi-bare cold_us=157336 warm_us=648 n=20 sink=1
+HotSpot C2	phase=cdi-bare cold_us=154278 warm_us=571 n=20 sink=1
+HotSpot C2	phase=cdi-rest cold_us=353093 warm_us=18537 n=20 sink=0
+HotSpot C2	phase=cdi-rest cold_us=355895 warm_us=20362 n=20 sink=0
+HotSpot C2	phase=cdi-rest cold_us=359852 warm_us=19032 n=20 sink=0
+HotSpot C2	phase=cdi-rest cold_us=357122 warm_us=20875 n=20 sink=0
+HotSpot C2	phase=cdi-rest cold_us=359485 warm_us=20679 n=20 sink=0
+HotSpot C2	phase=cdi-rest cold_us=368252 warm_us=20072 n=20 sink=0
+HotSpot C2	phase=cdi-rest cold_us=358088 warm_us=19203 n=20 sink=0
+native image	phase=registry cold_us=3092 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=3023 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=3016 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=2986 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=3134 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=3097 warm_us=- n=0 sink=1
+native image	phase=registry cold_us=2965 warm_us=- n=0 sink=1
+native image	phase=model cold_us=5800 warm_us=2247 n=50 sink=1
+native image	phase=model cold_us=5958 warm_us=2275 n=50 sink=0
+native image	phase=model cold_us=5789 warm_us=2245 n=50 sink=0
+native image	phase=model cold_us=5932 warm_us=2256 n=50 sink=1
+native image	phase=model cold_us=5787 warm_us=2257 n=50 sink=0
+native image	phase=model cold_us=5827 warm_us=2259 n=50 sink=1
+native image	phase=model cold_us=5834 warm_us=2252 n=50 sink=1
+native image	phase=templates cold_us=1321 warm_us=1022 n=50 sink=0
+native image	phase=templates cold_us=1325 warm_us=1005 n=50 sink=1
+native image	phase=templates cold_us=1336 warm_us=1004 n=50 sink=1
+native image	phase=templates cold_us=1311 warm_us=1017 n=50 sink=0
+native image	phase=templates cold_us=1340 warm_us=1019 n=50 sink=0
+native image	phase=templates cold_us=1323 warm_us=1007 n=50 sink=1
+native image	phase=templates cold_us=1330 warm_us=1002 n=50 sink=1
+native image	phase=application cold_us=6066 warm_us=2361 n=50 sink=0
+native image	phase=application cold_us=6066 warm_us=2365 n=50 sink=0
+native image	phase=application cold_us=6175 warm_us=2436 n=50 sink=0
+native image	phase=application cold_us=6276 warm_us=2434 n=50 sink=1
+native image	phase=application cold_us=6196 warm_us=2385 n=50 sink=0
+native image	phase=application cold_us=5975 warm_us=2353 n=50 sink=0
+native image	phase=application cold_us=5967 warm_us=2371 n=50 sink=0
+native image	phase=matching cold_us=2551 warm_us=1749 n=50 sink=0
+native image	phase=matching cold_us=2487 warm_us=1748 n=50 sink=1
+native image	phase=matching cold_us=2452 warm_us=1767 n=50 sink=0
+native image	phase=matching cold_us=2743 warm_us=1742 n=50 sink=1
+native image	phase=matching cold_us=2568 warm_us=1736 n=50 sink=0
+native image	phase=matching cold_us=2655 warm_us=1767 n=50 sink=1
+native image	phase=matching cold_us=2599 warm_us=1733 n=50 sink=0
+native image	phase=deployment cold_us=8728 warm_us=4256 n=50 sink=1
+native image	phase=deployment cold_us=8565 warm_us=4178 n=50 sink=1
+native image	phase=deployment cold_us=8506 warm_us=4350 n=50 sink=1
+native image	phase=deployment cold_us=9219 warm_us=4200 n=50 sink=0
+native image	phase=deployment cold_us=8402 warm_us=4169 n=50 sink=0
+native image	phase=deployment cold_us=8384 warm_us=4247 n=50 sink=1
+native image	phase=deployment cold_us=8410 warm_us=4194 n=50 sink=1
+native image	phase=cdi-bare cold_us=2312 warm_us=27 n=20 sink=1
+native image	phase=cdi-bare cold_us=2255 warm_us=27 n=20 sink=0
+native image	phase=cdi-bare cold_us=2258 warm_us=27 n=20 sink=1
+native image	phase=cdi-bare cold_us=2318 warm_us=27 n=20 sink=1
+native image	phase=cdi-bare cold_us=2296 warm_us=27 n=20 sink=0
+native image	phase=cdi-bare cold_us=2356 warm_us=27 n=20 sink=1
+native image	phase=cdi-bare cold_us=2251 warm_us=28 n=20 sink=0
+native image	phase=cdi-rest cold_us=12443 warm_us=5490 n=20 sink=1
+native image	phase=cdi-rest cold_us=12589 warm_us=5639 n=20 sink=0
+native image	phase=cdi-rest cold_us=12459 warm_us=5603 n=20 sink=1
+native image	phase=cdi-rest cold_us=12782 warm_us=5723 n=20 sink=0
+native image	phase=cdi-rest cold_us=12709 warm_us=5669 n=20 sink=1
+native image	phase=cdi-rest cold_us=12771 warm_us=5533 n=20 sink=1
+native image	phase=cdi-rest cold_us=12361 warm_us=5461 n=20 sink=1
+Node.js	phase=registry cold_us=24721 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=25723 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=25153 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=25917 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=25656 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=25393 warm_us=- n=0 sink=1
+Node.js	phase=registry cold_us=25995 warm_us=- n=0 sink=1
+Node.js	phase=model cold_us=58779 warm_us=6257 n=50 sink=0
+Node.js	phase=model cold_us=52803 warm_us=6507 n=50 sink=0
+Node.js	phase=model cold_us=53388 warm_us=6171 n=50 sink=0
+Node.js	phase=model cold_us=53561 warm_us=6124 n=50 sink=0
+Node.js	phase=model cold_us=63345 warm_us=6497 n=50 sink=0
+Node.js	phase=model cold_us=62093 warm_us=6158 n=50 sink=0
+Node.js	phase=model cold_us=53203 warm_us=6251 n=50 sink=0
+Node.js	phase=templates cold_us=3240 warm_us=1572 n=50 sink=1
+Node.js	phase=templates cold_us=3010 warm_us=1574 n=50 sink=1
+Node.js	phase=templates cold_us=3093 warm_us=1537 n=50 sink=1
+Node.js	phase=templates cold_us=3068 warm_us=1565 n=50 sink=1
+Node.js	phase=templates cold_us=4269 warm_us=1536 n=50 sink=1
+Node.js	phase=templates cold_us=3128 warm_us=1530 n=50 sink=1
+Node.js	phase=templates cold_us=3042 warm_us=1510 n=50 sink=1
+Node.js	phase=application cold_us=60497 warm_us=7085 n=50 sink=0
+Node.js	phase=application cold_us=60561 warm_us=6822 n=50 sink=0
+Node.js	phase=application cold_us=61691 warm_us=6996 n=50 sink=0
+Node.js	phase=application cold_us=61192 warm_us=6790 n=50 sink=0
+Node.js	phase=application cold_us=56020 warm_us=6903 n=50 sink=0
+Node.js	phase=application cold_us=59508 warm_us=6822 n=50 sink=0
+Node.js	phase=application cold_us=55977 warm_us=6747 n=50 sink=0
+Node.js	phase=matching cold_us=29839 warm_us=9595 n=50 sink=0
+Node.js	phase=matching cold_us=29853 warm_us=9227 n=50 sink=0
+Node.js	phase=matching cold_us=30756 warm_us=9369 n=50 sink=0
+Node.js	phase=matching cold_us=25327 warm_us=9309 n=50 sink=0
+Node.js	phase=matching cold_us=26075 warm_us=9392 n=50 sink=0
+Node.js	phase=matching cold_us=30964 warm_us=9323 n=50 sink=0
+Node.js	phase=matching cold_us=27282 warm_us=9374 n=50 sink=0
+Node.js	phase=deployment cold_us=86004 warm_us=16476 n=50 sink=0
+Node.js	phase=deployment cold_us=90583 warm_us=16769 n=50 sink=0
+Node.js	phase=deployment cold_us=87632 warm_us=16714 n=50 sink=0
+Node.js	phase=deployment cold_us=93956 warm_us=16812 n=50 sink=0
+Node.js	phase=deployment cold_us=90617 warm_us=16420 n=50 sink=0
+Node.js	phase=deployment cold_us=89954 warm_us=16455 n=50 sink=0
+Node.js	phase=deployment cold_us=87476 warm_us=16830 n=50 sink=0
+Node.js	phase=cdi-bare cold_us=21157 warm_us=411 n=20 sink=0
+Node.js	phase=cdi-bare cold_us=20999 warm_us=467 n=20 sink=0
+Node.js	phase=cdi-bare cold_us=21549 warm_us=486 n=20 sink=0
+Node.js	phase=cdi-bare cold_us=21750 warm_us=417 n=20 sink=0
+Node.js	phase=cdi-bare cold_us=20628 warm_us=439 n=20 sink=0
+Node.js	phase=cdi-bare cold_us=22081 warm_us=488 n=20 sink=0
+Node.js	phase=cdi-bare cold_us=21197 warm_us=417 n=20 sink=0
+Node.js	phase=cdi-rest cold_us=121655 warm_us=22998 n=20 sink=1
+Node.js	phase=cdi-rest cold_us=121452 warm_us=22548 n=20 sink=1
+Node.js	phase=cdi-rest cold_us=118476 warm_us=22591 n=20 sink=1
+Node.js	phase=cdi-rest cold_us=120830 warm_us=23219 n=20 sink=1
+Node.js	phase=cdi-rest cold_us=121997 warm_us=22749 n=20 sink=1
+Node.js	phase=cdi-rest cold_us=122767 warm_us=22585 n=20 sink=1
+Node.js	phase=cdi-rest cold_us=118084 warm_us=22908 n=20 sink=1

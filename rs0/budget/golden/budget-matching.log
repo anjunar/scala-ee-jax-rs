@@ -1,0 +1,14 @@
+classes 117, ambiguous 0, ties under wildcards 1, shadowed 12
+  tie under wildcards POST core/media: MediaController.store, MediaController.upload; no Content-Type, Accept */*
+  shadowed PUT calendar/bookings/{id} at calendar/bookings/slots: 405 where CalendarBookingsController.update would answer
+  shadowed PUT commissions/{id} at commissions/mine: 405 where CommissionsController.update would answer
+  shadowed DELETE,PUT content/pages/{id} at content/pages/home: 405 where ContentPagesController.delete, ContentPagesController.update would answer
+  shadowed PUT courses/{id} at courses/mine: 405 where CoursesController.update would answer
+  shadowed PUT group/terms/{id} at group/terms/offers: 405 where GroupTermsController.update would answer
+  shadowed GET core/media/{id} at core/media/fetch: 405 where MediaController.content would answer
+  shadowed PUT mixcloud/{id} at mixcloud/radio: 405 where MixcloudController.update would answer
+  shadowed PUT dashboard/offers/{id} at dashboard/offers/editor: 405 where ModuleOffersController.update would answer
+  shadowed PUT profile/{id} at profile/biography: 405 where ProfileController.update would answer
+  shadowed PUT profile/biography/{id} at profile/biography/editor: 405 where ProfileController.updateBiography would answer
+  shadowed DELETE,PUT content/structured/pages/{id} at content/structured/pages/home: 405 where StructuredPagesController.delete, StructuredPagesController.update would answer
+  shadowed PUT support/{id} at support/admin: 405 where TicketsController.update would answer

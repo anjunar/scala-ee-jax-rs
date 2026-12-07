@@ -1,0 +1,1 @@
+summary level=application beans=118 errors=0 warnings=0 bootstrap-ms=412

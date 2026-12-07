@@ -1,0 +1,21 @@
+HotSpot       registry     cold    125.51 ms (122.78 to 128.20)  warm -
+HotSpot       model        cold    154.82 ms (148.94 to 180.85)  warm 4.793 ms
+HotSpot       application  cold    167.88 ms (161.56 to 174.53)  warm 5.199 ms
+HotSpot       matching     cold     66.89 ms (65.59 to 76.54)  warm 4.708 ms
+HotSpot       deployment   cold    232.66 ms (225.46 to 244.08)  warm 6.987 ms
+HotSpot       cdi-bare     cold    171.34 ms (160.31 to 175.17)  warm 0.758 ms
+HotSpot       cdi-rest     cold    392.15 ms (375.91 to 396.01)  warm 21.081 ms
+HotSpot C2    registry     cold    121.64 ms (116.05 to 128.27)  warm -
+HotSpot C2    model        cold    147.34 ms (142.17 to 153.29)  warm 4.042 ms
+HotSpot C2    application  cold    159.68 ms (154.42 to 166.64)  warm 3.782 ms
+HotSpot C2    matching     cold     65.05 ms (63.76 to 70.65)  warm 4.230 ms
+HotSpot C2    deployment   cold    222.77 ms (215.55 to 244.42)  warm 6.326 ms
+HotSpot C2    cdi-bare     cold    164.27 ms (160.88 to 169.69)  warm 0.678 ms
+HotSpot C2    cdi-rest     cold    364.44 ms (351.01 to 374.14)  warm 20.911 ms
+native image  registry     cold      3.11 ms (3.04 to 3.13)  warm -
+native image  model        cold      5.82 ms (5.73 to 5.91)  warm 2.241 ms
+native image  application  cold      5.98 ms (5.96 to 8.27)  warm 2.353 ms
+native image  matching     cold      2.53 ms (2.45 to 2.71)  warm 1.738 ms
+native image  deployment   cold      8.62 ms (8.45 to 9.26)  warm 4.234 ms
+native image  cdi-bare     cold      2.33 ms (2.29 to 2.45)  warm 0.027 ms
+native image  cdi-rest     cold     12.42 ms (12.35 to 12.69)  warm 5.535 ms
