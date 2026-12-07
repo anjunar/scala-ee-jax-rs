@@ -29,7 +29,7 @@
 # a generic resource method
   Generic.get: a generic resource method [class Generic, method get]
 # a provider that implements no provider trait
-  NoProviderTrait: a provider that implements no provider trait the runtime uses (MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator) [class NoProviderTrait]
+  NoProviderTrait: a provider that implements no provider trait the runtime uses (MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator, ParameterBinder and the counterparts that wait) [class NoProviderTrait]
 # a member with a parameter annotation
   MemberBinding: the member 'q' carries @QueryParam; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4) [class MemberBinding]
 # @Context on a field
@@ -54,6 +54,8 @@
   CookieWithDefault.get: the parameter 'c': a Cookie has no default value [class CookieWithDefault, method get]
 # a class listed as a resource that is none
   NotAResource: listed as a resource class, but it is no concrete class with @Path [class NotAResource]
+# a resource method without a parameter list
+  NoParameterList: the member 'get' carries @GET and has no parameter list; a resource method is written with one, def get(): T (5.1) [class NoParameterList]
 # the application's own rule, a ModelValidator
   WithoutPolicy.get: carries no @Policy [class WithoutPolicy, method get]
 # build() throws them together

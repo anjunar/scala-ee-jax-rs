@@ -6,10 +6,10 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.annotation.Priority
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.{ApplicationPath, DeploymentException, Path}
-import com.anjunar.scalaee.rs.common.EntityProviders
-import com.anjunar.scalaee.rs.container.{ContainerRequestFilter, DynamicFeature, PreMatching}
+import com.anjunar.scalaee.rs.common.{Blocking, EntityProviders}
+import com.anjunar.scalaee.rs.container.{DynamicFeature, PreMatching}
 import com.anjunar.scalaee.rs.core.{Application, Configuration, Feature, FeatureContext}
-import com.anjunar.scalaee.rs.ext.{AsyncWriterInterceptor, ExceptionMapper, MessageBodyReader, MessageBodyWriter, ParamConverterProvider, Provider}
+import com.anjunar.scalaee.rs.ext.*
 import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.internal.*
 import com.anjunar.scalaee.rs.runtime.spi.{InstanceFactory, RestExchange}
@@ -62,7 +62,10 @@ object RestApplication:
 
   /** The provider traits the server's runtime uses, for the problem of a provider that implements none. */
   final val ProviderTraits =
-    "MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator"
+    "MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator, ParameterBinder and the counterparts that wait"
+
+  /** The property that sets the threshold past which a response body is committed and streamed (8.5), in bytes. */
+  final val ResponseBuffer = "com.anjunar.scalaee.rs.response.buffer"
 
 /** 9.2. Discovery and lists may be combined; an `Application` whose `classes` is not empty replaces both (9.1). */
 final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
@@ -74,6 +77,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
   private var appPath: String | Null           = null
   private val props                            = mutable.LinkedHashMap.empty[String, Any]
   private var factory: InstanceFactory         = InstanceFactory.default
+  private var blockingPossible: Boolean        = Blocking.possible
 
   /** The classes with `@Path`, the classes with `@Provider` and the `Application` with `@ApplicationPath` of the
     * registry (9.1).
@@ -116,6 +120,15 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
   /** Where resource instances and providers come from (9.3); CDI's module gives its own. */
   def instances(factory: InstanceFactory): this.type =
     this.factory = factory
+    this
+
+  /** Whether the platform the application runs on may block (8.1, 8.2): the JVM's and a native image's default is yes,
+    * Node.js's no. A floor that blocks on Node.js, WebAssembly with JSPI, says yes; a test says what its floor does.
+    * Where it may not, a synchronous member that would have to wait for one that waits is a problem of the
+    * deployment, and an `InputStream` entity reads the buffered body.
+    */
+  def blocking(possible: Boolean): this.type =
+    blockingPossible = possible
     this
 
   /** Builds and checks; throws `DeploymentException` with every problem. */
@@ -239,13 +252,19 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
       val mapperList  = mutable.ArrayBuffer.empty[(ExceptionMapper[?], Int, Int)]
       val dynamic     = mutable.ArrayBuffer.empty[DynamicFeature]
       val converters  = mutable.ArrayBuffer.empty[ParamConverterProvider]
+      val binders     = mutable.ArrayBuffer.empty[(BinderMember, Int, Int)]
       val validators  = mutable.ArrayBuffer.empty[ModelValidator]
       for f <- found do
         val p    = f.instance
         var used = false
         p match
-          case _: MessageBodyReader[?] | _: MessageBodyWriter[?] =>
+          case _: MessageBodyReader[?] | _: MessageBodyWriter[?] | _: AsyncMessageBodyReader[?] =>
             entityList += p -> f.priority
+            used = true
+          case _ =>
+        p match
+          case _: ParameterBinder[?] | _: AsyncParameterBinder[?] =>
+            binders += ((new BinderMember(p, f.name), f.priority, f.index))
             used = true
           case _ =>
         val kinds = ServerProviders.kinds(p)
@@ -255,11 +274,6 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
           val pre = d != null && d.isAnnotated[PreMatching]
           val m   = new ProviderMember(p, f.priority, f.index, f.name, if d == null || pre then Set.empty else ServerProviders.bindingsOf(d.annotations))
           for k <- kinds do if pre && k == ServerProviders.RequestFilter then preMatching += m else byKind(k) += m
-        p match
-          case _: AsyncWriterInterceptor =>
-            problem(s"${f.name}: an AsyncWriterInterceptor; the server's writer chain that waits comes with RS3", f.descriptor)
-            used = true
-          case _ =>
         p match
           case m: ExceptionMapper[?] =>
             mapperList += ((m, f.priority, f.index))
@@ -281,10 +295,14 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
             used = true
           case _ =>
         if !used then problem(s"${f.name}: a provider that implements no provider trait the runtime uses (${RestApplication.ProviderTraits})", f.descriptor)
-      val entities = EntityProviders(entityList.toSeq, registry, problem(_))
+      val entities = EntityProviders(entityList.toSeq, registry, problem(_), waitingReaders = true)
+      val preSorted                 = preMatching.sortBy(m => (m.priority, m.index)).toSeq
+      val (preSync, preWaiting)     = ServerProviders.requestForms(preSorted.map(_.instance))
       val serverProviders = new ServerProviders(
         entities,
-        preMatching.sortBy(m => (m.priority, m.index)).map(_.instance.asInstanceOf[ContainerRequestFilter]).toArray,
+        preSync,
+        preWaiting,
+        preSorted.filter(m => ServerProviders.waits(m.instance)).map(_.name),
         byKind(ServerProviders.RequestFilter).toVector,
         byKind(ServerProviders.ResponseFilter).toVector,
         byKind(ServerProviders.ReaderInterceptor).toVector,
@@ -295,7 +313,12 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
       )
 
       // 5, 9.4: the model, checked while it is built.
-      val builder = new ModelBuilder(registry, new Converters(registry, converters.toSeq), entities, !factory.makesResources)
+      // 8.2: where a synchronous writer interceptor that applies to every response comes before one that waits.
+      if !blockingPossible then
+        val wb = serverProviders.global.writerBlocks
+        if wb != null then problem(s"${wb}; it would have to wait inside its proceed(), and this platform cannot block (8.2)")
+      val orderedBinders = binders.sortBy((_, priority, index) => (priority, index)).map(_._1).toSeq
+      val builder = new ModelBuilder(registry, new Converters(registry, converters.toSeq), entities, !factory.makesResources, orderedBinders)
       for d <- explicitResources.distinctBy(_.id.value) if !builder.isRoot(d) do builder.notARoot(d)
       val built = builder.build(path, resources)
       problems ++= built.problems
@@ -304,7 +327,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
       // 5.5: the plans, with each method's filters and interceptors; 6: the routes, each template compiled once, here.
       val classes       = (resources ++ providers).distinctBy(_.id.value)
       val configuration = new ConfigurationValue(appProps ++ props ++ featureProps, classes, instancesGiven.toSeq, enabled.toSeq)
-      val plans         = new Plans(built, factory, serverProviders, configuration, registry, (message, rm) => problem(message, rm.resource.descriptor, rm.method))
+      val plans         = new Plans(built, factory, serverProviders, configuration, registry, (message, rm) => problem(message, rm.resource.descriptor, rm.method), blockingPossible)
       val planned  = mutable.ArrayBuffer.empty[(ResourceMethod, MethodPlan)]
       val specs    = mutable.ArrayBuffer.empty[ClassSpec]
       def compiles(text: String, ofClass: Boolean, d: ClassDescriptor[?], m: Method[?] | Null): Boolean =
@@ -342,7 +365,11 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
       val deployed =
         if problems.nonEmpty then null
         else
-          val dispatcher = new Dispatcher(new Tree(routes), configuration, if application == null then Report.NoApplication else application.nn, factory, serverProviders)
+          val buffer = configuration.property(RestApplication.ResponseBuffer) match
+            case Some(n: Int)    => n
+            case Some(s: String) => s.trim.toIntOption.getOrElse(Dispatcher.DefaultResponseBuffer)
+            case _               => Dispatcher.DefaultResponseBuffer
+          val dispatcher = new Dispatcher(new Tree(routes), configuration, if application == null then Report.NoApplication else application.nn, factory, serverProviders, buffer)
           new RestApplication(model, warnings, report, configuration, dispatcher)
       new Deployment(model, problems.toSeq, warnings, report, deployed)
 
@@ -391,6 +418,9 @@ private object Report:
       sb.append(s"    consumes ${types(rm.consumes)}; produces ${types(rm.produces)}\n")
       if rm.parameters.nonEmpty then sb.append(s"    parameters: ${rm.parameters.map(p => s"${p.name} = ${describe(p, built)}").mkString("; ")}\n")
       sb.append(s"    result: ${rm.result.describe}\n")
+      // 8.5: an InputStream entity, read as the client sends where the platform blocks.
+      if rm.parameters.exists(p => p.source == ParameterSource.Entity && Types.is(p.tpe, Types.InputStreamSym)) then
+        sb.append(s"    body: ${if plan.streams then "read as the client sends" else "read whole first; the stream reads memory"}\n")
       val instance =
         if factory.makesResources then "from the instance factory"
         else if rm.resource.constructorParameters.isEmpty then "one per request"

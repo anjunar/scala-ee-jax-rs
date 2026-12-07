@@ -1,0 +1,25 @@
+# a and b start
+  2 turns
+  | end the transaction of a
+  | end the transaction of b
+# b's transaction ends: its interceptor proceeds from its callback, and the rest of the chain runs in b's turn
+  2 turns
+  | write b
+  | written b
+  a -> waiting
+  b -> 200 content-type=application/octet-stream content-length=1 | B
+# a's transaction ends
+  2 turns
+  | write a
+  | written a
+  a -> 200 content-type=application/octet-stream content-length=1 | A
+  b -> 200 content-type=application/octet-stream content-length=1 | B
+# a synchronous interceptor before it: its proceed() waits, and the floor runs the queued turns meanwhile
+  1 turn
+  | brace: proceed
+  | end the transaction of c
+  | write c
+  | written c
+  | brace: the rest of the chain is done
+  c -> 200 content-type=application/octet-stream content-length=3 | [C]
+  the floor blocked 1 time(s)

@@ -6,21 +6,38 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.common.{Annotated, EntityProviders, Types => Shared}
+import com.anjunar.scalaee.rs.container.Suspended
 import com.anjunar.scalaee.rs.core.{Context, MediaType}
+import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ParameterBinder}
 import com.anjunar.scalaee.rs.model.*
 
 // The resource model built from Reflection's registry (docs/ARCHITECTURE.md 5.2, 5.3) and checked while it is built
 // (9.4): every problem is collected, with the class and the method it belongs to (C54), and none stops the others
 // from being found.
 
-/** The model with what deployment decided for it: each converted parameter's conversion, the problems. */
-final class BuiltModel(val model: ResourceModel, val problems: Vector[DeploymentProblem], val conversions: java.util.IdentityHashMap[ResourceParameter, Conversion])
+/** The model with what deployment decided for it: each converted parameter's conversion, each bound parameter's
+  * binder, the problems.
+  */
+final class BuiltModel(
+    val model: ResourceModel,
+    val problems: Vector[DeploymentProblem],
+    val conversions: java.util.IdentityHashMap[ResourceParameter, Conversion],
+    val binders: java.util.IdentityHashMap[ResourceParameter, AnyRef]
+)
 
-final class ModelBuilder(registry: ClassRegistry, converters: Converters, entities: EntityProviders, runtimeMakesResources: Boolean):
+/** A parameter binder as deployment holds it (10.7): the instance, in either form, and its name for the report. */
+final class BinderMember(val instance: AnyRef, val name: String):
+  def binds(tpe: Type, annotations: Seq[Annotation]): Boolean = instance match
+    case b: ParameterBinder[?]      => b.binds(tpe, annotations)
+    case b: AsyncParameterBinder[?] => b.binds(tpe, annotations)
+    case _                          => false
+
+final class ModelBuilder(registry: ClassRegistry, converters: Converters, entities: EntityProviders, runtimeMakesResources: Boolean, binders: Seq[BinderMember] = Nil):
   import Types.*
 
   private val problems    = mutable.ArrayBuffer.empty[DeploymentProblem]
   private val conversions = new java.util.IdentityHashMap[ResourceParameter, Conversion]()
+  private val bound       = new java.util.IdentityHashMap[ResourceParameter, AnyRef]()
 
   private def problem(message: String, resource: ClassDescriptor[?] | Null = null, method: Method[?] | Null = null): Unit =
     problems += new DeploymentProblem(message, Option(resource), Option(method))
@@ -36,7 +53,7 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
 
   def build(applicationPath: String, candidates: Seq[ClassDescriptor[?]]): BuiltModel =
     val classes = candidates.filter(isRoot).map(resourceClass)
-    new BuiltModel(new ResourceModel(applicationPath, classes), problems.toVector, conversions)
+    new BuiltModel(new ResourceModel(applicationPath, classes), problems.toVector, conversions, bound)
 
   /** Problems of a class that the deployment lists as a resource but that is none. */
   def notARoot(d: ClassDescriptor[?]): Unit =
@@ -72,6 +89,10 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
       val bindings = p.declaredAnnotations.filter(a => a.instance.exists(isBinding))
       if bindings.nonEmpty then
         problem(s"${d.name}: the member '${p.name}' carries ${bindings.map(a => "@" + a.annotationType.simpleName).mkString(", ")}; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4)", d)
+      // A def without a parameter list is a property to Reflection, not a method: the annotation would be lost.
+      val verbs = Annotated.httpMethod(p.declaredAnnotations) ++ p.declaredAnnotations.flatMap(_.instance).collect { case _: Path => "Path" }
+      if verbs.nonEmpty then
+        problem(s"${d.name}: the member '${p.name}' carries ${verbs.distinct.map("@" + _).mkString(", ")} and has no parameter list; a resource method is written with one, def ${p.name}(): T (5.1)", d)
     val ctorParameters =
       if !runtimeMakesResources then Nil
       else
@@ -91,8 +112,8 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
     new ResourceClass(d, classPath, consumes, produces, d.annotations, ctorParameters, rc => d.methods.flatMap(m => resourceMethod(rc, m, classEncoded)))
 
   private def isBinding(a: Any): Boolean = a match
-    case _: PathParam | _: QueryParam | _: HeaderParam | _: CookieParam | _: MatrixParam | _: FormParam | _: BeanParam | _: Context => true
-    case _                                                                                                                         => false
+    case _: PathParam | _: QueryParam | _: HeaderParam | _: CookieParam | _: MatrixParam | _: FormParam | _: BeanParam | _: Context | _: Suspended => true
+    case _                                                                                                                                        => false
 
   private def resourceMethod(rc: ResourceClass, m: Method[?], classEncoded: Boolean): Option[ResourceMethod] =
     val d    = rc.descriptor
@@ -142,7 +163,17 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
     if bindings.size > 1 then
       problem(s"$at carries ${annotations.filter(_.instance.exists(isBinding)).map("@" + _.annotationType.simpleName).mkString(" and ")}", d, m)
     def named(explicit: String): String = if explicit.isEmpty then name else explicit
-    val source: ParameterSource = bindings.headOption match
+    // 10.7: a binder takes the parameter before its annotations name a source; @Context, @BeanParam and @Suspended
+    // are not offered.
+    val offered = bindings.headOption match
+      case Some(_: Context) | Some(_: BeanParam) | Some(_: Suspended) => false
+      case _                                                          => true
+    val binder = if offered then binders.find(_.binds(tpe, annotations)).orNull else null
+    val source: ParameterSource = if binder != null then ParameterSource.Bound(binder.nn.name) else bindings.headOption match
+      case Some(_: Suspended) =>
+        if constructor then problem(s"$at carries @Suspended, which only a resource method's parameter may (7.5)", d, m)
+        else if !is(tpe, AsyncResponseSym) then problem(s"$at carries @Suspended, and its type is ${tpe.show}, not AsyncResponse (7.5)", d, m)
+        ParameterSource.Suspended
       case Some(p: PathParam)   => ParameterSource.Path(named(p.value))
       case Some(q: QueryParam)  => ParameterSource.Query(named(q.value))
       case Some(h: HeaderParam) => ParameterSource.Header(named(h.value))
@@ -159,6 +190,7 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
     val default = values.collectFirst { case v: DefaultValue => v.value }
     val encoded = encodedAround || values.exists(_.isInstanceOf[Encoded])
     val rp      = new ResourceParameter(index, name, tpe, source, default, encoded, annotations)
+    if binder != null then bound.put(rp, binder.nn.instance)
     source match
       case ParameterSource.Cookie(_) if cookieObject =>
         if default.isDefined then problem(s"$at: a Cookie has no default value", d, m)
@@ -167,10 +199,12 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
           case Left(why) => problem(s"$at (${source.describe}) is $why", d, m)
           case Right(c) =>
             conversions.put(rp, c)
-            default.foreach { v =>
-              try c.convert(Seq(v))
-              catch case NonFatal(e) => problem(s"$at (${source.describe}): its default value does not convert: ${e.getMessage}", d, m)
-            }
+            // A converter that waits is not asked at deployment: it loads what the value names (8.2).
+            if !c.waits then
+              default.foreach { v =>
+                try c.convert(Seq(v))
+                catch case NonFatal(e) => problem(s"$at (${source.describe}): its default value does not convert: ${e.getMessage}", d, m)
+              }
       case _ =>
         if default.isDefined then problem(s"$at carries @DefaultValue, which only a converted parameter has", d, m)
     rp
@@ -220,6 +254,11 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
     val forms = rm.parameters.flatMap(formNames)
     if bodies.nonEmpty && forms.nonEmpty then
       problem(s"${rm.name}: the entity parameter '${bodies.head.name}' beside form parameters (${forms.mkString(", ")})", d, m)
+    // 7.5: an AsyncResponse answers instead of the result.
+    val suspended = rm.parameters.filter(_.source == ParameterSource.Suspended)
+    if suspended.size > 1 then problem(s"${rm.name}: more than one @Suspended parameter (${suspended.map(_.name).mkString(", ")})", d, m)
+    if suspended.nonEmpty && rm.result != ResultKind.Empty then
+      problem(s"${rm.name}: takes a @Suspended AsyncResponse and returns ${rm.result.describe}; it answers through the AsyncResponse and returns Unit (7.5)", d, m)
     // 7.3: a reader whose type the entity's conforms to; which one reads it decides the media type at the request.
     for e <- bodies.headOption if entities.readersFor(e.tpe).isEmpty do
       problem(s"${rm.name}: no body reader reads the entity parameter '${e.name}' of type ${e.tpe.show}${consumed(rm)}", d, m)

@@ -6,13 +6,15 @@ import scala.concurrent.{Future, Promise}
 import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection, TypeToken}
-import com.anjunar.scalaee.rs.{DeploymentException, NotAcceptableException, Path}
+import com.anjunar.scalaee.rs.{DeploymentException, ForbiddenException, NotAcceptableException, NotFoundException, Path}
+import com.anjunar.scalaee.rs.core.Response
 import com.anjunar.scalaee.rs.runtime.{RestApplication, RestApplicationBuilder}
 import com.anjunar.scalaee.rs.runtime.internal.{Routes, Tree}
-import com.anjunar.scalaee.rs.runtime.memory.{InMemoryFloor, MemoryRequest, MemoryResponse}
+import com.anjunar.scalaee.rs.runtime.memory.{InMemoryFloor, MemoryBody, MemoryExchange, MemoryRequest, MemoryResponse}
 import com.anjunar.scalaee.rs.runtime.spi.ExchangeKey
 import com.anjunar.scalaee.rs.tests.server.problems as bad
 import com.anjunar.scalaee.rs.tests.server.rs2
+import com.anjunar.scalaee.rs.tests.server.rs3
 
 /** The server's conformance program (docs/ARCHITECTURE.md 18.3): resources, parameters, results and deployment on the
   * seam's in-memory floor, and experiment 5's corpus through matching. One section per scenario, compared with
@@ -51,7 +53,14 @@ object Main:
     "providers-deployment"   -> providerDeployment,
     "variants"               -> variants,
     "preconditions"          -> preconditions,
-    "response-builder"       -> responses
+    "response-builder"       -> responses,
+    "async-filters"          -> asyncFilters,
+    "async-parameters"       -> asyncParameters,
+    "async-response"         -> asyncResponse,
+    "async-writer"           -> asyncWriter,
+    "streams"                -> streams,
+    "async-deployment"       -> asyncDeployment,
+    "interleaving"           -> interleaving
   )
 
   def conformance(): Unit =
@@ -314,6 +323,7 @@ object Main:
       "a constructor's @PathParam that names no variable"   -> (_.resources(d[bad.ConstructorPathParamNotInTemplate])),
       "a Cookie with a default value"                       -> (_.resources(d[bad.CookieWithDefault])),
       "a class listed as a resource that is none"           -> (_.resources(d[bad.NotAResource])),
+      "a resource method without a parameter list"        -> (_.resources(d[bad.NoParameterList])),
       "the application's own rule, a ModelValidator"        -> (_.resources(d[bad.WithoutPolicy]).register(new bad.PolicyValidator))
     )
     for (label, configure) <- cases do
@@ -421,7 +431,6 @@ object Main:
     print(app.report)
     app.warnings.foreach(w => println(s"warning: $w"))
     val cases: Seq[(String, RestApplicationBuilder => RestApplicationBuilder)] = Seq(
-      "an interceptor that waits"                    -> (_.resources(d[rs2.FilterResource]).providers(d[rs2.WaitingWriter])),
       "a dynamic feature that registers a mapper"    -> (_.resources(d[rs2.AuditedResource]).providers(d[rs2.RegistersAMapper]))
     )
     for (label, configure) <- cases do
@@ -465,6 +474,268 @@ object Main:
     for p <- Seq("", "/rooted", "/absolute", "/header") do send(f, MemoryRequest("POST", s"/svc/rs2/items$p"))
     send(f, get("/svc/rs2/items/3"))
     send(f, get("/svc/rs2/items/template"))
+
+  // --- RS3: 8.2, the counterparts that wait, each continued in a turn of its own request; 7.5, AsyncResponse; 8.5
+
+  /** A floor for RS3's scenarios: whether the application may block is set here, not taken from the platform, and the
+    * floor does the same, so that the log is the same on every host.
+    */
+  private def waitingFloor(blocking: Boolean, classes: ClassDescriptor[?]*)(configure: RestApplicationBuilder => RestApplicationBuilder = identity): InMemoryFloor =
+    new InMemoryFloor(configure(RestApplication.builder.resources(classes*).blocking(blocking)).build(), canBlock = blocking)
+
+  /** Does what the test does between turns, then runs the turns it queued; prints what the providers did and what the
+    * floor reported.
+    */
+  private def step(f: InMemoryFloor, label: String)(action: => Unit): Unit =
+    println(s"# $label")
+    action
+    val n = f.runQueued()
+    println(s"  $n turn${if n == 1 then "" else "s"}")
+    traced()
+    reports(f)
+
+  private def traced(): Unit = rs3.Trace.take().foreach(l => println(s"  | $l"))
+
+  private def answers(exchanges: (String, MemoryExchange)*): Unit =
+    for (name, e) <- exchanges do println(s"  $name -> ${e.result.fold("waiting")(show)}")
+
+  private def sendTraced(f: InMemoryFloor, request: MemoryRequest): MemoryResponse =
+    val r = send(f, request)
+    traced()
+    r
+
+  private def asyncFilters(): Unit =
+    rs3.Gates.reset()
+    val f = waitingFloor(false, d[rs3.TxResource])(_.providers(d[rs3.Begin], d[rs3.Admit], d[rs3.Flush]))
+    val a = f.start(get("/rs3/tx/a", "X-Who" -> "a"))
+    val b = f.start(get("/rs3/tx/b", "X-Who" -> "b"))
+    step(f, "a and b start")(())
+    answers("a" -> a, "b" -> b)
+    step(f, "b's transaction begins")(rs3.Gates.open("begin b"))
+    step(f, "a's transaction begins")(rs3.Gates.open("begin a"))
+    answers("a" -> a, "b" -> b)
+    step(f, "a's flush ends")(rs3.Gates.open("flush a"))
+    answers("a" -> a, "b" -> b)
+    step(f, "b's flush ends")(rs3.Gates.open("flush b"))
+    answers("a" -> a, "b" -> b)
+    println(s"  turns: a ${a.turns}, b ${b.turns}")
+    val refused = f.start(get("/rs3/tx/r", "X-Who" -> "refused"))
+    step(f, "a request the filter refuses after waiting starts")(())
+    step(f, "its gate opens: the filter aborts")(rs3.Gates.open("begin refused"))
+    step(f, "the abort's flush ends")(rs3.Gates.open("flush refused"))
+    answers("refused" -> refused)
+    val x = f.start(get("/rs3/tx/x", "X-Who" -> "x"))
+    step(f, "x starts")(())
+    step(f, "x's transaction fails with a ForbiddenException")(rs3.Gates.fail("begin x", new ForbiddenException("not yours")))
+    step(f, "the mapped response's flush ends")(rs3.Gates.open("flush x"))
+    answers("x" -> x)
+    rs3.Gates.open("begin y")
+    val y = f.start(get("/rs3/tx/y", "X-Who" -> "y"))
+    step(f, "y starts, its gate open before: the filter's future is complete, and the request goes on in its turn")(())
+    step(f, "y's flush fails")(rs3.Gates.fail("flush y", new IllegalStateException("the flush failed")))
+    answers("y" -> y)
+    println(s"  turns: y ${y.turns}")
+
+  private def asyncParameters(): Unit =
+    rs3.Gates.reset()
+    val f = waitingFloor(true, d[rs3.ItemResource], d[rs3.RefResource])(
+      _.providers(d[rs3.ItemLoader], d[rs3.ChangeBinder], d[rs3.PreparingBinder], d[rs3.RefReader], d[rs3.CountingReader])
+    )
+    val one = f.start(get("/rs3/items/1"))
+    step(f, "item 1 starts")(())
+    step(f, "item 1 is loaded")(rs3.Gates.open("load 1"))
+    answers("item 1" -> one)
+    val pair = f.start(get("/rs3/items/pair/1/2"))
+    step(f, "a pair starts; item 1 is loaded already")(())
+    step(f, "item 2 is loaded")(rs3.Gates.open("load 2"))
+    answers("pair" -> pair)
+    val many = f.start(get("/rs3/items?ids=3&ids=4&extra=5"))
+    step(f, "a list and an option start: the list's items load together, the option after them")(())
+    step(f, "4 is loaded")(rs3.Gates.open("load 4"))
+    step(f, "3 is loaded")(rs3.Gates.open("load 3"))
+    step(f, "5 is loaded")(rs3.Gates.open("load 5"))
+    answers("many" -> many)
+    sendTraced(f, get("/rs3/items/missing"))
+    sendTraced(f, get("/rs3/items/broken"))
+    sendTraced(f, MemoryRequest.withBody("PUT", "/rs3/items/7", "new text", "Content-Type" -> "text/plain"))
+    val prepared = f.start(MemoryRequest.withBody("POST", "/rs3/items/5/prepared", "draft", "Content-Type" -> "text/plain"))
+    step(f, "a binder that waits starts")(())
+    step(f, "it has prepared")(rs3.Gates.open("prepare 5"))
+    answers("prepared" -> prepared)
+    sendTraced(f, MemoryRequest.withBody("POST", "/rs3/items/stale/prepared", "draft", "Content-Type" -> "text/plain"))
+    val ref = f.start(MemoryRequest.withBody("POST", "/rs3/refs", "x", "Content-Type" -> "text/x-ref"))
+    step(f, "a reader that waits starts")(())
+    step(f, "it has resolved")(rs3.Gates.open("resolve x"))
+    answers("ref" -> ref)
+    sendTraced(f, MemoryRequest.withBody("POST", "/rs3/refs", "dangling", "Content-Type" -> "text/x-ref"))
+    val blocks  = f.blocks
+    val counted = f.start(MemoryRequest.withBody("POST", "/rs3/refs/counted", "y", "Content-Type" -> "text/x-ref"))
+    f.later(() => rs3.Gates.open("resolve y"))
+    step(f, "a reader interceptor before it: its proceed() waits, and the floor runs the queued turns meanwhile")(())
+    answers("counted" -> counted)
+    println(s"  the floor blocked ${f.blocks - blocks} time(s)")
+
+  private def asyncResponse(): Unit =
+    rs3.Gates.reset()
+    rs3.Pending.responses.clear()
+    rs3.Pending.extended = false
+    val f = waitingFloor(false, d[rs3.AsyncResource])()
+    def pending(name: String) = rs3.Pending.responses(name)
+    val now = f.start(get("/rs3/async/now"))
+    step(f, "a method that resumes before it returns")(())
+    answers("now" -> now)
+    val started = Seq("value", "response", "null", "mapped", "unmapped", "cancelled").map(n => n -> f.start(get(s"/rs3/async/$n")))
+    step(f, "six suspend")(())
+    answers(started*)
+    println(s"  value: suspended ${pending("value").isSuspended}, done ${pending("value").isDone}")
+    step(f, "value is resumed with a string") {
+      val first  = pending("value").resume("a value")
+      val second = pending("value").resume("another value")
+      println(s"  resume $first, again $second")
+    }
+    step(f, "response is resumed with a Response")(pending("response").resume(Response.status(201).entity("made").build()))
+    step(f, "null is resumed with null")(pending("null").resume(null: Any))
+    step(f, "mapped is resumed with a NotFoundException")(pending("mapped").resume(new NotFoundException("gone")))
+    step(f, "unmapped is resumed with an IllegalStateException")(pending("unmapped").resume(new IllegalStateException("it broke")))
+    step(f, "cancelled is cancelled, to be retried after 5 seconds")(pending("cancelled").cancel(5))
+    answers(started*)
+    val c = pending("cancelled")
+    println(s"  cancelled: suspended ${c.isSuspended}, cancelled ${c.isCancelled}, done ${c.isDone}")
+    val timeout  = f.start(get("/rs3/async/timeout"))
+    val handled  = f.start(get("/rs3/async/handled"))
+    val extended = f.start(get("/rs3/async/extended"))
+    step(f, "three set a timeout of 100 ms")(())
+    step(f, "99 ms pass")(println(s"  ${f.advance(99)} timers due"))
+    step(f, "1 ms more")(println(s"  ${f.advance(1)} timers due"))
+    answers("timeout" -> timeout, "handled" -> handled, "extended" -> extended)
+    step(f, "50 ms more")(println(s"  ${f.advance(50)} timers due"))
+    answers("extended" -> extended)
+    println(s"  resumed after its timeout: ${pending("timeout").resume("late")}")
+    val throws = f.start(get("/rs3/async/throws"))
+    step(f, "a method that throws before an answer")(())
+    answers("throws" -> throws)
+    println(s"  throws: done ${pending("throws").isDone}, resumed after: ${pending("throws").resume("late")}")
+
+  private def asyncWriter(): Unit =
+    rs3.Gates.reset()
+    val f = waitingFloor(true, d[rs3.WriteResource])(_.providers(d[rs3.EndTx], d[rs3.Brace], d[rs3.Shout]))
+    val a = f.start(get("/rs3/write/ending/a"))
+    val b = f.start(get("/rs3/write/ending/b"))
+    step(f, "a and b start")(())
+    step(f, "b's transaction ends: its interceptor proceeds from its callback, and the rest of the chain runs in b's turn")(rs3.Gates.open("end b"))
+    answers("a" -> a, "b" -> b)
+    step(f, "a's transaction ends")(rs3.Gates.open("end a"))
+    answers("a" -> a, "b" -> b)
+    val blocks = f.blocks
+    val c      = f.start(get("/rs3/write/braced/c"))
+    f.later(() => rs3.Gates.open("end c"))
+    step(f, "a synchronous interceptor before it: its proceed() waits, and the floor runs the queued turns meanwhile")(())
+    answers("c" -> c)
+    println(s"  the floor blocked ${f.blocks - blocks} time(s)")
+
+  private def streams(): Unit =
+    rs3.Gates.reset()
+    def streamed(r: MemoryResponse): Unit =
+      println(s"  streamed ${r.streamed}, ${r.writes} write${if r.writes == 1 then "" else "s"}${r.aborted.fold("")(e => s", aborted: ${e.getMessage}")}")
+    val f = waitingFloor(true, d[rs3.StreamResource])(_.property(RestApplication.ResponseBuffer, 16))
+    println("# a response buffer of 16 bytes")
+    for p <- Seq("small", "large", "fails-early", "fails-late", "text") do streamed(send(f, get(s"/rs3/streams/$p")))
+    streamed(send(f, MemoryRequest("HEAD", "/rs3/streams/large")))
+    def upload(f: InMemoryFloor, label: String): Unit =
+      val body = new MemoryBody
+      val u    = f.startStreaming(MemoryRequest("POST", "/rs3/streams/upload", "Content-Type" -> "application/octet-stream"), body)
+      f.later(() => body.write("first"))
+      f.later(() => body.write("second"))
+      f.later(() => body.end())
+      val blocks = f.blocks
+      step(f, label)(())
+      answers("upload" -> u)
+      println(s"  the floor blocked ${f.blocks - blocks} time(s)")
+    upload(f, "an upload read as the client sends: each read waits, and the floor runs the queued turns meanwhile")
+    upload(waitingFloor(false, d[rs3.StreamResource])(), "the same where nothing blocks: the body is read whole first")
+
+  private def asyncDeployment(): Unit =
+    val app = RestApplication.builder
+      .resources(d[rs3.TxResource], d[rs3.ItemResource], d[rs3.RefResource], d[rs3.AsyncResource], d[rs3.WriteResource], d[rs3.StreamResource], d[rs3.MixResource])
+      .providers(
+        d[rs3.Begin], d[rs3.Admit], d[rs3.Flush], d[rs3.ItemLoader], d[rs3.ChangeBinder], d[rs3.PreparingBinder], d[rs3.RefReader],
+        d[rs3.CountingReader], d[rs3.EndTx], d[rs3.Brace], d[rs3.Shout], d[rs3.MixBegin], d[rs3.MixCheck], d[rs3.TicketLoader],
+        d[rs3.MixFlush], d[rs3.MixEnd]
+      )
+      .blocking(true)
+      .build()
+    print(app.report)
+    app.warnings.foreach(w => println(s"warning: $w"))
+    println("# an InputStream entity where nothing blocks")
+    RestApplication.builder.resources(d[rs3.StreamResource]).blocking(false).build().report.linesIterator.filter(_.contains("body:")).foreach(println)
+    val cases: Seq[(String, RestApplicationBuilder => RestApplicationBuilder)] = Seq(
+      "a synchronous writer interceptor before one that waits, where nothing blocks" ->
+        (_.resources(d[rs3.PlainResource]).providers(d[rs3.GlobalBrace], d[rs3.GlobalEnd])),
+      "the same, bound by name" -> (_.resources(d[rs3.WriteResource]).providers(d[rs3.EndTx], d[rs3.Brace], d[rs3.Shout])),
+      "a reader interceptor before a reader that waits, where nothing blocks" ->
+        (_.resources(d[rs3.RefResource]).providers(d[rs3.RefReader], d[rs3.CountingReader])),
+      "a bean's member that waits" -> (_.resources(d[rs3.WaitingBean]).providers(d[rs3.ItemLoader])),
+      "a constructor's parameter that waits" -> (_.resources(d[rs3.WaitingConstructor]).providers(d[rs3.ItemLoader])),
+      "@Suspended where it does not belong" -> (_.resources(d[rs3.BadSuspended]))
+    )
+    for (label, configure) <- cases do
+      println(s"# $label")
+      val deployment = configure(RestApplication.builder.blocking(false)).deploy()
+      if deployment.problems.isEmpty then println("  FAIL no problem")
+      for p <- deployment.problems do
+        val where = (p.resource.map(r => s"class ${r.name}") ++ p.method.map(m => s"method ${m.name}")).mkString(", ")
+        println(s"  ${p.message}${if where.isEmpty then "" else s" [$where]"}")
+    println("# the first three where the platform blocks")
+    for (label, configure) <- cases.take(3) do println(s"  ${configure(RestApplication.builder.blocking(true)).deploy().problems.size} problems")
+
+  /** Two requests through five stages that wait, a request filter, a converter, the result, a response filter and a
+    * writer interceptor, with a gate for each: opened in each of the 252 orders that keep each request's own (18.3).
+    * Each request must wait at every gate until it opens, end right after its last, with the same response in every
+    * order, and no member of one may see the other.
+    */
+  private def interleaving(): Unit =
+    val app = RestApplication.builder
+      .resources(d[rs3.MixResource])
+      .providers(d[rs3.MixBegin], d[rs3.MixCheck], d[rs3.TicketLoader], d[rs3.MixFlush], d[rs3.MixEnd])
+      .blocking(false)
+      .build()
+    val stages = Seq("filter", "converter", "result", "response", "writer")
+    def orders(a: Int, b: Int): Seq[List[String]] =
+      if a == 0 && b == 0 then Seq(Nil)
+      else (if a > 0 then orders(a - 1, b).map("a" :: _) else Nil) ++ (if b > 0 then orders(a, b - 1).map("b" :: _) else Nil)
+    val all       = orders(5, 5)
+    var first     = Map.empty[String, String]
+    var same      = 0
+    var early     = 0
+    var unended   = 0
+    var turns     = Set.empty[Int]
+    var wrongSeen = 0
+    for order <- all do
+      rs3.Gates.reset()
+      rs3.Seen.wrong.clear()
+      val f         = new InMemoryFloor(app, canBlock = false)
+      val exchanges = Map("a" -> f.start(get("/rs3/mix/a", "X-Who" -> "a")), "b" -> f.start(get("/rs3/mix/b", "X-Who" -> "b")))
+      f.runQueued()
+      var next = Map("a" -> 0, "b" -> 0)
+      for who <- order do
+        if exchanges(who).result.isDefined then early += 1
+        val at = next(who)
+        next = next.updated(who, at + 1)
+        rs3.Gates.open(s"$who ${stages(at)}")
+        f.runQueued()
+        if at == stages.size - 1 && exchanges(who).result.isEmpty then unended += 1
+      val shown = exchanges.map((who, e) => who -> e.result.fold("waiting")(show))
+      if first.isEmpty then first = shown
+      if shown == first then same += 1
+      turns ++= exchanges.values.map(_.turns)
+      wrongSeen += rs3.Seen.wrong.size
+      reports(f)
+    println(s"${all.size} orders of 2 requests through ${stages.size} stages that wait")
+    for (who, r) <- first.toSeq.sorted do println(s"  $who -> $r")
+    println(s"  the same responses in $same of ${all.size} orders")
+    println(s"  answered before their last gate: $early; still waiting after it: $unended")
+    println(s"  members that saw the other request: $wrongSeen")
+    println(s"  turns per request: ${turns.toSeq.sorted.mkString(", ")}")
 
   // --- 6: experiment 5's corpus, as exp5 printed it
 

@@ -1,0 +1,15 @@
+B-RS4's bytes per request in HotSpot's interpreter, where no compiler removes an allocation (docs/rs3/report.md 4.2),
+after the run of rs4.txt, one process per tree and bench:
+
+  java -Xint @<tree>/target/conformance/server/jvm.args bench rs4 1 1
+
+RS2's tree:
+rs4 on HotSpot: reference 197551.9 ns (197551.9 to 197551.9), nothing 151509.1 ns (151509.1 to 151509.1); bytes per request 9792 and 6200; rounds 1 of 1 ms; checksum 0
+RS3's tree:
+rs4 on HotSpot: reference 197303.5 ns (197303.5 to 197303.5), nothing 152703.3 ns (152703.3 to 152703.3); bytes per request 9792 and 6200; rounds 1 of 1 ms; checksum 0
+
+RS3's tree, the application with and without the counterparts (21:10 to 21:12):
+
+  java -Xint @<tree>/target/conformance/server/jvm.args bench rs4-mixed 1 1
+
+rs4-mixed on HotSpot: reference without 214753.2 ns; with over without, alone 1.02 (1.02 to 1.02), mixed 0.99 (0.99 to 0.99); bytes per request 9792 without, 9792 with, 9120 through the counterparts; rounds 1 of 2 x 1 ms

@@ -1,0 +1,54 @@
+# item 1 starts
+  1 turn
+  | load 1
+# item 1 is loaded
+  1 turn
+  item 1 -> 200 content-type=application/octet-stream content-length=6 | item 1
+# a pair starts; item 1 is loaded already
+  1 turn
+  | load 1
+  | load 2
+# item 2 is loaded
+  1 turn
+  pair -> 200 content-type=application/octet-stream content-length=13 | items 1 and 2
+# a list and an option start: the list's items load together, the option after them
+  1 turn
+  | load 3
+  | load 4
+# 4 is loaded
+  0 turns
+# 3 is loaded
+  1 turn
+  | load 5
+# 5 is loaded
+  1 turn
+  many -> 200 content-type=application/octet-stream content-length=19 | items 3, 4; extra 5
+GET /rs3/items/missing -> 404 content-length=0
+  | load missing
+GET /rs3/items/broken -> 404 content-type=text/plain;charset=UTF-8 content-length=71 | the path parameter 'id': 'broken' does not convert to Item (ItemLoader)
+  | load broken
+PUT /rs3/items/7 [Content-Type: text/plain] <8 bytes> -> 200 content-type=application/octet-stream content-length=21 | change of 7: new text
+  | bind a change of 7 from 8 bytes of text/plain
+# a binder that waits starts
+  1 turn
+  | prepare 5 for the parameter 'change' (path 'id')
+# it has prepared
+  1 turn
+  prepared -> 200 content-type=application/octet-stream content-length=17 | prepared 5: draft
+POST /rs3/items/stale/prepared [Content-Type: text/plain] <5 bytes> -> 409 content-length=0
+  | prepare stale for the parameter 'change' (path 'id')
+# a reader that waits starts
+  1 turn
+  | resolve x
+# it has resolved
+  1 turn
+  ref -> 200 content-type=application/octet-stream content-length=6 | x is X
+POST /rs3/refs [Content-Type: text/x-ref] <8 bytes> -> 400 content-type=text/plain;charset=UTF-8 content-length=31 | the entity does not read as Ref
+  | resolve dangling
+# a reader interceptor before it: its proceed() waits, and the floor runs the queued turns meanwhile
+  1 turn
+  | counting: before the reader
+  | resolve y
+  | counting: the reader gave Ref(y,Y)
+  counted -> 200 content-type=application/octet-stream content-length=14 | counted y is Y
+  the floor blocked 1 time(s)

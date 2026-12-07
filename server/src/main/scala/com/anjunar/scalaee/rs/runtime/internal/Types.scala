@@ -5,7 +5,7 @@ import java.util.UUID
 import scala.concurrent.Future
 
 import com.anjunar.scalaee.reflection.{SymbolId, Type, TypeToken}
-import com.anjunar.scalaee.rs.container.ResourceInfo
+import com.anjunar.scalaee.rs.container.{AsyncResponse, ResourceInfo}
 import com.anjunar.scalaee.rs.core.{Application, Configuration, Cookie, HttpHeaders, Request, Response, SecurityContext, UriInfo}
 import com.anjunar.scalaee.rs.ext.Providers
 
@@ -40,6 +40,8 @@ object Types:
   val FutureSym: SymbolId     = sym[Future[Any]]
   val ResponseSym: SymbolId   = sym[Response]
   val CookieSym: SymbolId     = sym[Cookie]
+  val AsyncResponseSym: SymbolId = sym[AsyncResponse]
+  val InputStreamSym: SymbolId   = sym[java.io.InputStream]
 
   val UriInfoSym: SymbolId         = sym[UriInfo]
   val HttpHeadersSym: SymbolId     = sym[HttpHeaders]

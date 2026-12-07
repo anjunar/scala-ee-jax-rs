@@ -116,10 +116,10 @@ enum ParameterSource:
   case Bean(descriptor: ClassDescriptor[?], parameters: Seq[ResourceParameter], members: Seq[ResourceParameter])
   case Context
   case Entity
-  /** `@Suspended AsyncResponse`, from RS3 on. */
+  /** `@Suspended AsyncResponse` (7.5). */
   case Suspended
-  /** A parameter binder's (10.7), from RS3 on. */
-  case Bound(binder: ClassDescriptor[?])
+  /** A parameter binder's (10.7), by the binder's name: its class's, as the deployment report gives it. */
+  case Bound(binder: String)
 
   /** `path 'id'`, `bean BlogPostSearch`, `entity`: for messages and the deployment report. */
   def describe: String = this match
@@ -133,7 +133,7 @@ enum ParameterSource:
     case Context          => "context"
     case Entity           => "entity"
     case Suspended        => "suspended"
-    case Bound(b)         => s"bound by ${b.name}"
+    case Bound(b)         => s"bound by $b"
 
 /** A parameter of a resource method, of a resource class's constructor, or of a bean parameter's class (5.1). */
 final class ResourceParameter private[rs] (

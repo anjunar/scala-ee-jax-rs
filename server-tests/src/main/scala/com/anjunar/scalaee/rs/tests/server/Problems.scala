@@ -123,3 +123,7 @@ final class ValBean(@QueryParam("a") val a: Option[String]):
     model.methods.filterNot(_.annotations.exists(_.instance.exists(_.isInstanceOf[Policy]))).map { m =>
       new DeploymentProblem(s"${m.name}: carries no @Policy", Some(m.resource.descriptor), Some(m.method))
     }
+
+@Path("bad/no-parameter-list") class NoParameterList:
+  @GET def get: String = ""
+  @GET @Path("ok") def ok(): String = ""

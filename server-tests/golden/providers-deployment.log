@@ -72,7 +72,5 @@ Routes
 Providers that never run (1)
   NeverRuns: bound by Unused, which no resource method and no Application carries; it never runs
 warning: NeverRuns: bound by Unused, which no resource method and no Application carries; it never runs
-# an interceptor that waits
-  WaitingWriter: an AsyncWriterInterceptor; the server's writer chain that waits comes with RS3
 # a dynamic feature that registers a mapper
   RegistersAMapper: registers NullMapper for AuditedResource.get, which is no filter or interceptor (Spec 6.5.3)

@@ -17,3 +17,6 @@ object Host:
   def readFile(path: String): String = fs.readFileSync(path, "utf8").asInstanceOf[String]
 
   def nanoTime(): Long = System.nanoTime()
+
+  /** Node.js counts no allocation per thread (B-RS4). */
+  def allocatedBytes(): Long = -1L

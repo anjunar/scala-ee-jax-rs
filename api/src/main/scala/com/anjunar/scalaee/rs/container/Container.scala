@@ -10,7 +10,7 @@ import com.anjunar.scalaee.reflection.annotation.reflect
 import com.anjunar.scalaee.rs.core.*
 
 // The server's filters (docs/ARCHITECTURE.md 7.1, 7.4, 10.3): Jakarta REST's container package, its members as members
-// and assignable members (Q-RS6), `Option` where Jakarta returns null (10.1). The counterparts that wait come with RS3.
+// and assignable members (Q-RS6), `Option` where Jakarta returns null (10.1). The counterparts that wait are in Async.scala.
 
 /** On a request filter's class: it runs before matching (stage 1) and may change the method and the URI. It is global;
   * a name binding does not apply to it.

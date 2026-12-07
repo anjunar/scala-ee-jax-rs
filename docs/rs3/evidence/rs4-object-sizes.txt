@@ -1,0 +1,19 @@
+Size of each object of the runtime per allocation on HotSpot (compressed class pointers, 12-byte header), from
+jdk.ObjectAllocationOutsideTLAB with -XX:-UseTLAB over one second of `bench rs4 1 1`, which records every allocation the
+JIT left. The JIT is the Graal compiler; the run was also given C2's -XX:-DoEscapeAnalysis -XX:-OptimizeStringConcat,
+which change nothing there. No JIT changes an object's size. "-" where that side makes none (the response buffer is
+`ResponseOutput` in RS3, `BodyOutput` in RS2).
+
+class	RS2	RS3
+common.BodyOutput	24	-
+common.WriterChain	80	80
+core.MultivaluedMap	24	24
+runtime.internal.Call	144	144
+runtime.internal.Combined	40	40
+runtime.internal.HttpHeadersView	16	16
+runtime.internal.MatchRequest	32	32
+runtime.internal.Outcome	48	48
+runtime.internal.Outgoing	56	56
+runtime.internal.RequestContext	24	24
+runtime.internal.ResponseOutput	-	24
+runtime.internal.TemplateMatch	24	24

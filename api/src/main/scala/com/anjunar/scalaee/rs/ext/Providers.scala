@@ -23,6 +23,19 @@ trait MessageBodyReader[T](using t: TypeToken[T]):
 
   def readFrom(tpe: Type, annotations: Seq[Annotation], mediaType: MediaType, headers: MultivaluedMap[String, String], entityStream: InputStream): T
 
+/** The counterpart of [[MessageBodyReader]] that waits (8.2): lets the mapper's resolver load what a document refers to.
+  * Chosen among the readers as one of them, by nearness, media type and priority (7.3). The server's only. Reader
+  * interceptors have no counterpart: in a chain whose reader waits, each of them waits inside its `proceed()`, which
+  * only a platform that blocks can do (8.2, C41).
+  */
+trait AsyncMessageBodyReader[T](using t: TypeToken[T]):
+  /** `T`. */
+  final def readerType: Type = t.tpe
+
+  def isReadable(tpe: Type, annotations: Seq[Annotation], mediaType: MediaType): Boolean
+
+  def readFrom(tpe: Type, annotations: Seq[Annotation], mediaType: MediaType, headers: MultivaluedMap[String, String], entityStream: InputStream): Future[T]
+
 /** Writes an entity of type `T` to a body. Writers are chosen by the nearness of `T` to the entity's type first (7.3). A
   * writer's class may name the media types it writes with `@Produces`.
   */

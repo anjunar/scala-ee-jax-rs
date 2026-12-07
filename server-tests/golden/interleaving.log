@@ -1,0 +1,7 @@
+252 orders of 2 requests through 5 stages that wait
+  a -> 200 content-type=application/octet-stream x-flushed=a content-length=16 | a after filter a
+  b -> 200 content-type=application/octet-stream x-flushed=b content-length=16 | b after filter b
+  the same responses in 252 of 252 orders
+  answered before their last gate: 0; still waiting after it: 0
+  members that saw the other request: 0
+  turns per request: 7

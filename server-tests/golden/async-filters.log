@@ -1,0 +1,56 @@
+# a and b start
+  2 turns
+  | begin a at /rs3/tx/a
+  | begin b at /rs3/tx/b
+  a -> waiting
+  b -> waiting
+# b's transaction begins
+  1 turn
+  | admit b at /rs3/tx/b with tx-b
+  | method b in tx-b
+  | flush b: 200
+# a's transaction begins
+  1 turn
+  | admit a at /rs3/tx/a with tx-a
+  | method a in tx-a
+  | flush a: 200
+  a -> waiting
+  b -> waiting
+# a's flush ends
+  1 turn
+  a -> 200 content-type=application/octet-stream x-flushed=a content-length=9 | a in tx-a
+  b -> waiting
+# b's flush ends
+  1 turn
+  a -> 200 content-type=application/octet-stream x-flushed=a content-length=9 | a in tx-a
+  b -> 200 content-type=application/octet-stream x-flushed=b content-length=9 | b in tx-b
+  turns: a 3, b 3
+# a request the filter refuses after waiting starts
+  1 turn
+  | begin refused at /rs3/tx/r
+# its gate opens: the filter aborts
+  1 turn
+  | flush refused: 403
+# the abort's flush ends
+  1 turn
+  refused -> 403 content-type=application/octet-stream x-flushed=refused content-length=21 | refused after waiting
+# x starts
+  1 turn
+  | begin x at /rs3/tx/x
+# x's transaction fails with a ForbiddenException
+  1 turn
+  | flush x: 403
+# the mapped response's flush ends
+  1 turn
+  x -> 403 x-flushed=x content-length=0
+# y starts, its gate open before: the filter's future is complete, and the request goes on in its turn
+  1 turn
+  | begin y at /rs3/tx/y
+  | admit y at /rs3/tx/y with tx-y
+  | method y in tx-y
+  | flush y: 200
+# y's flush fails
+  1 turn
+  reported: IllegalStateException: the flush failed
+  y -> 500 content-length=0
+  turns: y 2

@@ -13,11 +13,15 @@ import com.anjunar.scalaee.rs.runtime.internal.{MatchRequest, Routes, Tree}
 //                            Phases: registry (Reflection's registry at its first access and the query for @Path, as
 //                            RS0's), deployment (RestApplication.builder over the application's 117 classes, deploy():
 //                            the model with its checks, the plans, matching's checks and tree, the report).
+//   bench rs4, rs4-mixed     B-RS4 (RS3): the synchronous path, on this runtime and RS2's, and with and without the
+//                            counterparts that wait in the application (BenchRs4, BenchRs4Mixed; bench-rs4.ps1).
 object Bench:
   def run(args: Seq[String]): Unit = args match
-    case Seq("matching")    => matching()
-    case Seq(phase, n)      => timed(phase, n.toInt)
-    case other              => sys.error(s"bench: matching | registry <n> | deployment <n>, not ${other.mkString(" ")}")
+    case Seq("matching")         => matching()
+    case Seq("rs4", rest*)       => brs4.BenchRs4.run(rest)
+    case Seq("rs4-mixed", rest*) => brs4.BenchRs4Mixed.run(rest)
+    case Seq(phase, n)           => timed(phase, n.toInt)
+    case other                   => sys.error(s"bench: matching | rs4 [rounds] [ms] | rs4-mixed [rounds] [ms] | registry <n> | deployment <n>, not ${other.mkString(" ")}")
 
   private val appPackage = "com.anjunar.scalaee.rs.tests.server.app"
 

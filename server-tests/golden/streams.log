@@ -1,0 +1,26 @@
+# a response buffer of 16 bytes
+GET /rs3/streams/small -> 200 content-type=application/octet-stream content-length=5 | small
+  streamed false, 0 writes
+GET /rs3/streams/large -> 200 content-type=application/octet-stream | part 1; part 2; part 3; part 4; part 5; 
+  streamed true, 4 writes
+GET /rs3/streams/fails-early -> 500 content-length=0
+  reported: IllegalStateException: failed before the commit
+  streamed false, 0 writes
+GET /rs3/streams/fails-late -> 200 content-type=application/octet-stream | part 1; part 2; part 3; 
+  reported: IllegalStateException: failed after the commit
+  streamed true, 2 writes, aborted: failed after the commit
+GET /rs3/streams/text -> 200 content-type=text/plain;charset=UTF-8 | a text longer than the buffer of the test
+  streamed true, 1 write
+HEAD /rs3/streams/large -> 200 content-type=application/octet-stream
+  streamed true, 0 writes
+# an upload read as the client sends: each read waits, and the floor runs the queued turns meanwhile
+  1 turn
+  | read 'first'
+  | read 'second'
+  upload -> 200 content-type=application/octet-stream content-length=12 | first|second
+  the floor blocked 3 time(s)
+# the same where nothing blocks: the body is read whole first
+  5 turns
+  | read 'firstsecond'
+  upload -> 200 content-type=application/octet-stream content-length=11 | firstsecond
+  the floor blocked 0 time(s)

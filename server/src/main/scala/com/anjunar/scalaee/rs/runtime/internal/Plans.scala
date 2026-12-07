@@ -6,11 +6,13 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.reflection.{ClassRegistry, Constructor, Method, Property}
 import com.anjunar.scalaee.rs.common.{Types => Shared}
 import com.anjunar.scalaee.rs.core.Configuration
+import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ParameterBinder}
 import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.spi.InstanceFactory
 
-/** Makes each resource method's plan (5.5) from the model, the conversions deployment chose and the providers: its
-  * filters and interceptors, the readers of its entity and the writers of its result, found once here.
+/** Makes each resource method's plan (5.5) from the model, the conversions and binders deployment chose and the
+  * providers: its filters and interceptors, the readers of its entity and the writers of its result, found once here;
+  * which of its stages may wait, and whether what waits would have to block where the deployment cannot (8.2).
   */
 final class Plans(
     built: BuiltModel,
@@ -18,13 +20,19 @@ final class Plans(
     providers: ServerProviders,
     configuration: Configuration,
     registry: ClassRegistry,
-    problem: (String, ResourceMethod) => Unit
+    problem: (String, ResourceMethod) => Unit,
+    /** Whether the platform the deployment is for may block (8.1). */
+    blocking: Boolean = true
 ):
   import Types.*
 
   private def entities = providers.entities
 
+  /** The method being planned, for a problem of a bean parameter's member. */
+  private var currentMethod: ResourceMethod | Null = null
+
   def plan(rm: ResourceMethod): MethodPlan =
+    currentMethod = rm
     val rc     = rm.resource
     val result = unwrap(rm.result)
     val (kind, entityType) = result match
@@ -39,24 +47,58 @@ final class Plans(
     val constructor =
       if factory.makesResources then null
       else rc.descriptor.primaryConstructor.orNull.asInstanceOf[Constructor[Any] | Null]
-    val info = new ResourceInfoValue(rm)
+    val info      = new ResourceInfoValue(rm)
+    val mp        = providersOf(rm, info)
+    val binders   = rm.parameters.map(binder).toArray
+    val ctor      = rc.constructorParameters.map(binder).toArray
+    val streams   = blocking && rm.parameters.exists(streamed)
+    val needsBody = rm.parameters.exists(p => readsBody(p) && !(streams && streamed(p)))
+    val later     = rm.result.isInstanceOf[ResultKind.Later]
+    val suspends  = rm.parameters.exists(_.source == ParameterSource.Suspended)
+    // Once per class: its constructor is planned again for each of its methods.
+    for (p, b) <- rc.constructorParameters.zip(ctor) if b.waits && rc.methods.headOption.contains(rm) do
+      problem(s"${rm.name}: the constructor's parameter '${p.name}' waits (${p.source.describe}); a resource instance's constructor is called without waiting (8.2)", rm)
+    if !blocking then
+      val wb = mp.writerBlocks
+      if wb != null && wb != providers.global.writerBlocks then
+        problem(s"${rm.name}: ${wb}; it would have to wait inside its proceed(), and this platform cannot block (8.2)", rm)
+      for e <- rm.parameters.find(_.source == ParameterSource.Entity) if mp.readerNames.nonEmpty && entities.readersFor(e.tpe).waits do
+        val n = mp.readerNames
+        problem(s"${rm.name}: the reader interceptor${if n.size > 1 then "s" else ""} ${n.mkString(", ")} come${if n.size == 1 then "s" else ""} before a body reader of ${e.tpe.show} that waits; ${if n.size == 1 then "it" else "each"} would have to wait inside ${if n.size == 1 then "its" else "their"} proceed(), and this platform cannot block (8.2, C41)", rm)
+    val waitingParameters = rm.parameters.zip(binders).collect { case (p, b) if b.waits => p.name }
+    val waits =
+      (if needsBody || mp.requestFilters.nonEmpty then Seq("the body") else Nil) ++
+        (if providers.preMatchingWaits.nonEmpty then Seq(s"pre-matching filters (${providers.preMatchingWaits.mkString(", ")})") else Nil) ++
+        (if mp.requestWaits.nonEmpty then Seq(s"request filters (${mp.requestWaits.mkString(", ")})") else Nil) ++
+        (if waitingParameters.nonEmpty then Seq(s"parameters (${waitingParameters.mkString(", ")})") else Nil) ++
+        (if later then Seq("the result, a Future") else Nil) ++
+        (if suspends then Seq("the response, through an AsyncResponse") else Nil) ++
+        (if mp.responseWaits.nonEmpty then Seq(s"response filters (${mp.responseWaits.mkString(", ")})") else Nil) ++
+        (if mp.writerWaits.nonEmpty then Seq(s"writer interceptors (${mp.writerWaits.mkString(", ")})") else Nil)
     new MethodPlan(
       rm,
       info,
       constructor,
-      rc.constructorParameters.map(binder).toArray,
-      rm.parameters.map(binder).toArray,
+      ctor,
+      binders,
       factory.caller(rm),
       rm.method.asInstanceOf[Method[Any]],
-      needsBody = rm.parameters.exists(readsBody),
-      later = rm.result.isInstanceOf[ResultKind.Later],
+      needsBody,
+      later,
       kind,
       entityType,
       writers,
       rm.annotations,
       hasProduces = rm.produces.nonEmpty,
-      providersOf(rm, info)
+      mp,
+      paramsWait = binders.exists(_.waits),
+      suspends,
+      streams,
+      waits
     )
+
+  /** An `InputStream` entity: read as the client sends where the platform blocks, else a stream over memory (8.5). */
+  private def streamed(p: ResourceParameter): Boolean = p.source == ParameterSource.Entity && is(p.tpe, InputStreamSym)
 
   /** The filters and interceptors of the method (7.4): the global ones, those bound by name, and those each dynamic
     * feature registers when it is shown the method, once, here.
@@ -78,7 +120,7 @@ final class Plans(
     case other                => other
 
   private def readsBody(p: ResourceParameter): Boolean = p.source match
-    case ParameterSource.Entity | ParameterSource.Form(_) => true
+    case ParameterSource.Entity | ParameterSource.Form(_) | ParameterSource.Bound(_) => true
     case ParameterSource.Bean(_, ps, ms)                   => (ps ++ ms).exists(readsBody)
     case _                                                 => false
 
@@ -107,9 +149,18 @@ final class Plans(
             val props = ms.map(m => d.properties.find(_.name == m.name))
             if props.exists(_.isEmpty) then new Unplanned(s"a member of ${d.name} is not described")
             else
-              new BeanValue(c.asInstanceOf[Constructor[Any]], ps.map(binder).toArray, props.map(_.get.asInstanceOf[Property[Any, Any]]).toArray, ms.map(binder).toArray)
+              val args    = ps.map(binder).toArray
+              val members = ms.map(binder).toArray
+              for (q, b) <- (ps ++ ms).zip(args ++ members) if b.waits do
+                problem(s"${d.name}: the bean parameter's '${q.name}' waits (${q.source.describe}); a bean parameter is made without waiting (8.2)", currentMethod.nn)
+              new BeanValue(c.asInstanceOf[Constructor[Any]], args, props.map(_.get.asInstanceOf[Property[Any, Any]]).toArray, members)
       case ParameterSource.Context =>
         val i = contextTypes.indexWhere(is(p.tpe, _))
         if i < 0 then new Unplanned(s"no context value of type ${p.tpe.show}") else new ContextValue(i)
       case ParameterSource.Entity => new EntityValue(p.tpe, p.annotations, entities.readersFor(p.tpe))
-      case other                  => new Unplanned(s"${other.describe} comes after RS2")
+      case ParameterSource.Suspended => SuspendedValue
+      case ParameterSource.Bound(name) =>
+        built.binders.get(p) match
+          case b: ParameterBinder[?]      => new BoundValue(b.asInstanceOf[ParameterBinder[Any]], p)
+          case b: AsyncParameterBinder[?] => new WaitingBound(b.asInstanceOf[AsyncParameterBinder[Any]], p)
+          case _                          => new Unplanned(s"the parameter binder $name is not one")

@@ -15,3 +15,18 @@ object Host:
   def readFile(path: String): String = new String(Files.readAllBytes(Paths.get(path)), UTF_8)
 
   def nanoTime(): Long = System.nanoTime()
+
+  private lazy val threads: com.sun.management.ThreadMXBean | Null =
+    try
+      java.lang.management.ManagementFactory.getThreadMXBean match
+        case t: com.sun.management.ThreadMXBean if t.isThreadAllocatedMemorySupported && t.isThreadAllocatedMemoryEnabled => t
+        case _                                                                                                          => null
+    catch case scala.util.control.NonFatal(_) => null
+
+  /** The bytes this thread has allocated so far; -1 where it is not known (B-RS4). */
+  def allocatedBytes(): Long =
+    val t = threads
+    if t == null then -1L
+    else
+      try t.getCurrentThreadAllocatedBytes
+      catch case scala.util.control.NonFatal(_) => -1L

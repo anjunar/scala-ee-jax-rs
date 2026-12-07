@@ -1,36 +1,44 @@
 package com.anjunar.scalaee.rs.runtime.internal
 
-import java.io.InputStream
+import java.io.{InputStream, OutputStream}
 import java.net.URI
 
 import scala.annotation.switch
 import scala.collection.immutable.ArraySeq
 import scala.collection.mutable
-import scala.concurrent.{ExecutionContext, Future}
-import scala.util.Try
+import scala.concurrent.{ExecutionContext, Future, Promise}
+import scala.util.{Failure, Success, Try}
 import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.reflection.{Annotation, Constructor, Method, Property, Type}
 import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.common.{BodyInput, Candidates, ReaderChain, Streams, Text, WriterChain, Types => Shared}
-import com.anjunar.scalaee.rs.container.{ContainerRequestFilter, ResourceInfo}
+import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.*
-import com.anjunar.scalaee.rs.ext.{ExceptionMapper, Providers}
+import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ExceptionMapper, ParameterBinder, Providers}
 import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.spi.*
 
 // The pipeline of docs/ARCHITECTURE.md 7.1: the pre-matching filters (stage 1), matching (2), the bound request filters
 // (3), the resource instance (4), the parameters with the entity through the reader interceptors and a reader (5), the
 // call (7), the result as a response (8), the response filters (9), the writer interceptors and a writer (10),
-// completion (11); an exception at any stage is answered by 7.6, its response passing stages 9 and 10 once. The
-// counterparts that wait come with RS3. The stages follow each other in one method, each entered when the call is at
-// it (C38); a stage whose future is not complete records where the call is and ends the turn, and the floor's `execute`
-// enters the same method there in a later turn (8.1). Two things may wait in RS2: the body, and a result that is a
-// `Future`. What a method's plan has is decided at deployment (5.5); a request tests no member's type.
+// completion (11); an exception at any stage is answered by 7.6, its response passing stages 9 and 10 once. The stages
+// follow each other in one method, each entered when the call is at it (C38); a stage whose future is not complete
+// records where the call is, the member or the parameter, and ends the turn, and the floor's `execute` enters the same
+// method there in a later turn (8.1). What may wait (8.2): the body; a request filter, a parameter's converter, binder
+// or body reader, a response filter and a writer interceptor that is one of the counterparts that wait; a result that
+// is a `Future`; an `AsyncResponse`. What a method's plan has is decided at deployment (5.5): each member in the array
+// of its form, so that a request tests no member's type, and a plan whose parameters do not wait binds them as RS1 did.
 
-/** How one argument comes from the request (7.2), chosen at deployment. */
-abstract class Binder:
+/** How one argument comes from the request (7.2), chosen at deployment. One that waits (8.2) gives its `Future`
+  * through `bindLater`, and its outcome is taken in the request's later turn through `resumed`.
+  */
+abstract class Binder(val waits: Boolean = false):
   def bind(call: Call): Any
+
+  def bindLater(call: Call): Future[Any] = Future.successful(bind(call))
+
+  def resumed(outcome: Try[Any], call: Call): Any = outcome.get
 
 /** Where a converted string comes from. */
 object Source:
@@ -45,20 +53,34 @@ object Source:
   * a path, query or matrix parameter and 400 for the others; a required value that is absent is 400; both with the
   * parameter's name. A `WebApplicationException` of a converter is answered as it is.
   */
-final class Converted(kind: Int, name: String, conversion: Conversion, encoded: Boolean, default: String | Null, label: String) extends Binder:
+final class Converted(kind: Int, name: String, conversion: Conversion, encoded: Boolean, default: String | Null, label: String) extends Binder(conversion.waits):
   private val notFound = kind == Source.Path || kind == Source.Query || kind == Source.Matrix
   private val lastOnly = kind == Source.Path && !conversion.isMany
 
-  def bind(call: Call): Any =
+  private def strings(call: Call): Seq[String] =
     var values = call.values(kind, name, !encoded)
     if values.isEmpty && default != null then values = default.nn :: Nil
     // A variable that occurs twice in the templates: the method's value, the last one.
     if lastOnly && values.lengthCompare(1) > 0 then values = values.last :: Nil
+    values
+
+  def bind(call: Call): Any =
     val value =
-      try conversion.convert(values)
-      catch
-        case e: WebApplicationException => throw e
-        case NonFatal(e)                => throw call.own(if notFound then 404 else 400, s"$label: ${e.getMessage}")
+      try conversion.convert(strings(call))
+      catch case NonFatal(e) => throw failure(e, call)
+    required(value, call)
+
+  override def bindLater(call: Call): Future[Any] = conversion.convertLater(strings(call))
+
+  override def resumed(outcome: Try[Any], call: Call): Any = outcome match
+    case Success(v) => required(v, call)
+    case Failure(e) => throw failure(e, call)
+
+  private def failure(e: Throwable, call: Call): Throwable = e match
+    case w: WebApplicationException => w
+    case _                          => call.own(if notFound then 404 else 400, s"$label: ${e.getMessage}")
+
+  private def required(value: Any, call: Call): Any =
     if value == null then throw call.own(400, s"$label is required, and the request has none")
     value
 
@@ -92,9 +114,32 @@ final class ContextValue(kind: Int) extends Binder:
     case 6 => call.dispatcher.application
     case _ => call.dispatcher.providersView
 
-/** The entity, through the reader interceptors and a reader (7.3); its readers' candidates found at deployment. */
-final class EntityValue(tpe: Type, annotations: Seq[Annotation], readers: Candidates) extends Binder:
+/** The entity, through the reader interceptors and a reader (7.3); its readers' candidates found at deployment. It
+  * waits where one of them is a reader that waits (8.2).
+  */
+final class EntityValue(tpe: Type, annotations: Seq[Annotation], readers: Candidates) extends Binder(readers.waits):
   def bind(call: Call): Any = call.readEntity(tpe, annotations, readers)
+
+  override def bindLater(call: Call): Future[Any] = call.readEntityLater(tpe, annotations, readers)
+
+  override def resumed(outcome: Try[Any], call: Call): Any = outcome match
+    case Success(v)                          => v
+    case Failure(w: WebApplicationException) => throw w
+    case Failure(_)                          => throw call.own(400, s"the entity does not read as ${tpe.show}")
+
+/** A parameter binder's value (10.7); its exception is answered as one the method threw (7.6). */
+final class BoundValue(binder: ParameterBinder[Any], parameter: ResourceParameter) extends Binder:
+  def bind(call: Call): Any = binder.bind(new BindingView(call, parameter))
+
+/** A value of a parameter binder that waits (8.2). */
+final class WaitingBound(binder: AsyncParameterBinder[Any], parameter: ResourceParameter) extends Binder(true):
+  def bind(call: Call): Any = throw new IllegalStateException(s"the parameter '${parameter.name}' waits, and is bound without waiting")
+
+  override def bindLater(call: Call): Future[Any] = binder.bind(new BindingView(call, parameter))
+
+/** `@Suspended AsyncResponse` (7.5): the request's, made when it is bound. */
+object SuspendedValue extends Binder:
+  def bind(call: Call): Any = call.suspendResponse()
 
 /** A parameter that deployment could not plan; deployment failed with its problem, so no request reaches it. */
 final class Unplanned(why: String) extends Binder:
@@ -145,7 +190,15 @@ final class MethodPlan(
     val annotations: Seq[Annotation],
     /** Whether the method or its class names `@Produces`, so that matching chose the response's type (3.8). */
     val hasProduces: Boolean,
-    val providers: MethodProviders
+    val providers: MethodProviders,
+    /** Whether a parameter waits (8.2): then stage 5 binds them one by one, each one that waits ending the turn. */
+    val paramsWait: Boolean = false,
+    /** Whether the method takes a `@Suspended AsyncResponse` (7.5). */
+    val suspends: Boolean = false,
+    /** Whether its `InputStream` entity reads the body as the client sends it (8.5). */
+    val streams: Boolean = false,
+    /** The stages of this plan that may wait, for the deployment report (9.4). */
+    val waits: Seq[String] = Nil
 ):
   /** The last type matching chose for a response: a request parses `Accept`'s choice once per change. */
   private var lastType: ChosenType = new ChosenType("", MediaType.WILDCARD_TYPE, "")
@@ -169,11 +222,18 @@ final class MethodPlan(
     val c = caller
     if c != null then c.call(instance, args) else target.invoke(instance, ArraySeq.unsafeWrapArray(args)*)
 
-  /** The stages of this plan that may wait, for the deployment report (9.4). */
-  def waits: Seq[String] = (if needsBody || providers.requestFilters.nonEmpty then Seq("the body") else Nil) ++ (if later then Seq("the result, a Future") else Nil)
 
-/** What one deployment dispatches with. */
-final class Dispatcher(val tree: Tree, val configuration: Configuration, val application: Application, val factory: InstanceFactory, val providers: ServerProviders):
+/** What one deployment dispatches with. `responseBuffer` is the threshold past which a response body is committed and
+  * streamed (8.5).
+  */
+final class Dispatcher(
+    val tree: Tree,
+    val configuration: Configuration,
+    val application: Application,
+    val factory: InstanceFactory,
+    val providers: ServerProviders,
+    val responseBuffer: Int = Dispatcher.DefaultResponseBuffer
+):
   val providersView: Providers = new ProvidersView(providers)
 
   def handle(exchange: RestExchange): Unit = new Call(this, exchange).run()
@@ -181,19 +241,47 @@ final class Dispatcher(val tree: Tree, val configuration: Configuration, val app
   /** No reader takes the entity: 415 (7.3). */
   val noReader: (Type, MediaType) => Throwable = (_, _) => new NotSupportedException()
 
-  /** A writer chain of the server waits in no member in RS2: one that waits is a problem of the deployment (RS3). */
-  val noBlocking: Future[Unit] => Unit = _ => throw new IllegalStateException("a writer interceptor that waits comes with RS3")
+  /** The `block` of a writer chain in which nothing waits: never called. */
+  val noBlocking: Future[Unit] => Unit = _ => throw new IllegalStateException("a writer chain without a member that waits does not block")
+
+object Dispatcher:
+  /** Jersey's buffer for `Content-Length` (`jersey.config.contentLength.buffer`): 8 KiB. */
+  final val DefaultResponseBuffer = 8192
 
 object Stage:
-  final val PreMatch = 0
-  final val Match    = 1
-  final val Filters  = 2
-  final val Instance = 4
-  final val Params   = 5
-  final val Invoke   = 7
-  final val Later    = 8
-  final val Result   = 9
-  final val Done     = 12
+  final val PreMatch   = 0
+  final val Match      = 1
+  final val Filters    = 2
+  final val Instance   = 4
+  final val Params     = 5
+  final val Invoke     = 7
+  final val Later      = 8
+  final val Suspended  = 9
+  final val Result     = 10
+  final val Responding = 11
+  final val Writing    = 12
+  final val Done       = 13
+
+/** What a call keeps while one of its stages waits (8.2), and what only a call that waits or streams needs: made the
+  * first time it is needed, so that a request that waits for nothing allocates none of it, and its call is no larger
+  * than one of a runtime without the counterparts (B-RS4).
+  */
+final class WaitState:
+  /** What the call waits for, where a stage ended its turn; taken in the later turn. */
+  var pending: Future[Any] | Null = null
+  /** The member or parameter of the stage that waits, where it goes on. */
+  var position: Int = 0
+  /** The response and its providers, where stage 9 or 10 waits. */
+  var out: Outgoing | Null                 = null
+  var outProviders: MethodProviders | Null = null
+  /** The writer chain where it waits, and the type it began with. */
+  var chain: WriterChain | Null   = null
+  var chainType: MediaType | Null = null
+  /** The method's `AsyncResponse` (7.5), and the exception no mapper answered, for its completion callbacks. */
+  var async: SuspendedResponse | Null = null
+  var unmapped: Throwable | Null      = null
+  /** The floor's stream, where the response was committed (8.5). */
+  var floor: OutputStream | Null = null
 
 /** One request on its way through the stages (8.4: one object, carried from stage to stage, no thread-local). */
 final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
@@ -217,14 +305,20 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
   private var lease: Lease | Null         = null
   private var args: Array[Any]            = Call.NoArgs
   private var result: Any                 = null
-  private var pending: Future[Any] | Null = null
+  /** What the call keeps while a stage waits; null until one does (8.2, B-RS4). */
+  private var waitState: WaitState | Null = null
   /** 0: not asked for, 1: arriving, 2: in `body`. */
   private var bodyState: Int              = 0
+  /** The response was sent whole, or committed (8.5). */
   private var sent: Boolean               = false
   /** An exception is being answered (7.6): another one is not answered again. */
   private var answering: Boolean          = false
   /** The exception the runtime made for a parameter or a malformed header: its message is the body (7.2, C76). */
   private var ownError: Throwable | Null  = null
+
+  private def state: WaitState =
+    if waitState == null then waitState = new WaitState
+    waitState.nn
 
   // ---------------------------------------------------------------------------------------------------------------
   // The stages
@@ -235,12 +329,17 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
     catch case NonFatal(e) => failed(e)
 
   private def pipeline(): Unit =
+    if stage >= Stage.Responding then
+      if stage != Stage.Done then
+        val s = waitState.nn
+        respondOn(s.out.nn, s.outProviders.nn)
+      return
     val d = dispatcher
     if stage == Stage.PreMatch then
       val pre = d.providers.preMatching
       if pre.length > 0 then
         if !bodyReady() then return
-        if filterRequest(pre, preMatching = true) then return
+        if !filterRequest(pre, d.providers.preMatchingWaiting, preMatching = true) then return
       stage = Stage.Match
     if stage == Stage.Match then
       val o = d.tree(MatchRequest(method, rawPath, header("accept"), header("content-type")))
@@ -252,7 +351,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
     if stage == Stage.Filters then
       val filters = p.providers.requestFilters
       if (filters.length > 0 || p.needsBody) && !bodyReady() then return
-      if filters.length > 0 && filterRequest(filters, preMatching = false) then return
+      if filters.length > 0 && !filterRequest(filters, p.providers.waitingRequestFilters, preMatching = false) then return
       stage = Stage.Instance
     if stage == Stage.Instance then
       val l = d.factory.lease(p.method)
@@ -262,25 +361,38 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
       else instance = p.construct(this)
       stage = Stage.Params
     if stage == Stage.Params then
-      args = Binders.all(p.binders, this)
+      if !p.paramsWait then args = Binders.all(p.binders, this)
+      else if !bindWaiting(p.binders) then return
       stage = Stage.Invoke
     if stage == Stage.Invoke then
       result = p.invoke(instance, args)
       if p.later then
-        stage = Stage.Later
         val f = result.asInstanceOf[Future[Any]]
-        pending = f
-        if !f.isCompleted then return suspend(f)
+        if !f.isCompleted then
+          stage = Stage.Later
+          state.pending = f
+          return suspend(f)
+        stage = Stage.Result
+        result = f.value.get.get
+      else if p.suspends then
+        // The AsyncResponse's answer queues the turn that goes on (7.5).
+        stage = Stage.Suspended
+        return
       else stage = Stage.Result
     if stage == Stage.Later then
-      val f = pending.nn
-      pending = null
+      val s = waitState.nn
+      val f = s.pending.nn
+      s.pending = null
       stage = Stage.Result
       result = f.value.get.get
-    if stage == Stage.Result then
-      stage = Stage.Done
-      respond(result)
-      complete()
+    if stage == Stage.Suspended then
+      val a = waitState.nn.async.nn
+      if !a.answered then return
+      stage = Stage.Result
+      val failure = a.failureOrNull
+      if failure != null then throw failure
+      return resumed(a.valueGiven)
+    if stage == Stage.Result then respond(result)
 
   /** Ends the turn; the call goes on where it is in a later turn of the request's own, from the floor's `execute`,
     * never in the callback of whoever completed the future (8.1, C42).
@@ -288,14 +400,22 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
   private def suspend(f: Future[Any]): Unit =
     f.onComplete(_ => exchange.execute(() => run()))(using ExecutionContext.parasitic)
 
+  /** Ends the turn at the member or parameter `at` of a stage, which waits for `f` (8.2). */
+  private def waitAt(f: Future[Any], at: Int): Unit =
+    val s = state
+    s.position = at
+    s.pending = f
+    suspend(f)
+
   /** Whether the body is in memory, read whole (7.3, 8.5): before the first filter, for the entity and for form
     * parameters. Where it is still arriving, the call waits for it and this answers false.
     */
   private def bodyReady(): Boolean =
     if bodyState == 2 then true
     else if bodyState == 1 then
-      val f = pending.nn
-      pending = null
+      val s = waitState.nn
+      val f = s.pending.nn
+      s.pending = null
       bodyState = 2
       body = f.value.get.get.asInstanceOf[Array[Byte]]
       true
@@ -311,31 +431,81 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
       else
         bodyState = 1
         val waiting = f.asInstanceOf[Future[Any]]
-        pending = waiting
+        state.pending = waiting
         suspend(waiting)
         false
 
-  /** Stages 1 and 3 (7.1): the request filters in their order. One that answers ends them, and its response is
-    * written as the method's would be (Spec 6.2). True where one answered.
+  /** Stages 1 and 3 (7.1): the request filters in their order, from where the call is. One that answers ends them, and
+    * its response is written as the method's would be (Spec 6.2). One that waits and is not done ends the turn, and the
+    * next turn goes on after it (8.2). True where the stage is through, false where it answered or waits.
     */
-  private def filterRequest(filters: Array[ContainerRequestFilter], preMatching: Boolean): Boolean =
+  private def filterRequest(sync: Array[ContainerRequestFilter | Null], waiting: Array[AsyncContainerRequestFilter | Null] | Null, preMatching: Boolean): Boolean =
     val c = requestContext
     c.preMatching = preMatching
     var answered: Response | Null = null
     try
-      var i = 0
-      while i < filters.length && answered == null do
-        filters(i).filter(c)
+      var i    = 0
+      val held = waitState
+      val f    = if held == null then null else held.pending
+      if f != null then
+        held.nn.pending = null
+        i = held.nn.position + 1
+        f.value.get.get
+        requestChanged()
+        answered = c.aborted
+      while i < sync.length && answered == null do
+        val s = sync(i)
+        if s != null then s.filter(c)
+        else
+          val w = waiting.nn(i).nn.filter(c).asInstanceOf[Future[Any]]
+          if !w.isCompleted then
+            waitAt(w, i)
+            return false
+          w.value.get.get
         requestChanged()
         answered = c.aborted
         i += 1
     finally c.preMatching = false
-    if answered == null then false
+    if answered == null then true
     else
       c.aborted = null
       finish(outgoing(answered.nn, if plan == null then Nil else plan.nn.annotations), false)
-      complete()
-      true
+      false
+
+  /** Stage 5 where a parameter waits (8.2): the binders in order, from where the call is; one whose future is not
+    * complete ends the turn. True where all are bound.
+    */
+  private def bindWaiting(binders: Array[Binder]): Boolean =
+    var i    = 0
+    val held = waitState
+    val f    = if held == null then null else held.pending
+    if f == null then args = new Array[Any](binders.length)
+    else
+      held.nn.pending = null
+      i = held.nn.position
+      args(i) = binders(i).resumed(f.value.get, this)
+      i += 1
+    while i < binders.length do
+      val b = binders(i)
+      if !b.waits then args(i) = b.bind(this)
+      else
+        val later = b.bindLater(this)
+        if later.isCompleted then args(i) = b.resumed(later.value.get, this)
+        else
+          waitAt(later, i)
+          return false
+      i += 1
+    true
+
+  /** The `AsyncResponse` of a suspended method (7.5), made when its parameter is bound. */
+  def suspendResponse(): AsyncResponse =
+    val s = state
+    if s.async == null then s.async = new SuspendedResponse(this)
+    s.async.nn
+
+  /** A timeout of the `AsyncResponse` came due, in a turn of the request's own (7.5). */
+  def timedOut(a: SuspendedResponse, generation: Int): Unit =
+    if stage == Stage.Suspended then a.timeoutPassed(generation)
 
   /** Matching's answers without a method (7.1, stage 2). */
   private def unmatched(o: Outcome): Unit =
@@ -344,7 +514,6 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
         val r = Outgoing(200)
         r.headers.putSingle("Allow", o.allow.mkString(", "))
         finish(r, false)
-        complete()
       case 405 => throw new NotAllowedException(Response.status(405).header("Allow", o.allow.mkString(", ")).build())
       case 406 => throw new NotAcceptableException()
       case 415 => throw new NotSupportedException()
@@ -364,6 +533,17 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
         if value == null then Outgoing(204) else outgoing(value.asInstanceOf[Response], p.annotations)
     finish(r, false)
 
+  /** Stage 8 for what an `AsyncResponse` resumed with (7.5): a `Response` as built, null as 204, any other value as
+    * the entity, written as the type of its class.
+    */
+  private def resumed(value: Any): Unit =
+    val p = plan.nn
+    val r = value match
+      case null        => Outgoing(204)
+      case r: Response => outgoing(r, p.annotations)
+      case v           => Outgoing(200).set(v, null, p.annotations)
+    finish(r, false)
+
   /** A response a program built; a relative URI given to `location` resolved against the base URI, as RESTEasy
     * resolves it, a leading '/' as relative too (Jakarta's `ResponseBuilder.location`).
     */
@@ -378,9 +558,8 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
         case None =>
     o
 
-  /** Stages 8 to 10 (7.1, 7.5): the type of 3.8 for an entity whose response names none, the response filters, then
-    * the writer interceptors and one writer; then the response is sent, whole (8.5). With the method's filters and
-    * interceptors where one was matched, else the global ones.
+  /** Stages 8 to 11 (7.1, 7.5): the type of 3.8 for an entity whose response names none, then [[respondOn]]. With the
+    * method's filters and interceptors where one was matched, else the global ones.
     */
   private def finish(o: Outgoing, error: Boolean): Unit =
     val p  = plan
@@ -402,16 +581,63 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
           if c ne t then o.choose(c, c.render)
     val v = vary
     if v != null && !o.headers.containsKey("vary") then o.headers.putSingle("Vary", v)
-    val filters = mp.responseFilters
-    if filters.length > 0 then
-      val c = requestContext
-      c.responding = true
-      var i = 0
-      while i < filters.length do
-        filters(i).filter(c, o)
-        i += 1
-    val bytes = if o.hasEntity then write(o, mp) else Call.NoBody
-    send(o.status, o.pairs, bytes)
+    o.owner = this
+    stage = Stage.Responding
+    respondOn(o, mp)
+
+  /** Stages 9 to 11 from where the response is: the response filters, the writer interceptors and one writer, the
+    * response sent or ended, completion. A filter or an interceptor that waits ends the turn, and the response and its
+    * providers are kept for the next (8.2).
+    */
+  private def respondOn(o: Outgoing, mp: MethodProviders): Unit =
+    if stage == Stage.Responding then
+      val filters = mp.responseFilters
+      if filters.length > 0 && !filterResponse(filters, mp.waitingResponseFilters, o, mp) then return
+      stage = Stage.Writing
+      if o.hasEntity then
+        if !write(o, mp) then return
+      else send(o.status, o.pairs, Call.NoBody)
+    else if stage == Stage.Writing then
+      val s = waitState.nn
+      val f = s.pending.nn
+      val c = s.chain.nn
+      s.pending = null
+      s.chain = null
+      f.value.get.get
+      written(o, c, s.chainType.nn)
+    complete()
+
+  /** Keeps the response and its providers while stage 9 or 10 waits (8.2). */
+  private def keep(o: Outgoing, mp: MethodProviders): Unit =
+    val s = state
+    s.out = o
+    s.outProviders = mp
+
+  /** Stage 9 (7.4): the response filters in their order, from where the call is; one that waits and is not done ends
+    * the turn. True where all have run.
+    */
+  private def filterResponse(sync: Array[ContainerResponseFilter | Null], waiting: Array[AsyncContainerResponseFilter | Null] | Null, o: Outgoing, mp: MethodProviders): Boolean =
+    val c = requestContext
+    c.responding = true
+    var i    = 0
+    val held = waitState
+    val f    = if held == null then null else held.pending
+    if f != null then
+      held.nn.pending = null
+      i = held.nn.position + 1
+      f.value.get.get
+    while i < sync.length do
+      val s = sync(i)
+      if s != null then s.filter(c, o)
+      else
+        val w = waiting.nn(i).nn.filter(c, o).asInstanceOf[Future[Any]]
+        if !w.isCompleted then
+          keep(o, mp)
+          waitAt(w, i)
+          return false
+        w.value.get.get
+      i += 1
+    true
 
   /** 3.8 over the writers (7.5), where neither the method nor its class names `@Produces`: the producible types are
     * those of the writers of the entity's type, the wildcard type where it has none; combined with `Accept` in 3.8's order, the
@@ -454,26 +680,75 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
       val types = if text.isEmpty then Nil else Try(MediaType.parseList(text)).getOrElse(Nil)
       if types.isEmpty then Call.AnyTypes else types
 
-  /** Stage 10 (7.3): the entity through the writer interceptors and one writer, into memory. */
-  private def write(o: Outgoing, mp: MethodProviders): Array[Byte] =
+  /** Stage 10 (7.3): the entity through the writer interceptors and one writer, into the response's stream (8.5). A
+    * chain with a member that waits runs in its waiting form (8.2); where its future is not complete the turn ends, and
+    * false says so.
+    */
+  private def write(o: Outgoing, mp: MethodProviders): Boolean =
     val e      = dispatcher.providers.entities
     val tpe    = e.writtenType(o.entityValue, o.declaredType)
     val mt     = o.chosenType
     val w      = mp.writing
-    val out    = o.body
     val stream = o.entityStream
     val value  = o.entityValue
     // No writer writes it: 500, through the floor's report (7.3); a type that says nothing is named by the value's class.
     val noWriter: (Type, MediaType) => Throwable = (t, m) =>
       new IllegalStateException(s"no body writer writes ${if Shared.isTop(t) then s"the class ${value.getClass.getName}" else t.show} as ${m.render}")
-    val chain = new WriterChain(w.sync, w.waiting, w.lastWaiting, e, value, tpe, o.entityAnnotations, mt, o.headers, stream, properties, noWriter, dispatcher.noBlocking)
-    chain.withCandidates(writersOf(tpe))
-    chain.write()
-    if chain.mediaType ne mt then o.headers.putSingle("Content-Type", chain.mediaType.render)
-    // A stream an interceptor or a filter put around the body is closed, so that it writes what it holds.
-    if chain.outputStream ne out then chain.outputStream.close()
-    if (stream ne out) && (stream ne chain.outputStream) then stream.close()
-    out.bytes
+    val waits = w.lastWaiting >= 0
+    val c =
+      if !waits then new WriterChain(w.sync, w.waiting, w.lastWaiting, e, value, tpe, o.entityAnnotations, mt, o.headers, stream, properties, noWriter, dispatcher.noBlocking)
+      else new WriterChain(w.sync, w.waiting, w.lastWaiting, e, value, tpe, o.entityAnnotations, mt, o.headers, stream, properties, noWriter, f => exchange.block(f), hop)
+    c.withCandidates(writersOf(tpe))
+    if !waits then
+      c.write()
+      written(o, c, mt)
+      true
+    else
+      val f = c.writeWaiting().asInstanceOf[Future[Any]]
+      if f.isCompleted then
+        f.value.get.get
+        written(o, c, mt)
+        true
+      else
+        keep(o, mp)
+        val s = state
+        s.chain = c
+        s.chainType = mt
+        s.pending = f
+        suspend(f)
+        false
+
+  /** After the writer chain: the streams an interceptor or a filter put around the body closed, so that they write what
+    * they hold; then the response sent whole, or ended where it was committed (8.5).
+    */
+  private def written(o: Outgoing, c: WriterChain, began: MediaType): Unit =
+    val out = o.body
+    if c.mediaType ne began then o.headers.putSingle("Content-Type", c.mediaType.render)
+    if c.outputStream ne out then c.outputStream.close()
+    val stream = o.entityStream
+    if (stream ne out) && (stream ne c.outputStream) then stream.close()
+    if out.committed then out.end() else send(o.status, o.pairs, out.bytes)
+
+  /** The rest of a writer chain, where a member that waits calls `proceed()` after it returned: in a turn of the
+    * request's own (8.1).
+    */
+  private def hop(rest: () => Future[Unit]): Future[Unit] =
+    val p = Promise[Unit]()
+    exchange.execute(() => p.completeWith(try rest() catch case NonFatal(e) => Future.failed(e)))
+    p.future
+
+  /** The floor's stream of a response that was committed (8.5); null before. */
+  def floor: OutputStream | Null =
+    val s = waitState
+    if s == null then null else s.floor
+
+  /** Commits the response where its body outgrows the buffer (8.5): the status and the headers as they are now. */
+  def commit(o: Outgoing): OutputStream =
+    sent = true
+    val opened = exchange.response.open(o.status, o.pairs)
+    val f      = if exchange.method.equalsIgnoreCase("HEAD") then new Discarding(opened) else opened
+    state.floor = f
+    f
 
   /** Writes the response once (8.5). `Content-Length` where the status has a body and the application set none; a `HEAD`
     * gets the headers of the `GET` and no body (7.1).
@@ -489,23 +764,46 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
     * exception, by the mapper of the nearest class; one of the runtime's own without a mapper with its message as a
     * `text/plain` body (C76); a `WebApplicationException` without a mapper with its response; anything else goes to the
     * floor's report and is a 500 without an entity. The response passes the response filters and the writers once; an
-    * exception there, or of a mapper, is a 500 without an entity and is not mapped again.
+    * exception there, or of a mapper, is a 500 without an entity and is not mapped again. After the response was
+    * committed, the floor ends it unfinished (8.5).
     */
   private def failed(e: Throwable): Unit =
-    if sent then exchange.report(e)
+    val held = waitState
+    if held != null then
+      held.pending = null
+      held.chain = null
+    if sent then
+      exchange.report(e)
+      unmappedBy(e)
+      if floor != null then exchange.response.abort(e)
+      complete()
     else if answering then
       exchange.report(e)
+      unmappedBy(e)
       bare(500)
+      complete()
     else
       answering = true
       try
         val r = answer(e)
-        if r == null then bare(500) else finish(outgoing(r.nn, Nil), true)
+        if r == null then
+          bare(500)
+          complete()
+        else finish(outgoing(r.nn, Nil), true)
       catch
         case NonFatal(again) =>
           exchange.report(again)
+          unmappedBy(again)
           if !sent then bare(500)
-    complete()
+          else if floor != null then exchange.response.abort(again)
+          complete()
+
+  /** The exception no mapper answered, kept for an `AsyncResponse`'s completion callbacks (7.5); a call without one
+    * keeps nothing.
+    */
+  private def unmappedBy(e: Throwable): Unit =
+    val s = waitState
+    if s != null then s.unmapped = e
 
   private def answer(e: Throwable): Response | Null =
     val providers = dispatcher.providers
@@ -522,6 +820,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
         if m != null then mapped(m, other)
         else
           exchange.report(other)
+          unmappedBy(other)
           null
 
   /** A mapper's response; none is 204, as Jakarta REST has it for null. */
@@ -531,7 +830,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
 
   private def bare(status: Int): Unit = send(status, Nil, Call.NoBody)
 
-  /** Stage 11: the instance is released, after the response. */
+  /** Stage 11: the instance is released, after the response; the completion callbacks of an `AsyncResponse` run. */
   private def complete(): Unit =
     stage = Stage.Done
     val l = lease
@@ -539,6 +838,10 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
       lease = null
       try l.release()
       catch case NonFatal(e) => exchange.report(e)
+    val s = waitState
+    if s != null then
+      val a = s.async
+      if a != null then a.complete(s.unmapped, e => exchange.report(e))
 
   /** An exception of the runtime's own for a parameter or a header, with its message as the body. */
   def own(status: Int, message: String): WebApplicationException =
@@ -568,12 +871,28 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange):
       case w: WebApplicationException => throw w
       case NonFatal(_)                => throw own(400, s"the entity does not read as ${tpe.show}")
 
+  /** The entity where its reader may wait (8.2): the reader's future, or, behind reader interceptors, the entity once
+    * the interceptors' `proceed()` waited for it where the platform blocks (C41). A failure is in the future, which
+    * the binder answers as [[readEntity]] does.
+    */
+  def readEntityLater(tpe: Type, annotations: Seq[Annotation], readers: Candidates): Future[Any] =
+    val ct    = contentType
+    val mt    = if ct == null then MediaType.APPLICATION_OCTET_STREAM_TYPE else ct
+    val chain = new ReaderChain(plan.nn.providers.readerInterceptors, dispatcher.providers.entities, tpe, annotations, mt, requestHeaders, entityStream, properties, dispatcher.noReader, f => exchange.block(f))
+    chain.withCandidates(readers)
+    try chain.readWaiting()
+    catch case NonFatal(e) => Future.failed(e)
+
   private var stream: InputStream | Null = null
   private var streamReplaced: Boolean    = false
 
-  /** The body as a stream over memory; a filter may replace it for the reader (7.4). */
+  /** The body as a stream over memory; a filter may replace it for the reader (7.4). Where the method's `InputStream`
+    * entity streams and nothing has read the body before, the floor's stream, which reads as the client sends (8.5).
+    */
   def entityStream: InputStream =
-    if stream == null then stream = new BodyInput(body)
+    if stream == null then
+      val p = plan
+      stream = if bodyState == 0 && p != null && p.streams then exchange.body.stream else new BodyInput(body)
     stream.nn
 
   def entityStream_=(s: InputStream): Unit =

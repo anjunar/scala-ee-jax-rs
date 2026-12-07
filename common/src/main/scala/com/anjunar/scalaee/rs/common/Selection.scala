@@ -6,7 +6,7 @@ import com.anjunar.scalaee.annotation.Priority
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.{Consumes, Produces}
 import com.anjunar.scalaee.rs.core.{Form, MediaType, StreamingOutput}
-import com.anjunar.scalaee.rs.ext.{MessageBodyReader, MessageBodyWriter}
+import com.anjunar.scalaee.rs.ext.{AsyncMessageBodyReader, MessageBodyReader, MessageBodyWriter}
 
 // The selection of readers and writers (docs/ARCHITECTURE.md 7.3, 11.6), the same on both sides: a type's candidates
 // are found once and kept, ordered by the nearness of their `T`; the media type and `isReadable` or `isWriteable`
@@ -42,10 +42,10 @@ object Nearness:
         case _ => Unknown
 
 /** A reader or a writer as a side holds it: its `T`, the media types its class names with `@Consumes` or `@Produces`
-  * (every type where it names none), its priority, whether it is one of the built-in ones, and its place among the
-  * registrations.
+  * (every type where it names none), its priority, whether it is one of the built-in ones, its place among the
+  * registrations, and whether it is a reader that waits (8.2).
   */
-final class EntityProvider(val instance: AnyRef, val tpe: Type, val types: Array[MediaType], val priority: Int, val builtIn: Boolean, val index: Int):
+final class EntityProvider(val instance: AnyRef, val tpe: Type, val types: Array[MediaType], val priority: Int, val builtIn: Boolean, val index: Int, val waits: Boolean = false):
   /** How exactly it names a media type: 2 by the type itself, 1 by its main type with any subtype, 0 by the wildcard, -1 not at all. */
   def specificity(mediaType: MediaType): Int =
     var best = -1
@@ -71,6 +71,9 @@ trait DeclaresMediaTypes:
 /** The providers that may handle one type, in the order they are asked, with their distances (ascending). */
 final class Candidates(val providers: Array[EntityProvider], val distances: Array[Int]):
   def isEmpty: Boolean = providers.length == 0
+
+  /** Whether one of them is a reader that waits, so that reading may wait (8.2): known at deployment. */
+  val waits: Boolean = providers.exists(_.waits)
 
 /** A side's readers and writers: the application's, then the built-in ones (7.3). Immutable once made; the candidates
   * of a type are computed when it is first asked for and kept.
@@ -107,14 +110,25 @@ final class EntityProviders private (val readers: Array[EntityProvider], val wri
     reader(readersFor(tpe), tpe, annotations, mediaType)
 
   def reader(c: Candidates, tpe: Type, annotations: Seq[Annotation], mediaType: MediaType): MessageBodyReader[?] | Null =
+    val p = pick(c, tpe, annotations, mediaType, waiting = false)
+    if p == null then null else p.instance.asInstanceOf[MessageBodyReader[?]]
+
+  /** The reader for an entity as [[reader]] chooses it, those that wait among them (8.2): the provider, whose `waits`
+    * says which of the two it is.
+    */
+  def chosenReader(c: Candidates, tpe: Type, annotations: Seq[Annotation], mediaType: MediaType): EntityProvider | Null =
+    pick(c, tpe, annotations, mediaType, waiting = true)
+
+  private def pick(c: Candidates, tpe: Type, annotations: Seq[Annotation], mediaType: MediaType, waiting: Boolean): EntityProvider | Null =
     var spec = 2
     while spec >= 0 do
       var i = 0
       while i < c.providers.length do
         val p = c.providers(i)
         if p.specificity(mediaType) == spec then
-          val r = p.instance.asInstanceOf[MessageBodyReader[?]]
-          if r.isReadable(tpe, annotations, mediaType) then return r
+          if !p.waits then
+            if p.instance.asInstanceOf[MessageBodyReader[?]].isReadable(tpe, annotations, mediaType) then return p
+          else if waiting && p.instance.asInstanceOf[AsyncMessageBodyReader[?]].isReadable(tpe, annotations, mediaType) then return p
         i += 1
       spec -= 1
     null
@@ -214,15 +228,18 @@ object EntityProviders:
 
   /** A side's providers: those registered, in their order with their priorities, then the built-in ones (7.3, 11.6).
     * A problem of a provider's media types is given to `problem`, and that provider counts as naming every type.
+    * Readers that wait are taken where `waitingReaders`: on the server (8.2).
     */
-  def apply(registered: Seq[(AnyRef, Int)], registry: ClassRegistry, problem: String => Unit, builtIns: Seq[BuiltIn] = BuiltIns.all): EntityProviders =
+  def apply(registered: Seq[(AnyRef, Int)], registry: ClassRegistry, problem: String => Unit, builtIns: Seq[BuiltIn] = BuiltIns.all, waitingReaders: Boolean = false): EntityProviders =
     val readers = mutable.ArrayBuffer.empty[EntityProvider]
     val writers = mutable.ArrayBuffer.empty[EntityProvider]
     var index   = 0
     for (p, priority) <- registered do
       p match
         case r: MessageBodyReader[?] => readers += new EntityProvider(r, r.readerType, declared(p, registry, consumes = true, problem), priority, false, index)
-        case _                       =>
+        case r: AsyncMessageBodyReader[?] if waitingReaders =>
+          readers += new EntityProvider(r, r.readerType, declared(p, registry, consumes = true, problem), priority, false, index, waits = true)
+        case _ =>
       p match
         case w: MessageBodyWriter[?] => writers += new EntityProvider(w, w.writerType, declared(p, registry, consumes = false, problem), priority, false, index)
         case _                       =>

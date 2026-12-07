@@ -1,0 +1,77 @@
+# a method that resumes before it returns
+  2 turns
+  | suspended now
+  | completed now: normally
+  now -> 200 content-type=application/octet-stream content-length=28 | resumed by the method itself
+# six suspend
+  6 turns
+  | suspended value
+  | suspended response
+  | suspended null
+  | suspended mapped
+  | suspended unmapped
+  | suspended cancelled
+  value -> waiting
+  response -> waiting
+  null -> waiting
+  mapped -> waiting
+  unmapped -> waiting
+  cancelled -> waiting
+  value: suspended true, done false
+# value is resumed with a string
+  resume true, again false
+  1 turn
+  | completed value: normally
+# response is resumed with a Response
+  1 turn
+  | completed response: normally
+# null is resumed with null
+  1 turn
+  | completed null: normally
+# mapped is resumed with a NotFoundException
+  1 turn
+  | completed mapped: normally
+# unmapped is resumed with an IllegalStateException
+  1 turn
+  | completed unmapped: with IllegalStateException
+  reported: IllegalStateException: it broke
+# cancelled is cancelled, to be retried after 5 seconds
+  1 turn
+  | completed cancelled: normally
+  value -> 200 content-type=application/octet-stream content-length=7 | a value
+  response -> 201 content-type=application/octet-stream content-length=4 | made
+  null -> 204
+  mapped -> 404 content-length=0
+  unmapped -> 500 content-length=0
+  cancelled -> 503 retry-after=5 content-length=0
+  cancelled: suspended false, cancelled true, done true
+# three set a timeout of 100 ms
+  3 turns
+  | suspended timeout
+  | suspended handled
+  | suspended extended
+# 99 ms pass
+  0 timers due
+  0 turns
+# 1 ms more
+  3 timers due
+  5 turns
+  | the handler extends the timeout by 50 ms
+  | completed timeout: normally
+  | completed handled: normally
+  timeout -> 503 content-length=0
+  handled -> 200 content-type=application/octet-stream content-length=38 | the handler answered after the timeout
+  extended -> waiting
+# 50 ms more
+  1 timers due
+  2 turns
+  | the handler does nothing
+  | completed extended: normally
+  extended -> 503 content-length=0
+  resumed after its timeout: false
+# a method that throws before an answer
+  1 turn
+  | suspended throws
+  reported: IllegalStateException: thrown before an answer
+  throws -> 500 content-length=0
+  throws: done true, resumed after: false

@@ -6,7 +6,6 @@ import java.net.URI
 import scala.util.Try
 
 import com.anjunar.scalaee.reflection.{Annotation, Type}
-import com.anjunar.scalaee.rs.common.BodyOutput
 import com.anjunar.scalaee.rs.container.{ContainerRequestContext, ContainerResponseContext}
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.{ExceptionMapper, MessageBodyReader, MessageBodyWriter, Providers}
@@ -22,8 +21,11 @@ final class Outgoing(var status: Int, val headers: MultivaluedMap[String, String
   private var value: Any                      = null
   private var valueType: Type | Null          = null
   private var valueAnnotations: Seq[Annotation] = Nil
-  private var target: BodyOutput | Null       = null
+  private var target: ResponseOutput | Null   = null
   private var stream: OutputStream | Null     = null
+
+  /** The call that writes the response, whose buffer and floor the body goes to (8.5). */
+  var owner: Call | Null = null
 
   /** The entity with the type it is written as and its annotations; null for none. */
   def set(entity: Any, tpe: Type | Null, annotations: Seq[Annotation]): this.type =
@@ -89,9 +91,11 @@ final class Outgoing(var status: Int, val headers: MultivaluedMap[String, String
       case Some(t)                    => Try(MediaType.parse(t)).getOrElse(MediaType.APPLICATION_OCTET_STREAM_TYPE)
       case None                       => MediaType.APPLICATION_OCTET_STREAM_TYPE
 
-  /** The buffer the body is written to, made when first asked for. */
-  def body: BodyOutput =
-    if target == null then target = new BodyOutput()
+  /** The stream the body is written to, made when first asked for: in memory up to the deployment's threshold, then
+    * through the floor (8.5).
+    */
+  def body: ResponseOutput =
+    if target == null then target = new ResponseOutput(this)
     target.nn
 
   def entityStream: OutputStream =

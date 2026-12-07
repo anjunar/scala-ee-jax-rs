@@ -24,7 +24,10 @@ trait ChainProperties:
   def propertyNames: Seq[String]                  = properties.keys.toSeq
 
 /** One entity read through the reader interceptors and a reader. `missing` makes the side's failure where no reader
-  * takes the entity: 415 on the server, a `ProcessingException` on the client.
+  * takes the entity: 415 on the server, a `ProcessingException` on the client. A reader that waits (8.2) gives its
+  * future to [[readWaiting]] where no interceptor comes before it; behind an interceptor, which has no counterpart, it
+  * is waited for inside the interceptor's `proceed()` through `block`, which only a platform that blocks gives
+  * (C41).
   */
 final class ReaderChain(
     interceptors: Array[ReaderInterceptor],
@@ -35,7 +38,8 @@ final class ReaderChain(
     val headers: MultivaluedMap[String, String],
     var inputStream: InputStream,
     protected val properties: mutable.Map[String, Any],
-    missing: (Type, MediaType) => Throwable
+    missing: (Type, MediaType) => Throwable,
+    block: Future[Any] => Any = ReaderChain.NoBlocking
 ) extends ReaderInterceptorContext, ChainProperties:
   private var next = 0
 
@@ -53,17 +57,38 @@ final class ReaderChain(
     next = 0
     proceed()
 
+  /** Runs a chain whose reader may wait: the reader's own future where no interceptor comes before it. */
+  def readWaiting(): Future[Any] =
+    next = 0
+    if interceptors.length > 0 then Future.successful(proceed())
+    else
+      val p = chosen()
+      if p.waits then readLater(p) else Future.successful(readNow(p))
+
   def proceed(): Any =
     if next < interceptors.length then
       val i = interceptors(next)
       next += 1
       i.aroundReadFrom(this)
     else
-      val reader =
-        if known != null && (knownType eq tpe) then providers.reader(known.nn, tpe, annotations, mediaType)
-        else providers.reader(tpe, annotations, mediaType)
-      if reader == null then throw missing(tpe, mediaType)
-      reader.asInstanceOf[MessageBodyReader[Any]].readFrom(tpe, annotations, mediaType, headers, inputStream)
+      val p = chosen()
+      if p.waits then block(readLater(p)) else readNow(p)
+
+  private def chosen(): EntityProvider =
+    val c = if known != null && (knownType eq tpe) then known.nn else providers.readersFor(tpe)
+    val p = providers.chosenReader(c, tpe, annotations, mediaType)
+    if p == null then throw missing(tpe, mediaType)
+    p
+
+  private def readNow(p: EntityProvider): Any =
+    p.instance.asInstanceOf[MessageBodyReader[Any]].readFrom(tpe, annotations, mediaType, headers, inputStream)
+
+  private def readLater(p: EntityProvider): Future[Any] =
+    p.instance.asInstanceOf[AsyncMessageBodyReader[Any]].readFrom(tpe, annotations, mediaType, headers, inputStream)
+
+object ReaderChain:
+  /** Where nothing waits: the client, whose readers never do. */
+  val NoBlocking: Future[Any] => Any = _ => throw new IllegalStateException("a body reader that waits, where nothing may block")
 
 /** One entity written through the writer interceptors and a writer. A chain without a member that waits runs with
   * [[write]]; one with such a member with [[writeWaiting]], by the rule of 8.2: up to its last waiting member in the
@@ -83,7 +108,8 @@ final class WriterChain(
     var outputStream: OutputStream,
     protected val properties: mutable.Map[String, Any],
     missing: (Type, MediaType) => Throwable,
-    block: Future[Unit] => Unit
+    block: Future[Unit] => Unit,
+    hop: (() => Future[Unit]) => Future[Unit] = WriterChain.Direct
 ) extends WriterInterceptorContext, ChainProperties:
   /** The next member to run in the synchronous form. */
   private var position = 0
@@ -122,7 +148,11 @@ final class WriterChain(
         Future.unit
       else
         val w = waiting(from)
-        if w != null then w.aroundWriteTo(new WaitingView(from))
+        if w != null then
+          val view = new WaitingView(from)
+          view.caller = Thread.currentThread()
+          try w.aroundWriteTo(view)
+          finally view.caller = null
         else
           position = from + 1
           sync(from).nn.aroundWriteTo(this)
@@ -136,9 +166,16 @@ final class WriterChain(
     if writer == null then throw missing(tpe, mediaType)
     writer.asInstanceOf[MessageBodyWriter[Any]].writeTo(entity, tpe, annotations, mediaType, headers, outputStream)
 
-  /** What a waiting member at `at` sees: the chain's state, and the rest of the chain behind `proceed()`. */
+  /** What a waiting member at `at` sees: the chain's state, and the rest of the chain behind `proceed()`, which runs
+    * at once where the member calls it before it returns, and through `hop` where it calls it later, from a callback
+    * of its own (8.1).
+    */
   private final class WaitingView(at: Int) extends AsyncWriterInterceptorContext:
-    def proceed(): Future[Unit] = runWaiting(at + 1)
+    /** The thread that is calling the member; null once it has returned. */
+    @volatile var caller: Thread | Null = null
+
+    def proceed(): Future[Unit] =
+      if caller eq Thread.currentThread() then runWaiting(at + 1) else hop(() => runWaiting(at + 1))
 
     def entity: Any                                  = WriterChain.this.entity
     def entity_=(value: Any): Unit                   = WriterChain.this.entity = value
@@ -176,3 +213,6 @@ object WriterChain:
     new Members(sync, waiting, last)
 
   val NoMembers: Members = new Members(Array.empty, Array.empty, -1)
+
+  /** The rest of a chain runs where `proceed()` is called: the client, whose call ends in a `Future` (8.2). */
+  val Direct: (() => Future[Unit]) => Future[Unit] = rest => rest()

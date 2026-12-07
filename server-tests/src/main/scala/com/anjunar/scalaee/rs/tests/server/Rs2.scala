@@ -280,8 +280,5 @@ object DocResource:
 // ---------------------------------------------------------------------------------------------------------------------
 // Deployment problems of RS2 (9.4)
 
-@Provider class WaitingWriter extends AsyncWriterInterceptor:
-  def aroundWriteTo(context: AsyncWriterInterceptorContext): Future[Unit] = context.proceed()
-
 @Provider class RegistersAMapper extends DynamicFeature:
   def configure(info: ResourceInfo, context: FeatureContext): Unit = context.register(new NullMapper)

@@ -1,0 +1,135 @@
+Deployment of /: 7 resource classes, 18 resource methods
+Providers: Begin (100), Brace (100), Admit (200), EndTx (200), Shout (300), Flush (5000), ItemLoader (5000), ChangeBinder (5000), PreparingBinder (5000), RefReader (5000), CountingReader (5000), MixBegin (5000), TicketLoader (5000), MixFlush (5000), MixEnd (5000), MixCheck (6000)
+Routes
+  GET /rs3/tx/{name}  TxResource.get
+    consumes any; produces any
+    parameters: name = path 'name': String by String; tx = header 'X-Tx': String by String
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    request filters Begin (100, waits), Admit (200)
+    response filters Flush (5000, waits)
+    waits: the body, request filters (Begin), response filters (Flush)
+  GET /rs3/items/{id}  ItemResource.get
+    consumes any; produces any
+    parameters: id = path 'id': Item by ItemLoader's converter, which waits
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: parameters (id)
+  GET /rs3/items/pair/{a}/{b}  ItemResource.pair
+    consumes any; produces any
+    parameters: a = path 'a': Item by ItemLoader's converter, which waits; b = path 'b': Item by ItemLoader's converter, which waits
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: parameters (a, b)
+  GET /rs3/items  ItemResource.find
+    consumes any; produces any
+    parameters: ids = query 'ids': Seq[Item] by Seq of ItemLoader's converter, which waits; extra = query 'extra': Option[Item] by Option of ItemLoader's converter, which waits
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: parameters (ids, extra)
+  PUT /rs3/items/{id}  ItemResource.change
+    consumes any; produces any
+    parameters: change = bound by ChangeBinder: Change
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: the body
+  POST /rs3/items/{id}/prepared  ItemResource.prepare
+    consumes any; produces any
+    parameters: change = bound by PreparingBinder: Prepared
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: the body, parameters (change)
+  POST /rs3/refs  RefResource.ref
+    consumes any; produces any
+    parameters: ref = entity: Ref
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: the body, parameters (ref)
+  POST /rs3/refs/counted  RefResource.counted
+    consumes any; produces any
+    parameters: ref = entity: Ref
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    reader interceptors CountingReader (5000)
+    waits: the body, parameters (ref)
+  GET /rs3/async/{name}  AsyncResource.get
+    consumes any; produces any
+    parameters: name = path 'name': String by String; response = suspended: AsyncResponse
+    result: Unit
+    instance: one per request; call: Reflection's dispatcher
+    waits: the response, through an AsyncResponse
+  GET /rs3/write/ending/{name}  WriteResource.ending
+    consumes any; produces any
+    parameters: name = path 'name': String by String
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    writer interceptors EndTx (200, waits), Shout (300)
+    waits: writer interceptors (EndTx)
+  GET /rs3/write/braced/{name}  WriteResource.braced
+    consumes any; produces any
+    parameters: name = path 'name': String by String
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    writer interceptors Brace (100), EndTx (200, waits), Shout (300)
+    waits: writer interceptors (EndTx)
+  GET /rs3/streams/small  StreamResource.small
+    consumes any; produces any
+    result: StreamingOutput
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /rs3/streams/large  StreamResource.large
+    consumes any; produces any
+    result: StreamingOutput
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /rs3/streams/fails-early  StreamResource.failsEarly
+    consumes any; produces any
+    result: StreamingOutput
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /rs3/streams/fails-late  StreamResource.failsLate
+    consumes any; produces any
+    result: StreamingOutput
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /rs3/streams/text  StreamResource.text
+    consumes any; produces text/plain
+    result: String
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  POST /rs3/streams/upload  StreamResource.upload
+    consumes any; produces any
+    parameters: in = entity: InputStream
+    result: String
+    body: read as the client sends
+    instance: one per request; call: Reflection's dispatcher
+    waits: no
+  GET /rs3/mix/{id}  MixResource.get
+    consumes any; produces any
+    parameters: id = path 'id': Ticket by TicketLoader's converter, which waits; seen = header 'X-Seen': String by String
+    result: Future[String]
+    instance: one per request; call: Reflection's dispatcher
+    request filters MixBegin (5000, waits), MixCheck (6000)
+    response filters MixFlush (5000, waits)
+    writer interceptors MixEnd (5000, waits)
+    waits: the body, request filters (MixBegin), parameters (id), the result, a Future, response filters (MixFlush), writer interceptors (MixEnd)
+# an InputStream entity where nothing blocks
+    body: read whole first; the stream reads memory
+# a synchronous writer interceptor before one that waits, where nothing blocks
+  the writer interceptor GlobalBrace comes before GlobalEnd, which waits; it would have to wait inside its proceed(), and this platform cannot block (8.2)
+# the same, bound by name
+  WriteResource.braced: the writer interceptor Brace comes before EndTx, which waits; it would have to wait inside its proceed(), and this platform cannot block (8.2) [class WriteResource, method braced]
+# a reader interceptor before a reader that waits, where nothing blocks
+  RefResource.counted: the reader interceptor CountingReader comes before a body reader of Ref that waits; it would have to wait inside its proceed(), and this platform cannot block (8.2, C41) [class RefResource, method counted]
+# a bean's member that waits
+  ItemBean: the bean parameter's 'id' waits (path 'id'); a bean parameter is made without waiting (8.2) [class WaitingBean, method get]
+# a constructor's parameter that waits
+  WaitingConstructor.get: the constructor's parameter 'id' waits (path 'id'); a resource instance's constructor is called without waiting (8.2) [class WaitingConstructor, method get]
+# @Suspended where it does not belong
+  BadSuspended.notAsyncResponse: the parameter 'response' carries @Suspended, and its type is String, not AsyncResponse (7.5) [class BadSuspended, method notAsyncResponse]
+  BadSuspended.returns: takes a @Suspended AsyncResponse and returns String; it answers through the AsyncResponse and returns Unit (7.5) [class BadSuspended, method returns]
+  BadSuspended.two: more than one @Suspended parameter (a, b) [class BadSuspended, method two]
+# the first three where the platform blocks
+  0 problems
+  0 problems
+  0 problems

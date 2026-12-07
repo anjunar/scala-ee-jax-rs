@@ -10,9 +10,11 @@ import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.{Configuration, FeatureContext}
 import com.anjunar.scalaee.rs.ext.*
 
-// The providers of a deployment (docs/ARCHITECTURE.md 7.3, 7.4, 7.6, 9.2), sorted by what they are once, at deployment.
-// The filters and interceptors of each resource method are chosen there and kept in its plan (5.5): global ones, those
-// bound by name, and those a DynamicFeature registers for it. A request asks no map and tests no provider's type.
+// The providers of a deployment (docs/ARCHITECTURE.md 7.3, 7.4, 7.6, 8.2, 9.2), sorted by what they are once, at
+// deployment. The filters and interceptors of each resource method are chosen there and kept in its plan (5.5): global
+// ones, those bound by name, and those a DynamicFeature registers for it. Each kind is held in the array of its form,
+// the synchronous one and the one that waits, the other null at that place (C37). A request asks no map and tests no
+// provider's type.
 
 /** A filter or an interceptor as deployment holds it: its priority, its place among the registrations, and the
   * annotation classes that bind it by name (none: it is global).
@@ -20,15 +22,26 @@ import com.anjunar.scalaee.rs.ext.*
 final class ProviderMember(val instance: AnyRef, val priority: Int, val index: Int, val name: String, val bindings: Set[String])
 
 /** The filters and interceptors of one resource method, or of a response without one, each in the order it runs (7.4):
-  * request filters and interceptors by ascending priority, response filters by descending.
+  * request filters and interceptors by ascending priority, response filters by descending. A filter is at its place in
+  * the synchronous array or in the waiting one; the waiting array is null where no filter of the kind waits (8.2).
   */
 final class MethodProviders(
-    val requestFilters: Array[ContainerRequestFilter],
-    val responseFilters: Array[ContainerResponseFilter],
+    val requestFilters: Array[ContainerRequestFilter | Null],
+    val waitingRequestFilters: Array[AsyncContainerRequestFilter | Null] | Null,
+    val responseFilters: Array[ContainerResponseFilter | Null],
+    val waitingResponseFilters: Array[AsyncContainerResponseFilter | Null] | Null,
     val readerInterceptors: Array[ReaderInterceptor],
     val writing: WriterChain.Members,
     /** The members by kind, for the deployment report. */
-    val described: Seq[String]
+    val described: Seq[String],
+    /** The names of the request filters, response filters and writer interceptors that wait, for the report (9.4). */
+    val requestWaits: Seq[String] = Nil,
+    val responseWaits: Seq[String] = Nil,
+    val writerWaits: Seq[String] = Nil,
+    /** The names of the reader interceptors, which a body reader that waits would make wait (8.2, C41). */
+    val readerNames: Seq[String] = Nil,
+    /** Where a synchronous writer interceptor comes before one that waits, what says so; null where none does (8.2). */
+    val writerBlocks: String | Null = null
 ):
   def isEmpty: Boolean = requestFilters.isEmpty && responseFilters.isEmpty && readerInterceptors.isEmpty && writing.isEmpty
 
@@ -36,7 +49,11 @@ final class MethodProviders(
 final class ServerProviders(
     val entities: EntityProviders,
     /** `@PreMatching` request filters, by ascending priority; global (7.4). */
-    val preMatching: Array[ContainerRequestFilter],
+    val preMatching: Array[ContainerRequestFilter | Null],
+    /** Those of them that wait, at their places; null where none does (8.2). */
+    val preMatchingWaiting: Array[AsyncContainerRequestFilter | Null] | Null,
+    /** The names of those that wait, for the report. */
+    val preMatchingWaits: Seq[String],
     requestFilters: Vector[ProviderMember],
     responseFilters: Vector[ProviderMember],
     readerInterceptors: Vector[ProviderMember],
@@ -82,13 +99,29 @@ final class ServerProviders(
     val resp = pick(responseFilters, ServerProviders.ResponseFilter).sortBy(m => (-m.priority, m.index))
     val rd   = pick(readerInterceptors, ServerProviders.ReaderInterceptor).sortBy(m => (m.priority, m.index))
     val wr   = pick(writerInterceptors, ServerProviders.WriterInterceptor).sortBy(m => (m.priority, m.index))
-    def names(what: String, ms: Vector[ProviderMember]): Seq[String] = if ms.isEmpty then Nil else Seq(s"$what ${ms.map(m => s"${m.name} (${m.priority})").mkString(", ")}")
+    def names(what: String, ms: Vector[ProviderMember]): Seq[String] =
+      if ms.isEmpty then Nil else Seq(s"$what ${ms.map(m => s"${m.name} (${m.priority}${if ServerProviders.waits(m.instance) then ", waits" else ""})").mkString(", ")}")
+    val (reqSync, reqWaiting)   = ServerProviders.requestForms(req.map(_.instance))
+    val (respSync, respWaiting) = ServerProviders.responseForms(resp.map(_.instance))
+    def waiting(ms: Vector[ProviderMember]): Seq[String] = ms.filter(m => ServerProviders.waits(m.instance)).map(_.name)
+    val lastWaiting = wr.lastIndexWhere(m => ServerProviders.waits(m.instance))
+    val before      = if lastWaiting < 0 then Vector.empty else wr.take(lastWaiting).filterNot(m => ServerProviders.waits(m.instance))
+    val blocks =
+      if before.isEmpty then null
+      else s"the writer interceptor${if before.size > 1 then "s" else ""} ${before.map(_.name).mkString(", ")} come${if before.size == 1 then "s" else ""} before ${wr(lastWaiting).name}, which waits"
     new MethodProviders(
-      req.map(_.instance.asInstanceOf[ContainerRequestFilter]).toArray,
-      resp.map(_.instance.asInstanceOf[ContainerResponseFilter]).toArray,
+      reqSync,
+      reqWaiting,
+      respSync,
+      respWaiting,
       rd.map(_.instance.asInstanceOf[ReaderInterceptor]).toArray,
       if wr.isEmpty then WriterChain.NoMembers else WriterChain.members(wr.map(_.instance)),
-      names("request filters", req) ++ names("response filters", resp) ++ names("reader interceptors", rd) ++ names("writer interceptors", wr)
+      names("request filters", req) ++ names("response filters", resp) ++ names("reader interceptors", rd) ++ names("writer interceptors", wr),
+      waiting(req),
+      waiting(resp),
+      waiting(wr),
+      rd.map(_.name),
+      blocks
     )
 
   /** The mapper of the nearest class (7.6); null where none maps the exception. */
@@ -114,22 +147,59 @@ object ServerProviders:
   def bindingsOf(annotations: Seq[Annotation]): Set[String] =
     annotations.filter(_.metaAnnotations.exists(_.instance.exists(_.isInstanceOf[NameBinding]))).map(_.annotationType.value).toSet
 
-  /** The kinds of filter and interceptor a component is, as the constants above; a component may be several. */
+  /** The kinds of filter and interceptor a component is, as the constants above, in either form; a component may be
+    * several.
+    */
   def kinds(component: AnyRef): Seq[Int] =
     val out = mutable.ArrayBuffer.empty[Int]
     component match
-      case _: ContainerRequestFilter => out += RequestFilter
-      case _                         =>
+      case _: ContainerRequestFilter | _: AsyncContainerRequestFilter => out += RequestFilter
+      case _                                                          =>
     component match
-      case _: ContainerResponseFilter => out += ResponseFilter
-      case _                          =>
+      case _: ContainerResponseFilter | _: AsyncContainerResponseFilter => out += ResponseFilter
+      case _                                                            =>
     component match
       case _: ReaderInterceptor => out += ReaderInterceptor
       case _                    =>
     component match
-      case _: WriterInterceptor => out += WriterInterceptor
-      case _                    =>
+      case _: WriterInterceptor | _: AsyncWriterInterceptor => out += WriterInterceptor
+      case _                                                =>
     out.toSeq
+
+  /** Whether a filter or interceptor is one that waits (8.2); a provider of both forms of a kind is taken as the one
+    * that waits, the form for platforms that cannot block.
+    */
+  def waits(component: AnyRef): Boolean = component match
+    case _: AsyncContainerRequestFilter | _: AsyncContainerResponseFilter | _: AsyncWriterInterceptor => true
+    case _                                                                                            => false
+
+  /** Request filters, in their order, split into the two forms; the waiting array null where none waits. */
+  def requestForms(filters: Seq[AnyRef]): (Array[ContainerRequestFilter | Null], Array[AsyncContainerRequestFilter | Null] | Null) =
+    val sync    = new Array[ContainerRequestFilter | Null](filters.size)
+    val waiting = new Array[AsyncContainerRequestFilter | Null](filters.size)
+    var any     = false
+    for (f, i) <- filters.zipWithIndex do
+      f match
+        case a: AsyncContainerRequestFilter =>
+          waiting(i) = a
+          any = true
+        case s: ContainerRequestFilter => sync(i) = s
+        case other                     => throw new IllegalArgumentException(s"${other.getClass.getName} is not a request filter")
+    (sync, if any then waiting else null)
+
+  /** Response filters, in their order, split into the two forms; the waiting array null where none waits. */
+  def responseForms(filters: Seq[AnyRef]): (Array[ContainerResponseFilter | Null], Array[AsyncContainerResponseFilter | Null] | Null) =
+    val sync    = new Array[ContainerResponseFilter | Null](filters.size)
+    val waiting = new Array[AsyncContainerResponseFilter | Null](filters.size)
+    var any     = false
+    for (f, i) <- filters.zipWithIndex do
+      f match
+        case a: AsyncContainerResponseFilter =>
+          waiting(i) = a
+          any = true
+        case s: ContainerResponseFilter => sync(i) = s
+        case other                      => throw new IllegalArgumentException(s"${other.getClass.getName} is not a response filter")
+    (sync, if any then waiting else null)
 
   /** Exception mappers ordered so that a subclass's mapper comes before its superclass's (7.6): by how many of the other
     * mappers' classes are superclasses of its own, the most first; then by priority, then by registration. Ordered once,

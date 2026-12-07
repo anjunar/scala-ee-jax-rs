@@ -1,0 +1,62 @@
+package com.anjunar.scalaee.rs.ext
+
+import java.io.InputStream
+
+import scala.concurrent.Future
+
+import com.anjunar.scalaee.reflection.{Annotation, Type}
+import com.anjunar.scalaee.rs.container.ResourceInfo
+import com.anjunar.scalaee.rs.core.{HttpHeaders, MediaType, SecurityContext, UriInfo}
+import com.anjunar.scalaee.rs.model.ResourceParameter
+
+// Parameter binders (docs/ARCHITECTURE.md 7.2, 10.7): this project's addition to Jakarta REST, in the role of
+// RESTEasy's ContextInjector. A binder supplies a parameter from the request as a whole, where one converted string is
+// not enough: a loaded entity and the body read into it, a prepared change.
+
+/** Supplies a parameter of type `T` from the whole request (7.2, 10.7). A binder is a provider; at deployment each
+  * parameter is offered to the binders by priority before its annotations are read for a source, and the first that
+  * [[binds]] it binds it at every request. `@Context`, `@BeanParam` and `@Suspended` parameters are not offered.
+  * An exception is answered as one the resource method threw (7.6).
+  */
+trait ParameterBinder[T]:
+  /** Whether this binder supplies a parameter of this type with these annotations; asked once, at deployment. */
+  def binds(tpe: Type, annotations: Seq[Annotation]): Boolean
+
+  def bind(context: BindingContext): T
+
+/** The counterpart of [[ParameterBinder]] that waits (8.2): load the target, read the body, prepare the change. */
+trait AsyncParameterBinder[T]:
+  def binds(tpe: Type, annotations: Seq[Annotation]): Boolean
+
+  def bind(context: BindingContext): Future[T]
+
+/** What a binder sees: the parameter, the matched resource method, the request with its body read whole (8.5). */
+trait BindingContext:
+  /** The parameter to bind: its name, its type, its annotations; a `@PathParam` on it names the variable it reads. */
+  def parameter: ResourceParameter
+
+  def resourceInfo: ResourceInfo
+
+  /** The path with the template's values, the query. */
+  def uriInfo: UriInfo
+
+  def headers: HttpHeaders
+
+  def securityContext: SecurityContext
+
+  /** The body's media type, where the request names one. */
+  def mediaType: Option[MediaType]
+
+  def hasEntity: Boolean
+
+  /** The body's bytes, whole; empty without one. */
+  def entity: Array[Byte]
+
+  /** The body as a stream over memory. */
+  def entityStream: InputStream
+
+  /** The application's providers, to read the body with a reader. */
+  def providers: Providers
+
+  /** The request's properties, as its filters set them. */
+  def property(name: String): Option[Any]

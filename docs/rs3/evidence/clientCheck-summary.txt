@@ -1,0 +1,9 @@
+Scala EE JAX-RS client conformance: the client against client-tests/server.mjs on five hosts, its log per scenario compared with client-tests/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+jvm: 19 scenarios (6 with per-platform golden files), 162 lines, identical to the golden files
+js-javascript: 19 scenarios (6 with per-platform golden files), 159 lines, identical to the golden files
+js-wasm: 19 scenarios (6 with per-platform golden files), 161 lines, identical to the golden files
+native-image: 19 scenarios (6 with per-platform golden files), 162 lines, identical to the golden files
+browser: 19 scenarios (6 with per-platform golden files), 159 lines, identical to the golden files
+raw output identical to the JVM's: native-image (the [per-platform] scenarios differ by design)
+result: PASS

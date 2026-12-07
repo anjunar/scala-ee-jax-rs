@@ -1,5 +1,6 @@
 package com.anjunar.scalaee.rs.runtime.spi
 
+import java.io.{InputStream, OutputStream}
 import java.net.URI
 
 import scala.concurrent.Future
@@ -41,6 +42,17 @@ trait RestExchange:
     */
   def execute(task: () => Unit): Unit
 
+  /** Waits where the request stands until `future` completes, and gives its value or throws its failure (8.2): only
+    * where `canBlock`. While it waits, the request's queued turns run, so that what it waits for can complete (8.1,
+    * C40).
+    */
+  def block[T](future: Future[T]): T
+
+  /** Runs `task` in a turn of the request's own after `millis`, unless the function it returns cancels it first: an
+    * `AsyncResponse`'s timeout (7.5).
+    */
+  def schedule(millis: Long, task: () => Unit): () => Unit
+
   /** What the floor carries beside the request: its own request object, the security seam. */
   def attribute[T](key: ExchangeKey[T]): Option[T]
 
@@ -57,11 +69,24 @@ trait RequestBody:
   /** The body's bytes, once it has arrived; a failed future where it exceeds the limit (413) or the connection fails. */
   def bytes: Future[Array[Byte]]
 
-/** Where the response goes. RS1 writes a response once, whole: the status, the headers, the body. A stream for bodies
-  * beyond the buffer, and a failure after the response is committed, come with RS3 (8.5).
+  /** The body as the client sends it, for an `InputStream` parameter (8.5): only where `canBlock`, a read waiting for
+    * what has not arrived. Asked instead of `bytes`, never with it.
+    */
+  def stream: InputStream
+
+/** Where the response goes (8.5): whole, with `send`; or committed with `open` and written through its stream, which
+  * `close` ends, where the body outgrows the runtime's buffer. Either is called once.
   */
 trait ResponseSink:
   def send(status: Int, headers: Seq[(String, String)], body: Array[Byte]): Unit
+
+  /** Commits the status and the headers; the body follows through the stream. */
+  def open(status: Int, headers: Seq[(String, String)]): OutputStream
+
+  /** Fails a response that was opened and cannot be completed (a writer that failed after the commit): the floor ends
+    * it so that the client sees it incomplete, by closing the connection.
+    */
+  def abort(cause: Throwable): Unit
 
 /** A key of what the floor carries (9.5); compared by identity. */
 final class ExchangeKey[T](val name: String):

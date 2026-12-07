@@ -1,9 +1,10 @@
 # Scala EE JAX-RS
 
 Jakarta REST for Scala 3 on the JVM, in a GraalVM native image and on Scala.js (JavaScript and WebAssembly), built on
-Scala EE Reflection instead of runtime reflection. The client came first; the server's runtime has its first two
-phases, RS1 and RS2: resource classes, matching, parameters and results, then providers, filters, interceptors,
-exception mappers and negotiation, on an in-memory floor, without a servlet container yet.
+Scala EE Reflection instead of runtime reflection. The client came first; the server's runtime has its first three
+phases, RS1 to RS3: resource classes, matching, parameters and results; providers, filters, interceptors, exception
+mappers and negotiation; then providers and results that wait, `AsyncResponse`, parameter binders and streamed bodies,
+on an in-memory floor, without a servlet container yet.
 The design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Status: 1.0.0-SNAPSHOT, published to the local Ivy repository only (not on Maven Central). MIT licence.
@@ -83,7 +84,9 @@ println(app.report)                                      // the routes, their pa
 
 Providers are found the same way, `@Provider` classes beside the resources, or listed, or registered by an
 `Application` or a `Feature`; the report lists each route's filters and interceptors with their priorities, and the
-filters no method binds. The servlet adapter and CDI's module come with RS4; until then the in-memory floor is how the
+filters no method binds, and which stages of each route may wait. A provider that waits implements the `Async` form of
+its trait and returns a `Future`; `.blocking(false)` tells the deployment that the platform cannot block, so that a
+synchronous interceptor before one that waits is a problem there. The servlet adapter and CDI's module come with RS4; until then the in-memory floor is how the
 runtime is run.
 
 ## Checking
@@ -98,7 +101,9 @@ WebAssembly) and in headless Chromium, and compares each host's log with `client
 GraalVM's `native-image` (or `SCALA_EE_SKIP_NATIVE_IMAGE=1`) and Playwright from `../scalajs-ui`
 (or `SCALA_EE_PLAYWRIGHT_HOME`). `serverCheck` runs `server-tests` on the in-memory floor on HotSpot, as a native
 image and on Node.js (JavaScript and WebAssembly) and compares each log with `server-tests/golden/`; its matching
-sections are experiment 5's corpus. `node server-tests/bench.mjs <fullLinkJS main.js>` measures B-RS3 and B-RS5.
+sections are experiment 5's corpus. `node server-tests/bench.mjs <fullLinkJS main.js>` measures B-RS3 and B-RS5;
+`server-tests/bench-rs4.ps1 -Older <RS2's tree>` measures B-RS4 against RS2's runtime on four targets, and
+`node server-tests/bench-rs4-summary.mjs` makes its table.
 `spikes/resteasy-compare` sends RS2's requests to RESTEasy 7.0.5 and compares the answers with the golden files (its
 README).
 
