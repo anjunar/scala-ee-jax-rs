@@ -1,0 +1,7 @@
+# 3.7.1: the request URI is normalized by RFC 3986 6.2.2 before matching
+0001 GET /n/%7Ea -> 200 N.tilde application/octet-stream
+0002 GET /n/%7ea -> 200 N.tilde application/octet-stream
+0003 GET /n/~a -> 200 N.tilde application/octet-stream
+0004 GET /n/./x -> 200 N.byId {id=x} application/octet-stream
+0005 GET /n/a/../x -> 200 N.byId {id=x} application/octet-stream
+the tree answers as the reference: 5 of 5

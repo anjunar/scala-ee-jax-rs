@@ -1,19 +1,24 @@
 package com.anjunar.scalaee.rs.rs0.server
 
 import scala.collection.mutable
+import scala.concurrent.{ExecutionContext, Future}
 import scala.reflect.ClassTag
+import scala.util.{Failure, Success}
 import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.json.*
-import com.anjunar.scalaee.json.mapper.{JsonMapper, WriteOptions}
+import com.anjunar.scalaee.json.mapper.{JsonMapper, View, WriteOptions}
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.rs0.api.*
 import com.anjunar.scalaee.rs.rs0.common.*
 
-// RS0's server side, reduced to what experiments 1 and 2 use (ARCHITECTURE.md 5 to 7, 9.5): the resource model built
-// from Reflection's registry, a one-stage matcher, converted parameters, filters with name binding, exception mappers
-// and JSON entities through the mapper, behind an in-memory call. Everything is synchronous: stages that wait are
-// experiment 4 and belong to RS0's second part.
+// RS0's server side, reduced to what experiments 1, 2, 3 and 7 use (ARCHITECTURE.md 5 to 7, 9.5): the resource model
+// built from Reflection's registry, a one-stage matcher, converted parameters, filters with name binding, exception
+// mappers and JSON entities through the mapper, behind an in-memory call. The stages are synchronous; waiting stages are
+// experiment 4's own runtime. Experiment 7 adds the seams of a module that supplies parameters and views (Glue);
+// experiment 3 those of a CDI module: where instances come from, what calls a resource method, and a `Future` result
+// that ends the turn, after which the request goes on in a turn the floor starts. Without a glue the server behaves as
+// experiments 1 and 2 saw it.
 
 enum ParameterSource:
   case Path, Query, Header, Entity, Bean
@@ -43,18 +48,25 @@ final class ResourceMethod(
     val bound = if bindings.isEmpty then "" else s" bound ${bindings.toSeq.sorted.map(_.split('/').last.stripSuffix("#")).mkString(",")}"
     s"$httpMethod ${template.template} -> ${resource.name}.${method.name}(${parameters.map(_.show).mkString(", ")}): ${method.returnType.show}$media$bound"
 
-final class ResourceModel(val methods: Vector[ResourceMethod], val problems: Vector[String])
+/** `problemsByClass`: the same problems by the symbol of the resource class they belong to, for a module that reports
+  * them on the class's bean (experiment 3, 12.3).
+  */
+final class ResourceModel(val methods: Vector[ResourceMethod], val problems: Vector[String], val problemsByClass: Map[String, Vector[String]] = Map.empty):
+  def problemsOf(resource: ClassDescriptor[?]): Vector[String] = problemsByClass.getOrElse(resource.id.value, Vector.empty)
 
 object ResourceModel:
-  def build(registry: ClassRegistry): ResourceModel =
+  /** `classes` chooses the resource classes of one deployment among those the registry has (9.2); all by default. */
+  def build(registry: ClassRegistry, classes: ClassDescriptor[?] => Boolean = _ => true): ResourceModel =
     val problems = mutable.ArrayBuffer.empty[String]
-    val roots = registry.annotatedWith[Path].filter(d => d.kind == ClassKind.Class && !d.modifiers.isAbstract).sortBy(_.fullName)
+    val byClass  = mutable.LinkedHashMap.empty[String, Vector[String]]
+    val roots = registry.annotatedWith[Path].filter(d => d.kind == ClassKind.Class && !d.modifiers.isAbstract && classes(d)).sortBy(_.fullName)
     val methods = roots.flatMap { d =>
+      val before        = problems.size
       val classPath     = d.annotation[Path].fold("")(_.value)
       val classProduces = d.annotation[Produces].fold(Seq.empty[String])(_.value)
       val classConsumes = d.annotation[Consumes].fold(Seq.empty[String])(_.value)
       val classBindings = bindings(d.annotations)
-      d.methods.sortBy(m => (m.name, m.parameters.size)).flatMap { m =>
+      val found = d.methods.sortBy(m => (m.name, m.parameters.size)).flatMap { m =>
         val read = Annotated.read(m)
         val own  = read.method
         Annotated.httpMethod(own) match
@@ -74,8 +86,10 @@ object ResourceModel:
             problems += s"${d.name}.${m.name}: more than one HTTP method (${several.mkString(", ")})"
             None
       }
+      if problems.size > before then byClass(d.id.value) = problems.drop(before).toVector
+      found
     }
-    new ResourceModel(methods.toVector, problems.toVector)
+    new ResourceModel(methods.toVector, problems.toVector, byClass.toMap)
 
   /** The name-binding annotations among these: those whose class carries `@NameBinding`. */
   def bindings(annotations: Seq[Annotation]): Set[String] =
@@ -133,16 +147,72 @@ trait ContainerResponseFilter:
 trait ExceptionMapper[E <: Throwable](using val exceptionClass: ClassTag[E]):
   def toResponse(exception: E): Result
 
+/** A parameter's value from the request as a whole (7.2, 10.7): a converter over one string, a binder, a body reader.
+  * Chosen at deployment.
+  */
+trait ParameterSupplier:
+  /** For the deployment report. */
+  def describe: String
+  def supply(context: RequestContext, variables: Map[String, String]): Any
+
+/** The resource instance of one request (9.3), from stage 4 to stage 11 (7.1). */
+trait Lease:
+  def instance: Any
+  def release(): Unit
+
+/** What calls a resource method at stage 7 (7.1): Reflection's dispatcher, or CDI's invoker (12.3). */
+trait Caller:
+  /** For the deployment report. */
+  def describe: String
+  def call(instance: Any, arguments: Seq[Any]): Any
+
+/** The seams experiment 7 needs of a module such as `scala-ee-jax-rs-json-mapper` (12.4): parameters it supplies,
+  * chosen at deployment; the view a resource method's entities are read and written with; a step right before the
+  * writer, after the response filters. Experiment 3 adds those of `scala-ee-jax-rs-cdi` (9.3, 12.3): the instances of
+  * providers and resource classes, and the call. `Glue.none` leaves everything to the server's own rules.
+  */
+trait Glue:
+  /** At deployment (9.3): a provider's one instance; null, and the server makes it through its constructor. */
+  def provider(descriptor: ClassDescriptor[?]): AnyRef | Null = null
+
+  /** At stage 4 of a request (7.1, 9.3): the resource instance, released at stage 11; null, and the server makes one
+    * through the class's constructor and releases nothing.
+    */
+  def lease(method: ResourceMethod): Lease | Null = null
+
+  /** At deployment: what calls this method at stage 7; null for Reflection's dispatcher. */
+  def caller(method: ResourceMethod): Caller | Null = null
+
+  /** At stage 1, once the request's context is made. */
+  def entered(context: RequestContext): Unit = ()
+
+  /** At deployment, once the model and the suppliers are made: the module's own problems (9.4). */
+  def deploy(application: RestApplication): Seq[String] = Nil
+
+  /** At deployment: what supplies this parameter, or null for the server's own rules. */
+  def supplier(method: ResourceMethod, parameter: ResourceParameter): ParameterSupplier | Null = null
+
+  /** The view this method's entities are written with; null for everything. */
+  def view(method: ResourceMethod): View[?] | Null = null
+
+  /** Right before the mapper writes the response's entity. */
+  def beforeWrite(context: RequestContext, response: ResponseContext): Unit = ()
+
+object Glue:
+  val none: Glue = new Glue {}
+
 /** A deployed application behind the in-memory seam (9.5): `call` is one request. */
-final class RestApplication(registry: ClassRegistry, mapper: JsonMapper):
-  val model: ResourceModel = ResourceModel.build(registry)
+final class RestApplication(registry: ClassRegistry, mapper: JsonMapper, glue: Glue = Glue.none, classes: ClassDescriptor[?] => Boolean = _ => true):
+  val model: ResourceModel = ResourceModel.build(registry, classes)
   val notes: mutable.ArrayBuffer[String] = mutable.ArrayBuffer.empty
 
   private final class Bound[P](val provider: P, val priority: Int, val bindings: Set[String], val descriptor: ClassDescriptor[?])
 
   private val providers: Seq[Bound[Any]] =
     registry.annotatedWith[Provider].filter(_.kind == ClassKind.Class).sortBy(_.fullName).flatMap { d =>
-      d.primaryConstructor.map(c => new Bound[Any](c.newInstance(), d.annotation[Priority].fold(5000)(_.value), ResourceModel.bindings(d.annotations), d))
+      val made              = glue.provider(d)
+      val instance: Option[Any] = if made != null then Some(made) else d.primaryConstructor.map(c => c.newInstance())
+      instance.map(p => new Bound[Any](p, d.annotation[Priority].fold(5000)(_.value), ResourceModel.bindings(d.annotations), d))
     }
 
   private val requestFilters  = providers.filter(_.provider.isInstanceOf[ContainerRequestFilter]).sortBy(_.priority)
@@ -166,20 +236,93 @@ final class RestApplication(registry: ClassRegistry, mapper: JsonMapper):
 
   def providerNames: Seq[String] = providers.map(b => s"${b.descriptor.name} priority ${b.priority}${if b.bindings.isEmpty then "" else " bound"}")
 
+  /** The glue's suppliers, per resource method one per parameter, null where the server's own rules apply. */
+  private val suppliers: java.util.IdentityHashMap[ResourceMethod, Vector[ParameterSupplier | Null]] =
+    val map = new java.util.IdentityHashMap[ResourceMethod, Vector[ParameterSupplier | Null]]()
+    model.methods.foreach(m => map.put(m, m.parameters.map(p => glue.supplier(m, p))))
+    map
+
+  /** What supplies a parameter, for the deployment report: the glue's supplier, or the server's own rule. */
+  def supplierOf(method: ResourceMethod, index: Int): String =
+    val s = suppliers.get(method)(index)
+    if s == null then "the server's own rules" else s.nn.describe
+
+  /** The glue's callers, one per resource method, null where Reflection's dispatcher calls it. */
+  private val callers: java.util.IdentityHashMap[ResourceMethod, Caller | Null] =
+    val map = new java.util.IdentityHashMap[ResourceMethod, Caller | Null]()
+    model.methods.foreach(m => map.put(m, glue.caller(m)))
+    map
+
+  /** What calls a resource method, for the deployment report. */
+  def callerOf(method: ResourceMethod): String =
+    val c = callers.get(method)
+    if c == null then "Reflection's dispatcher" else c.nn.describe
+
+  /** The deployment's problems beyond the model's (9.4): a path, query or header parameter whose type neither the
+    * server's converters nor the glue supply; then the glue's own.
+    */
+  val deploymentProblems: Vector[String] =
+    val unsupplied = for
+      m      <- model.methods
+      (p, i) <- m.parameters.zipWithIndex
+      if suppliers.get(m)(i) == null && p.source != ParameterSource.Entity && p.source != ParameterSource.Bean && !Convert.supports(p.tpe)
+    yield s"${m.resource.name}.${m.method.name}: the ${p.source.toString.toLowerCase} parameter '${p.name}' is a ${p.tpe.show}, which no converter supplies"
+    unsupplied ++ glue.deploy(this)
+
+  /** One request, answered in the caller's turn; a request whose `Future` result is not complete needs `handle`. */
   def call(request: RsRequest): RsResponse =
+    var answer: RsResponse | Null = null
+    handle(request, task => task())(r => answer = r)
+    if answer == null then
+      throw new IllegalStateException(s"${request.method} ${request.uri} waits for a Future that is not complete: handle it on a floor")
+    answer.nn
+
+  /** One request (9.5). A `Future` result that is not complete ends the turn (8.2): when it completes, stages 8 to 11
+    * run in a turn that `execute` starts on the request's execution (8.1), never in the callback of whoever completed
+    * it. `done` receives the response once it is written, after which the instance is released (stage 11).
+    */
+  def handle(request: RsRequest, execute: (() => Unit) => Unit)(done: RsResponse => Unit): Unit =
     val uri     = new java.net.URI(request.uri)
     val raw     = uri.getRawPath
     // A trailing slash matches as the path without it does (Spec 3.7.2: the final group may be '/').
     val context = new RequestContext(request, if raw.length > 1 && raw.endsWith("/") then raw.dropRight(1) else raw, Uris.parseQuery(uri.getRawQuery))
-    val result =
-      try process(context)
+    glue.entered(context)
+    val held = new Held
+    def complete(result: Result): Unit =
+      val response =
+        try respond(context, result)
+        finally held.release()
+      done(response)
+    val outcome =
+      try process(context, held)
       catch case NonFatal(e) => mapped(e)
-    respond(context, result)
+    outcome match
+      case waiting: Future[?] =>
+        waiting.onComplete { r =>
+          execute { () =>
+            val result =
+              try
+                r match
+                  case Success(v) => toResult(context.matched.nn, v)
+                  case Failure(e) => throw e
+              catch case NonFatal(e) => mapped(e)
+            complete(result)
+          }
+        }(using ExecutionContext.parasitic)
+      case result: Result => complete(result)
+
+  /** A request's resource instance once stage 4 has made it, released at stage 11 (7.1). */
+  private final class Held:
+    var lease: Lease | Null = null
+    def release(): Unit =
+      val l = lease
+      lease = null
+      if l != null then l.release()
 
   private def applies(b: Bound[Any], context: RequestContext): Boolean =
     b.bindings.isEmpty || (context.matched != null && b.bindings.subsetOf(context.matched.nn.bindings))
 
-  private def process(context: RequestContext): Result =
+  private def process(context: RequestContext, held: Held): Result | Future[?] =
     val request  = context.request
     val byPath   = model.methods.flatMap(m => m.template.matches(context.path).map(m -> _)).sortBy(_._1.template.sortKey)
     if byPath.isEmpty then throw new RestException(404, "no resource for " + context.path)
@@ -200,15 +343,38 @@ final class RestApplication(registry: ClassRegistry, mapper: JsonMapper):
     for b <- requestFilters if context.aborted == null && applies(b, context) do b.provider.asInstanceOf[ContainerRequestFilter].filter(context)
     if context.aborted != null then return context.aborted.nn
 
-    val arguments = method.parameters.map(argument(_, context, variables))
-    val instance  = method.resource.primaryConstructor.getOrElse(throw new RestException(500, "no constructor")).newInstance()
-    val value     = method.method.asInstanceOf[Method[Any]].invoke(instance, arguments*)
+    // Stage 4: the resource instance (9.3), before the parameters.
+    val lease = glue.lease(method)
+    held.lease = lease
+    val instance =
+      if lease != null then lease.instance
+      else method.resource.primaryConstructor.getOrElse(throw new RestException(500, "no constructor")).newInstance()
+    val supplied  = suppliers.get(method)
+    val arguments = method.parameters.indices.map { i =>
+      val s = supplied(i)
+      if s == null then argument(method.parameters(i), context, variables) else s.nn.supply(context, variables)
+    }
+    // Stage 7: through the glue's caller, else Reflection's dispatcher.
+    val caller = callers.get(method)
+    val value  = if caller == null then method.method.asInstanceOf[Method[Any]].invoke(instance, arguments*) else caller.nn.call(instance, arguments)
     value match
-      case r: Result                                       => r
-      case _ if Types.is(method.method.returnType, Types.UnitSym) => Result.status(204)
-      case None                                            => Result.status(204)
-      case Some(v)                                         => new Result(200, v, method.method.returnType.typeArguments.head, Nil)
-      case v                                               => new Result(200, v, method.method.returnType, Nil)
+      case f: Future[?] if Types.is(method.method.returnType, Types.FutureSym) =>
+        f.value match
+          case Some(Success(v)) => toResult(method, v)
+          case Some(Failure(e)) => throw e
+          case None             => f
+      case v => toResult(method, v)
+
+  /** Stage 8: the result becomes a response (7.5); a `Future`'s value as a value of its type argument. */
+  private def toResult(method: ResourceMethod, value: Any): Result =
+    val declared = method.method.returnType
+    val tpe      = if Types.is(declared, Types.FutureSym) then declared.typeArguments.head else declared
+    value match
+      case r: Result                        => r
+      case _ if Types.is(tpe, Types.UnitSym) => Result.status(204)
+      case None                             => Result.status(204)
+      case Some(v)                          => new Result(200, v, tpe.typeArguments.head, Nil)
+      case v                                => new Result(200, v, tpe, Nil)
 
   private def argument(p: ResourceParameter, context: RequestContext, variables: Map[String, String]): Any =
     def converted(raw: Seq[String], status: Int): Any =
@@ -245,9 +411,14 @@ final class RestApplication(registry: ClassRegistry, mapper: JsonMapper):
       case null      => ""
       case s: String => s
       case j: Json   => j.render
-      case other     => mapper.write(other, response.entityType.nn, null, WriteOptions.default).render
+      case other =>
+        glue.beforeWrite(context, response)
+        val view = if context.matched == null then null else glue.view(context.matched.nn)
+        mapper.write(other, response.entityType.nn, view, WriteOptions.default).render
     val produced =
       if body.isEmpty then Nil
+      // A type the result or a mapper set is kept (a problem document's, for one).
+      else if response.headers.exists((n, _) => n.equalsIgnoreCase("Content-Type")) then Nil
       else if response.entity.isInstanceOf[String] then Seq("Content-Type" -> "text/plain")
       else if response.entity.isInstanceOf[Json] then Seq("Content-Type" -> "application/json")
       else Seq("Content-Type" -> Option(context.matched).flatMap(_.nn.produces.headOption).getOrElse("application/json"))

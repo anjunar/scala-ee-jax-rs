@@ -1,0 +1,31 @@
+# 7.1, 8.2: a waiting request filter between two that do not, a waiting response filter, abortWith after a wait
+A arrives: GET /filters/5
+A.1 [A] request filter Auth
+A.1 [A] request filter Tx: begin A pending
+A.1 [A] waits: request filter Tx
+the database answers 'begin A'
+A.2 [A] continues after request filter Tx
+A.2 [A] request filter Audit
+A.2 [A] resource instance created
+A.2 [A] converter of id: 5
+A.2 [A] resource method ping(5)
+A.2 [A] response filter Flush: flush A pending
+A.2 [A] waits: response filter Flush
+the database answers 'flush A'
+A.3 [A] continues after response filter Flush
+A.3 [A] response filter Stamp
+A.3 [A] body writer text/plain
+A.3 [A] resource instance released
+A.3 [A] response 200 text/plain {X-Stamp: A} 'pong 5'
+A.3 [A] request context destroyed: bean of A destroyed
+B arrives: GET /gate/6
+B.1 [B] request filter Gate: token B pending
+B.1 [B] waits: request filter Gate
+the database answers 'token B'
+B.2 [B] continues after request filter Gate
+B.2 [B] response filter Stamp
+B.2 [B] body writer text/plain
+B.2 [B] response 403 text/plain {X-Stamp: B} 'no entry'
+B.2 [B] request context destroyed: bean of B destroyed
+turns: A 3, B 2; request beans made: A, B; destroyed: A, B
+lines whose code saw another request's bean or none: 0; bound between turns: nothing

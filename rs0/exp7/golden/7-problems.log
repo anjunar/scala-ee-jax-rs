@@ -1,0 +1,22 @@
+POST /posts [Content-Type: application/json] {"title":5,"tags":["a",null],"text":"ok"}
+  -> 400 [Content-Type: application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","errors":[{"path":["title"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}},{"path":["tags",1],"code":"null-not-allowed","message":"null for a property that is not optional","parameters":{}}]}
+  events: prepare before the binder; prepared: 2 problems, 0 notes, 0 changes
+  the frontend reads: type /problems/validation-failed, message "expected a string, found a number", field errors at /title, 1 dropped
+POST /posts [Content-Type: application/json] {"title":5,"tags":["a",null],"text":"ok"}
+  -> 400 [Content-Type: application/json] [{"path":["title"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}},{"path":["tags",1],"code":"null-not-allowed","message":"null for a property that is not optional","parameters":{}}]
+  events: prepare before the binder; prepared: 2 problems, 0 notes, 0 changes
+  the frontend reads: type about:blank, message "Service answered 400", no field errors
+POST /posts [Content-Type: application/json] {"title":
+  -> 400 [Content-Type: application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","errors":[{"path":[],"code":"syntax","message":"unexpected end of input at line 1, column 10","parameters":{"column":10,"line":1}}]}
+  the frontend reads: type /problems/validation-failed, message "unexpected end of input at line 1, column 10", field errors at /
+POST /posts [Content-Type: application/json] {"title":
+  -> 400 [Content-Type: application/json] [{"path":[],"code":"syntax","message":"unexpected end of input at line 1, column 10","parameters":{"column":10,"line":1}}]
+  the frontend reads: type about:blank, message "Service answered 400", no field errors
+POST /posts [Content-Type: application/json] [1,2]
+  -> 400 [Content-Type: application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","errors":[{"path":[],"code":"type-mismatch","message":"expected an object, found an array","parameters":{}}]}
+  events: prepare before the binder; prepared: 1 problems, 0 notes, 0 changes
+  the frontend reads: type /problems/validation-failed, message "expected an object, found an array", field errors at /
+POST /posts [Content-Type: application/json] [1,2]
+  -> 400 [Content-Type: application/json] [{"path":[],"code":"type-mismatch","message":"expected an object, found an array","parameters":{}}]
+  events: prepare before the binder; prepared: 1 problems, 0 notes, 0 changes
+  the frontend reads: type about:blank, message "Service answered 400", no field errors

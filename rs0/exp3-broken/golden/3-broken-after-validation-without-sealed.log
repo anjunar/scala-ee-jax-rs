@@ -1,0 +1,4 @@
+DeploymentException with 3 problems
+  C299 error com.anjunar.scalaee.rs.rs0.exp3.RestExtension: added in AfterDeploymentValidation: com.anjunar.scalaee.rs.rs0.exp3.RestProblem: Misnamed.one: the template's variable 'id' has no parameter
+  C299 error com.anjunar.scalaee.rs.rs0.exp3.RestExtension: added in AfterDeploymentValidation: com.anjunar.scalaee.rs.rs0.exp3.RestProblem: Misnamed.one: the path parameter 'key' has no variable in /broken/{id}
+  C299 error com.anjunar.scalaee.rs.rs0.exp3.RestExtension: added in AfterDeploymentValidation: com.anjunar.scalaee.rs.rs0.exp3.RestProblem: Misnamed.one: the query parameter 'at' is a Coordinates, which no converter supplies

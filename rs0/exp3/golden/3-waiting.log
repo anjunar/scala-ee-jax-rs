@@ -1,0 +1,92 @@
+# B's callback on ExecutionContext.parasitic
+B arrives: GET /posts/slow/parasitic
+B.1 [B] request filter: /posts/slow/parasitic, X-Request B
+B.1 [B] resource instance BlogPosts#1 created with Clock#1
+B.1 [B] resource method slow(parasitic) waits for the gate
+A arrives: POST /posts/gate
+A.1 [A] request filter: /posts/gate, X-Request A
+A.1 [A] resource instance BlogPosts#2 created with Clock#2
+A.1 [A] resource method open() opens the gate
+B@A.1 [A] the callback (parasitic) runs
+A.1 [A] the gate is open
+A.1 [A] response filter: 200 for /posts/gate
+A.1 [A] resource instance BlogPosts#2 destroyed
+A.1 [A] Clock#2 destroyed
+A.1 [A] response 200 [Content-Type: text/plain] opened
+A.1 [A] request context destroyed
+B.2 [B] response filter: 200 for /posts/slow/parasitic
+B.2 [B] resource instance BlogPosts#1 destroyed
+B.2 [B] Clock#1 destroyed
+B.2 [B] response 200 [Content-Type: text/plain] opened by A; the callback saw A
+B.2 [B] request context destroyed
+turns: B 2, A 1; request beans made: B, A; destroyed: A, B
+lines whose code saw another request's bean or none: 1
+# B's callback on Contexts.propagating(ExecutionContext.parasitic)
+B arrives: GET /posts/slow/propagating
+B.1 [B] request filter: /posts/slow/propagating, X-Request B
+B.1 [B] resource instance BlogPosts#1 created with Clock#1
+B.1 [B] resource method slow(propagating) waits for the gate
+A arrives: POST /posts/gate
+A.1 [A] request filter: /posts/gate, X-Request A
+A.1 [A] resource instance BlogPosts#2 created with Clock#2
+A.1 [A] resource method open() opens the gate
+B@A.1 [A] the callback (propagating) runs
+A.1 [A] the gate is open
+A.1 [A] response filter: 200 for /posts/gate
+A.1 [A] resource instance BlogPosts#2 destroyed
+A.1 [A] Clock#2 destroyed
+A.1 [A] response 200 [Content-Type: text/plain] opened
+A.1 [A] request context destroyed
+B.2 [B] response filter: 200 for /posts/slow/propagating
+B.2 [B] resource instance BlogPosts#1 destroyed
+B.2 [B] Clock#1 destroyed
+B.2 [B] response 200 [Content-Type: text/plain] opened by A; the callback saw A
+B.2 [B] request context destroyed
+turns: B 2, A 1; request beans made: B, A; destroyed: A, B
+lines whose code saw another request's bean or none: 1
+# B's callback on Contexts.propagating over a turn of the floor
+B arrives: GET /posts/slow/floor
+B.1 [B] request filter: /posts/slow/floor, X-Request B
+B.1 [B] resource instance BlogPosts#1 created with Clock#1
+B.1 [B] resource method slow(floor) waits for the gate
+A arrives: POST /posts/gate
+A.1 [A] request filter: /posts/gate, X-Request A
+A.1 [A] resource instance BlogPosts#2 created with Clock#2
+A.1 [A] resource method open() opens the gate
+A.1 [A] the gate is open
+A.1 [A] response filter: 200 for /posts/gate
+A.1 [A] resource instance BlogPosts#2 destroyed
+A.1 [A] Clock#2 destroyed
+A.1 [A] response 200 [Content-Type: text/plain] opened
+A.1 [A] request context destroyed
+B@- [-] the callback (floor) runs
+B.2 [B] response filter: 200 for /posts/slow/floor
+B.2 [B] resource instance BlogPosts#1 destroyed
+B.2 [B] Clock#1 destroyed
+B.2 [B] response 200 [Content-Type: text/plain] opened by A; the callback saw -
+B.2 [B] request context destroyed
+turns: B 2, A 1; request beans made: B, A; destroyed: A, B
+lines whose code saw another request's bean or none: 1
+# B's callback on Contexts.snapshot() taken in the resource method, run around the callback
+B arrives: GET /posts/slow/snapshot
+B.1 [B] request filter: /posts/slow/snapshot, X-Request B
+B.1 [B] resource instance BlogPosts#1 created with Clock#1
+B.1 [B] resource method slow(snapshot) waits for the gate
+A arrives: POST /posts/gate
+A.1 [A] request filter: /posts/gate, X-Request A
+A.1 [A] resource instance BlogPosts#2 created with Clock#2
+A.1 [A] resource method open() opens the gate
+B@A.1 [B] the callback (snapshot) runs
+A.1 [A] the gate is open
+A.1 [A] response filter: 200 for /posts/gate
+A.1 [A] resource instance BlogPosts#2 destroyed
+A.1 [A] Clock#2 destroyed
+A.1 [A] response 200 [Content-Type: text/plain] opened
+A.1 [A] request context destroyed
+B.2 [B] response filter: 200 for /posts/slow/snapshot
+B.2 [B] resource instance BlogPosts#1 destroyed
+B.2 [B] Clock#1 destroyed
+B.2 [B] response 200 [Content-Type: text/plain] opened by A; the callback saw B
+B.2 [B] request context destroyed
+turns: B 2, A 1; request beans made: B, A; destroyed: A, B
+lines whose code saw another request's bean or none: 0

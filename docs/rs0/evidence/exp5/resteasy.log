@@ -1,0 +1,2138 @@
+=== exp5-spec-3.4-variable
+0001 GET /widgets/xxx -> 200 Widget.get {id=xxx} application/octet-stream
+0002 GET /widgets -> 404
+0003 GET /widgets/xxx/yyy -> 404
+=== exp5-spec-3.4-regex
+0001 GET /widgets/small/a -> 200 Widget.get {path=small/a} application/octet-stream
+0002 GET /widgets -> 404
+0003 GET /widgets/ -> 404
+=== exp5-spec-3.4-field
+0001 GET /widgets -> 200 WidgetsResource.getWidgets application/octet-stream
+0002 GET /widgets/1 -> 200 WidgetsResource.findWidget {id=1} application/octet-stream
+=== exp5-spec-3.4-encoded-space
+0001 GET /widget%20list/1 -> 200 Widget.get {id=1} application/octet-stream
+=== exp5-spec-3.4-encoded-escape
+0001 GET /widget%20list/1 -> 200 Widget.get {id=1} application/octet-stream
+=== exp5-spec-3.4.1-sub-resources
+0001 GET /widgets/offers -> 200 WidgetsResource.getDiscounted application/octet-stream
+0002 GET /widgets/1 -> 200 WidgetResource.getDetails {id=1} application/octet-stream
+0003 GET /widgets -> 404
+=== exp5-spec-3.5-media
+0001 GET /widgets accept=text/html; q=1, application/widgets+xml; q=0.8 -> 200 WidgetsResource.getAsHtml text/html
+0002 GET /widgets accept=application/widgets+xml -> 200 WidgetsResource.getAsXML application/widgets+xml
+0003 GET /widgets accept=text/html -> 200 WidgetsResource.getAsHtml text/html
+0004 GET /widgets -> 200 WidgetsResource.getAsHtml text/html | RESTEASY002142: Multiple resource methods match request "GET /widgets". Selecting one. Matching methods: [public jakarta.ws.rs.core.Response rc.s07.WidgetsResource.m1(jakarta.ws.rs.core.UriInfo), public jakarta.ws.rs.core.Response rc.s07.WidgetsResource.m0(jakarta.ws.rs.core.UriInfo)]
+0005 GET /widgets accept=application/xml -> 406
+0006 POST /widgets ct=application/widgets+xml -> 200 WidgetsResource.addWidget application/widgets+xml
+0007 POST /widgets ct=application/xml -> 415
+0008 PUT /widgets -> 405 allow=GET,HEAD,OPTIONS,POST
+=== exp5-spec-3.5.1-without-qs
+0001 GET /widgets2 accept=application/*; q=0.5, text/html -> 200 WidgetsResource2.getWidget application/xml
+0002 GET /widgets2 accept=application/json, application/xml -> 200 WidgetsResource2.getWidget application/xml
+=== exp5-spec-3.5.1-qs
+0001 GET /widgets2 accept=application/*; q=0.5, text/html -> 200 WidgetsResource2.getWidget application/xml
+0002 GET /widgets2 accept=application/json, application/xml -> 200 WidgetsResource2.getWidget application/xml
+=== exp5-spec-3.7.2-example
+0001 GET /widgets/1 -> 200 WidgetResource.findWidget {id=1} application/octet-stream
+0002 GET /widget -> 200 WidgetResource.findWidget application/octet-stream
+=== exp5-edge-r1-reluctant
+0001 GET /files/a.b.c -> 200 Files.byName {ext=c,name=a.b} application/octet-stream
+0002 GET /files/a.b -> 200 Files.byName {ext=b,name=a} application/octet-stream
+0003 GET /files/abc -> 404
+=== exp5-edge-r1-groups-methods
+0001 GET /t/xyz -> 200 T.two {a=y,b=z} application/octet-stream | RESTEASY002142: Multiple resource methods match request "GET /t/xyz". Selecting one. Matching methods: [public jakarta.ws.rs.core.Response rc.s12.T.m1(jakarta.ws.rs.core.UriInfo), public jakarta.ws.rs.core.Response rc.s12.T.m0(jakarta.ws.rs.core.UriInfo)]
+0002 GET /t/xy -> 200 T.one {c=y} application/octet-stream
+=== exp5-edge-r1-groups-classes
+0001 GET /xyz -> 200 C1.get {c=yz} application/octet-stream
+0002 GET /xy -> 200 C1.get {c=y} application/octet-stream
+=== exp5-edge-r2-step1-filter
+0001 GET /abc/b -> 404
+0002 GET /abc -> 200 Abc.get application/octet-stream
+0003 GET /zz/b -> 200 AnyB.get {x=zz} application/octet-stream
+=== exp5-edge-r4-literal-shadows
+0001 GET /c/new -> 200 C.byId {id=new} application/octet-stream
+0002 POST /c/new -> 200 C.create application/octet-stream
+0003 GET /c/7 -> 200 C.byId {id=7} application/octet-stream
+0004 HEAD /c/new -> 200 C.byId {id=new} application/octet-stream
+0005 OPTIONS /c/new -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+0006 OPTIONS /c/7 -> 200 automatic-options allow=GET,HEAD,OPTIONS
+=== exp5-edge-r4-media-before-template
+0001 GET /resource/other accept=application/xml;q=0.9 -> 200 Resource.other application/xml
+0002 GET /resource/other accept=text/plain, application/xml;q=0.9 -> 200 Resource.get {type=other} text/plain
+0003 GET /resource/foo accept=text/plain -> 200 Resource.get {type=foo} text/plain
+=== exp5-edge-r5-trailing-slash
+0001 GET /w/ -> 200 W.list application/octet-stream
+0002 GET /w/1/ -> 200 W.one {id=1} application/octet-stream
+0003 GET /v -> 200 V.get application/octet-stream
+0004 GET /v/ -> 200 V.get application/octet-stream
+0005 GET /u/1 -> 200 U.one {id=1} application/octet-stream
+0006 GET /u/1/ -> 200 U.one {id=1} application/octet-stream
+=== exp5-edge-r5-matrix
+0001 GET /m/1;color=red -> 200 M.one {id=1} application/octet-stream
+0002 GET /m;x=1 -> 200 M.list application/octet-stream
+0003 GET /m;x=1/2 -> 200 M.one {id=2} application/octet-stream
+=== exp5-edge-r5-normalization
+0001 GET /n/%7Ea -> 200 N.byId {id=~a} application/octet-stream
+0002 GET /n/%7ea -> 200 N.byId {id=~a} application/octet-stream
+0003 GET /n/~a -> 200 N.tilde application/octet-stream
+0004 GET /n/./x -> 404
+0005 GET /n/a/../x -> 404
+=== exp5-edge-r5-non-ascii
+0001 GET /caf%C3%A9 -> 200 Cafe.get application/octet-stream
+0002 GET /caf%c3%a9 -> 404
+=== exp5-edge-empty-segment
+0001 GET /w//1 -> 404
+0002 GET //w -> 404
+=== exp5-edge-encoded-slash
+0001 GET /p/a%2Fb -> 200 P.one {id=a/b} application/octet-stream
+0002 GET /p/a%2fb -> 200 P.one {id=a/b} application/octet-stream
+0003 GET /p/x?y=1 -> 200 P.one {id=x} application/octet-stream
+=== exp5-edge-step3-statuses
+0001 PUT /media/x -> 405 allow=GET,HEAD,OPTIONS,POST
+0002 POST /media/x ct=text/plain -> 415
+0003 GET /media/x accept=text/html -> 406
+0004 POST /media/x -> 200 Media.write application/octet-stream
+0005 POST /media/x ct=application/json; charset=UTF-8 -> 200 Media.write application/octet-stream
+=== exp5-edge-step3-consumes
+0001 POST /cs ct=text/plain -> 200 Cs.plain application/octet-stream
+0002 POST /cs ct=text/html -> 200 Cs.textStar application/octet-stream
+0003 POST /cs ct=application/json -> 200 Cs.star application/octet-stream
+0004 POST /cs -> 200 Cs.plain application/octet-stream
+=== exp5-edge-step3-accept
+0001 GET /acc accept=application/json;q=0.5, text/html;q=0.4 -> 200 Acc.json application/json
+0002 GET /acc accept=text/* -> 200 Acc.html text/html
+0003 GET /acc accept=application/*;q=0.9, text/html;q=0.1 -> 200 Acc.json application/json
+0004 GET /acc accept=*/* -> 200 Acc.json application/json | RESTEASY002142: Multiple resource methods match request "GET /acc". Selecting one. Matching methods: [public jakarta.ws.rs.core.Response rc.s25.Acc.m1(jakarta.ws.rs.core.UriInfo), public jakarta.ws.rs.core.Response rc.s25.Acc.m0(jakarta.ws.rs.core.UriInfo)]
+0005 GET /acc accept=text/html, application/json -> 200 Acc.json application/json | RESTEASY002142: Multiple resource methods match request "GET /acc". Selecting one. Matching methods: [public jakarta.ws.rs.core.Response rc.s25.Acc.m1(jakarta.ws.rs.core.UriInfo), public jakarta.ws.rs.core.Response rc.s25.Acc.m0(jakarta.ws.rs.core.UriInfo)]
+=== exp5-edge-step3-specificity
+0001 GET /rank accept=*/* -> 200 Rank.html text/html
+0002 GET /rank accept=text/html;q=0.5, application/* -> 200 Rank.html text/html
+0003 GET /rank accept=application/json -> 200 Rank.appStar application/json
+=== exp5-edge-head-options
+0001 HEAD /h -> 200 H.get text/plain
+0002 OPTIONS /h -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+0003 DELETE /h -> 405 allow=GET,HEAD,OPTIONS,POST
+0004 HEAD /h2 -> 200 H2.head application/octet-stream
+0005 OPTIONS /h2 -> 200 H2.options application/octet-stream
+=== exp5-edge-locator-and-method
+0001 GET /l/1 -> 200 L.get {id=1} application/octet-stream
+0002 POST /l/1 -> 405 allow=GET,HEAD,OPTIONS
+0003 GET /l/1/x -> 200 Sub.x {id=1} application/octet-stream
+0004 GET /l/1/ -> 200 L.get {id=1} application/octet-stream
+=== exp5-edge-class-tie
+0001 GET /x/x -> 200 P.get {a=x} application/octet-stream
+0002 GET /x/y -> 200 P.get {a=y} application/octet-stream
+0003 GET /y/x -> 200 Q.get {a=y} application/octet-stream
+=== exp5-edge-ambiguous
+0001 GET /amb/x -> 200 Amb.second application/json | RESTEASY002142: Multiple resource methods match request "GET /amb/x". Selecting one. Matching methods: [public jakarta.ws.rs.core.Response rc.s30.Amb.m1(jakarta.ws.rs.core.UriInfo), public jakarta.ws.rs.core.Response rc.s30.Amb.m0(jakarta.ws.rs.core.UriInfo)]
+=== exp5-edge-regex
+0001 GET /r/42 -> 200 R.byId {id=42} application/octet-stream
+0002 GET /r/abc -> 200 R.byName {name=abc} application/octet-stream
+0003 GET /tree/a/b/c -> 200 Tree.get {path=a/b/c} application/octet-stream
+=== exp5-edge-empty-class-template
+0001 GET / -> 200 Root.get application/octet-stream
+0002 GET /a -> 200 A.get application/octet-stream
+0003 GET /zzz -> 404
+=== exp5-edge-shared-class-template
+0001 GET /shared/a -> 200 One.a application/octet-stream
+0002 GET /shared/b -> 200 Two.b application/octet-stream
+0003 GET /shared -> 200 Two.list application/octet-stream
+=== exp5-edge-deeper-class
+0001 DELETE /blog/posts/post -> 405 allow=GET,HEAD,OPTIONS
+0002 GET /blog/posts/post -> 200 Post.get application/octet-stream
+0003 GET /blog/posts/7 -> 200 Posts.byId {id=7} application/octet-stream
+=== exp5-app
+0001 GET / accept=application/json -> 200 ApplicationController.main application/json
+0002 POST /security/csp-report ct=application/csp-report -> 200 ContentSecurityPolicyReportController.report application/octet-stream
+0003 GET /adventure/canon accept=application/json -> 200 AdventureCanonController.review application/json
+0004 POST /adventure/canon/check accept=application/json ct=application/json -> 200 AdventureCanonController.checkDraft application/json
+0005 GET /adventure/canon/check/v-revision accept=application/json -> 200 AdventureCanonController.checkRevision {revision=v-revision} application/json
+0006 POST /adventure/canon/import accept=application/json ct=application/json -> 200 AdventureCanonController.importDraft application/json
+0007 POST /adventure/canon/publish accept=application/json ct=application/json -> 200 AdventureCanonController.publish application/json
+0008 GET /adventure/credits accept=application/json -> 200 AdventureCreditsController.summary application/json
+0009 GET /adventure/credits/months accept=application/json -> 200 AdventureCreditsController.months application/json
+0010 GET /audio/files accept=application/json -> 200 AudioController.list application/json
+0011 POST /audio/files accept=application/json ct=audio/mpeg -> 200 AudioController.upload application/json
+0012 GET /audio/files/v-id/metadata accept=application/json -> 200 AudioController.read {id=v-id} application/json
+0013 PUT /audio/files/v-id accept=application/json ct=application/json -> 200 AudioController.update {id=v-id} application/json
+0014 DELETE /audio/files/v-id -> 200 AudioController.delete {id=v-id} application/octet-stream
+0015 GET /audio/files/v-id accept=audio/mpeg -> 200 AudioController.stream {id=v-id} audio/mpeg
+0016 HEAD /audio/files/v-id accept=audio/mpeg -> 200 AudioController.head {id=v-id} audio/mpeg
+0017 GET /audio/files/v-id/download accept=audio/mpeg -> 200 AudioController.download {id=v-id} audio/mpeg
+0018 POST /blog/posts/post/v-post/comment accept=application/json ct=application/json -> 200 BlogCommentController.create {post=v-post} application/json
+0019 PUT /blog/posts/post/v-post/comment/v-comment accept=application/json ct=application/json -> 200 BlogCommentController.update {comment=v-comment,post=v-post} application/json
+0020 DELETE /blog/posts/post/v-post/comment/v-comment -> 200 BlogCommentController.delete {comment=v-comment,post=v-post} application/octet-stream
+0021 POST /blog/posts/post/v-post/comment/v-comment/reply accept=application/json ct=application/json -> 200 BlogCommentController.reply {comment=v-comment,post=v-post} application/json
+0022 PUT /blog/posts/post/v-post/comment/v-comment/reply/v-reply accept=application/json ct=application/json -> 200 BlogCommentController.updateReply {comment=v-comment,post=v-post,reply=v-reply} application/json
+0023 DELETE /blog/posts/post/v-post/comment/v-comment/reply/v-reply -> 200 BlogCommentController.deleteReply {comment=v-comment,post=v-post,reply=v-reply} application/octet-stream
+0024 POST /blog/posts/post/v-post/comment/v-comment/moderation/v-status -> 200 BlogCommentController.moderate {comment=v-comment,post=v-post,status=v-status} application/octet-stream
+0025 POST /blog/posts/post/v-post/comment/v-comment/reply/v-reply/moderation/v-status -> 200 BlogCommentController.moderateReply {comment=v-comment,post=v-post,reply=v-reply,status=v-status} application/octet-stream
+0026 POST /blog/posts/post/v-post/comment/v-comment/report ct=application/json -> 200 BlogCommentController.report {comment=v-comment,post=v-post} application/octet-stream
+0027 POST /blog/posts/post/v-post/comment/v-comment/reply/v-reply/report ct=application/json -> 200 BlogCommentController.reportReply {comment=v-comment,post=v-post,reply=v-reply} application/octet-stream
+0028 GET /blog/posts/post/v-post/comments accept=application/json -> 200 BlogCommentsController.list {post=v-post} application/json
+0029 POST /blog/content-sync/pull accept=application/json -> 200 BlogContentSyncController.pull application/json
+0030 POST /blog/content-sync/push accept=application/json -> 200 BlogContentSyncController.push application/json
+0031 POST /blog/content-sync/import accept=application/json -> 200 BlogContentSyncController.? application/json
+0032 POST /blog/content-sync/export accept=application/json -> 200 BlogContentSyncController.?2 application/json
+0033 GET /blog/moderation accept=application/json -> 200 BlogModerationController.queue application/json
+0034 POST /blog/moderation/reports/v-report/dismiss -> 200 BlogModerationController.dismiss {report=v-report} application/octet-stream
+0035 GET /blog/posts/post/v-id accept=application/json -> 200 BlogPostController.read {id=v-id} application/json
+0036 GET /blog/posts/post/slug/v-slug accept=application/json -> 200 BlogPostController.readBySlug {slug=v-slug} application/json
+0037 GET /blog/posts/post/v-id/editor accept=application/json -> 200 BlogPostController.editor {id=v-id} application/json
+0038 POST /blog/posts/post accept=application/json ct=application/json -> 200 BlogPostController.create application/json
+0039 PUT /blog/posts/post/v-id accept=application/json ct=application/json -> 200 BlogPostController.update {id=v-id} application/json
+0040 DELETE /blog/posts/post/v-id -> 200 BlogPostController.delete {id=v-id} application/octet-stream
+0041 GET /blog/posts accept=application/json -> 200 BlogPostsController.list application/json
+0042 GET /blog/posts/administration accept=application/json -> 200 BlogPostsController.administration application/json
+0043 POST /blog/posts/administration/actions accept=application/json ct=application/json -> 200 BlogPostsController.administer application/json
+0044 GET /blog/tags accept=application/json -> 200 BlogTagsController.list application/json
+0045 GET /blog/tags/slug/v-slug accept=application/json -> 200 BlogTagsController.readBySlug {slug=v-slug} application/json
+0046 POST /blog/tags accept=application/json ct=application/json -> 200 BlogTagsController.create application/json
+0047 PUT /blog/tags/v-id accept=application/json ct=application/json -> 200 BlogTagsController.update {id=v-id} application/json
+0048 DELETE /blog/tags/v-id -> 200 BlogTagsController.delete {id=v-id} application/octet-stream
+0049 GET /content/structured/blog-posts/slot/v-id accept=application/json -> 200 StructuredBlogPostsController.public {id=v-id} application/json
+0050 GET /content/structured/blog-posts/slot/v-id/editor accept=application/json -> 200 StructuredBlogPostsController.editorSlot {id=v-id} application/json
+0051 PUT /content/structured/blog-posts/v-id accept=application/json ct=application/json -> 200 StructuredBlogPostsController.update {id=v-id} application/json
+0052 GET /calendar/availability accept=application/json -> 200 CalendarAvailabilityController.read application/json
+0053 POST /calendar/availability accept=application/json ct=application/json -> 200 CalendarAvailabilityController.create application/json
+0054 PUT /calendar/availability/v-id accept=application/json ct=application/json -> 200 CalendarAvailabilityController.update {id=v-id} application/json
+0055 GET /calendar/bookings/slots accept=application/json -> 200 CalendarBookingsController.slots application/json
+0056 POST /calendar/bookings/event-types/v-id accept=application/json ct=application/json -> 200 CalendarBookingsController.book {id=v-id} application/json
+0057 GET /calendar/bookings/token/v-token accept=application/json -> 200 CalendarBookingsController.byToken {token=v-token} application/json
+0058 POST /calendar/bookings/token/v-token/cancel accept=application/json -> 200 CalendarBookingsController.cancelByToken {token=v-token} application/json
+0059 GET /calendar/bookings/token/v-token/ics accept=text/calendar -> 200 CalendarBookingsController.ics {token=v-token} text/calendar
+0060 GET /calendar/bookings accept=application/json -> 200 CalendarBookingsController.list application/json
+0061 GET /calendar/bookings/v-id accept=application/json -> 200 CalendarBookingsController.read {id=v-id} application/json
+0062 POST /calendar/bookings/v-id/cancel accept=application/json -> 200 CalendarBookingsController.cancel {id=v-id} application/json
+0063 PUT /calendar/bookings/v-id accept=application/json ct=application/json -> 200 CalendarBookingsController.update {id=v-id} application/json
+0064 GET /calendar/connections accept=application/json -> 200 CalendarConnectionsController.editor application/json
+0065 PUT /calendar/connections accept=application/json ct=application/json -> 200 CalendarConnectionsController.save application/json
+0066 GET /calendar/event-types accept=application/json -> 200 CalendarEventTypesController.list application/json
+0067 GET /calendar/event-types/slug/v-slug accept=application/json -> 200 CalendarEventTypesController.bySlug {slug=v-slug} application/json
+0068 GET /calendar/event-types/v-id accept=application/json -> 200 CalendarEventTypesController.read {id=v-id} application/json
+0069 POST /calendar/event-types accept=application/json ct=application/json -> 200 CalendarEventTypesController.create application/json
+0070 PUT /calendar/event-types/v-id accept=application/json ct=application/json -> 200 CalendarEventTypesController.update {id=v-id} application/json
+0071 DELETE /calendar/event-types/v-id -> 200 CalendarEventTypesController.delete {id=v-id} application/octet-stream
+0072 POST /commissions/products/v-id accept=application/json ct=application/json -> 200 CommissionsController.order {id=v-id} application/json
+0073 GET /commissions/mine accept=application/json -> 200 CommissionsController.mine application/json
+0074 GET /commissions accept=application/json -> 200 CommissionsController.list application/json
+0075 GET /commissions/v-id accept=application/json -> 200 CommissionsController.read {id=v-id} application/json
+0076 POST /commissions/v-id/cancel accept=application/json -> 200 CommissionsController.cancel {id=v-id} application/json
+0077 POST /commissions/v-id/start accept=application/json -> 200 CommissionsController.start {id=v-id} application/json
+0078 POST /commissions/v-id/deliver accept=application/json ct=application/json -> 200 CommissionsController.deliver {id=v-id} application/json
+0079 PUT /commissions/v-id accept=application/json ct=application/json -> 200 CommissionsController.update {id=v-id} application/json
+0080 GET /commissions/terms/products/v-id accept=application/json -> 200 CommissionTermsController.read {id=v-id} application/json
+0081 POST /commissions/terms/products/v-id/prepare accept=application/json -> 200 CommissionTermsController.prepare {id=v-id} application/json
+0082 PUT /commissions/terms/v-id accept=application/json ct=application/json -> 200 CommissionTermsController.update {id=v-id} application/json
+0083 GET /content/pages accept=application/json -> 200 ContentPagesController.list application/json
+0084 GET /content/pages/home accept=application/json -> 200 ContentPagesController.home application/json
+0085 GET /content/pages/slug/v-slug accept=application/json -> 200 ContentPagesController.bySlug {slug=v-slug} application/json
+0086 GET /content/pages/preview/v-id accept=application/json -> 200 ContentPagesController.preview {id=v-id} application/json
+0087 GET /content/pages/v-id accept=application/json -> 200 ContentPagesController.read {id=v-id} application/json
+0088 POST /content/pages accept=application/json ct=application/json -> 200 ContentPagesController.create application/json
+0089 PUT /content/pages/v-id accept=application/json ct=application/json -> 200 ContentPagesController.update {id=v-id} application/json
+0090 DELETE /content/pages/v-id -> 200 ContentPagesController.delete {id=v-id} application/octet-stream
+0091 GET /content/marketing accept=application/json -> 200 MarketingContentController.paths application/json
+0092 GET /content/structured/cta/slot/v-id accept=application/json -> 200 StructuredCallToActionController.public {id=v-id} application/json
+0093 GET /content/structured/cta/slot/v-id/editor accept=application/json -> 200 StructuredCallToActionController.editorSlot {id=v-id} application/json
+0094 PUT /content/structured/cta/v-id accept=application/json ct=application/json -> 200 StructuredCallToActionController.update {id=v-id} application/json
+0095 GET /content/structured/faq/slot/v-id accept=application/json -> 200 StructuredFaqController.public {id=v-id} application/json
+0096 GET /content/structured/faq/slot/v-id/editor accept=application/json -> 200 StructuredFaqController.editor {id=v-id} application/json
+0097 PUT /content/structured/faq/v-id accept=application/json ct=application/json -> 200 StructuredFaqController.update {id=v-id} application/json
+0098 POST /content/structured/faq/v-id/items -> 200 StructuredFaqController.add {id=v-id} application/octet-stream
+0099 PUT /content/structured/faq/items/v-id accept=application/json ct=application/json -> 200 StructuredFaqController.updateItem {id=v-id} application/json
+0100 PUT /content/structured/faq/items/v-id/position/v-position -> 200 StructuredFaqController.move {id=v-id,position=v-position} application/octet-stream
+0101 DELETE /content/structured/faq/items/v-id -> 200 StructuredFaqController.remove {id=v-id} application/octet-stream
+0102 GET /content/structured/features/slot/v-id accept=application/json -> 200 StructuredFeaturesController.public {id=v-id} application/json
+0103 GET /content/structured/features/slot/v-id/editor accept=application/json -> 200 StructuredFeaturesController.editor {id=v-id} application/json
+0104 PUT /content/structured/features/v-id accept=application/json ct=application/json -> 200 StructuredFeaturesController.update {id=v-id} application/json
+0105 POST /content/structured/features/v-id/items -> 200 StructuredFeaturesController.add {id=v-id} application/octet-stream
+0106 PUT /content/structured/features/items/v-id accept=application/json ct=application/json -> 200 StructuredFeaturesController.updateItem {id=v-id} application/json
+0107 PUT /content/structured/features/items/v-id/position/v-position -> 200 StructuredFeaturesController.move {id=v-id,position=v-position} application/octet-stream
+0108 DELETE /content/structured/features/items/v-id -> 200 StructuredFeaturesController.remove {id=v-id} application/octet-stream
+0109 GET /content/structured/gallery/slot/v-id accept=application/json -> 200 StructuredGalleryController.public {id=v-id} application/json
+0110 GET /content/structured/gallery/slot/v-id/editor accept=application/json -> 200 StructuredGalleryController.editor {id=v-id} application/json
+0111 PUT /content/structured/gallery/v-id accept=application/json ct=application/json -> 200 StructuredGalleryController.update {id=v-id} application/json
+0112 POST /content/structured/gallery/v-id/items -> 200 StructuredGalleryController.add {id=v-id} application/octet-stream
+0113 PUT /content/structured/gallery/items/v-id accept=application/json ct=application/json -> 200 StructuredGalleryController.updateItem {id=v-id} application/json
+0114 PUT /content/structured/gallery/items/v-id/position/v-position -> 200 StructuredGalleryController.move {id=v-id,position=v-position} application/octet-stream
+0115 DELETE /content/structured/gallery/items/v-id -> 200 StructuredGalleryController.remove {id=v-id} application/octet-stream
+0116 GET /content/structured/hero/slot/v-id accept=application/json -> 200 StructuredHeroController.public {id=v-id} application/json
+0117 GET /content/structured/hero/v-id accept=application/json -> 200 StructuredHeroController.editor {id=v-id} application/json
+0118 GET /content/structured/hero/slot/v-id/editor accept=application/json -> 200 StructuredHeroController.editorSlot {id=v-id} application/json
+0119 PUT /content/structured/hero/v-id accept=application/json ct=application/json -> 200 StructuredHeroController.update {id=v-id} application/json
+0120 GET /content/structured/pages accept=application/json -> 200 StructuredPagesController.list application/json
+0121 GET /content/structured/pages/home accept=application/json -> 200 StructuredPagesController.home application/json
+0122 GET /content/structured/pages/slug/v-slug accept=application/json -> 200 StructuredPagesController.slug {slug=v-slug} application/json
+0123 GET /content/structured/pages/slug/v-slug/editor accept=application/json -> 200 StructuredPagesController.editorBySlug {slug=v-slug} application/json
+0124 GET /content/structured/pages/subject/v-kind accept=application/json -> 200 StructuredPagesController.subject {kind=v-kind} application/json
+0125 GET /content/structured/pages/subject/v-kind/editor accept=application/json -> 200 StructuredPagesController.editorSubject {kind=v-kind} application/json
+0126 GET /content/structured/pages/home/editor accept=application/json -> 200 StructuredPagesController.editorHome application/json
+0127 GET /content/structured/pages/v-id accept=application/json -> 200 StructuredPagesController.read {id=v-id} application/json
+0128 POST /content/structured/pages accept=application/json ct=application/json -> 200 StructuredPagesController.create application/json
+0129 PUT /content/structured/pages/v-id accept=application/json ct=application/json -> 200 StructuredPagesController.update {id=v-id} application/json
+0130 POST /content/structured/pages/v-id/draft accept=application/json -> 200 StructuredPagesController.draft {id=v-id} application/json
+0131 POST /content/structured/pages/v-id/publish accept=application/json -> 200 StructuredPagesController.publish {id=v-id} application/json
+0132 POST /content/structured/pages/v-id/reset accept=application/json -> 200 StructuredPagesController.reset {id=v-id} application/json
+0133 DELETE /content/structured/pages/v-id -> 200 StructuredPagesController.delete {id=v-id} application/octet-stream
+0134 GET /content/structured/quote/slot/v-id accept=application/json -> 200 StructuredQuoteController.public {id=v-id} application/json
+0135 GET /content/structured/quote/slot/v-id/editor accept=application/json -> 200 StructuredQuoteController.editorSlot {id=v-id} application/json
+0136 PUT /content/structured/quote/v-id accept=application/json ct=application/json -> 200 StructuredQuoteController.update {id=v-id} application/json
+0137 PUT /content/structured/revisions/v-id accept=application/json ct=application/json -> 200 StructuredRevisionsController.update {id=v-id} application/json
+0138 POST /content/structured/revisions/v-id/sections/v-typeKey accept=application/json -> 200 StructuredRevisionsController.addSection {id=v-id,typeKey=v-typeKey} application/json
+0139 GET /content/structured/rich-text/slot/v-id accept=application/json -> 200 StructuredRichTextController.public {id=v-id} application/json
+0140 GET /content/structured/rich-text/v-id accept=application/json -> 200 StructuredRichTextController.editor {id=v-id} application/json
+0141 GET /content/structured/rich-text/slot/v-id/editor accept=application/json -> 200 StructuredRichTextController.editorSlot {id=v-id} application/json
+0142 PUT /content/structured/rich-text/v-id accept=application/json ct=application/json -> 200 StructuredRichTextController.update {id=v-id} application/json
+0143 POST /content/structured/sections/v-id/draft accept=application/json -> 200 StructuredSectionsController.draft {id=v-id} application/json
+0144 PUT /content/structured/sections/v-id/position/v-position -> 200 StructuredSectionsController.move {id=v-id,position=v-position} application/octet-stream
+0145 PUT /content/structured/sections/v-id/enabled/v-value -> 200 StructuredSectionsController.enabled {id=v-id,value=v-value} application/octet-stream
+0146 PUT /content/structured/sections/v-id/anchor -> 200 StructuredSectionsController.anchor {id=v-id} application/octet-stream
+0147 DELETE /content/structured/sections/v-id -> 200 StructuredSectionsController.delete {id=v-id} application/octet-stream
+0148 GET /content/structured/self-check/slot/v-id accept=application/json -> 200 StructuredSelfCheckController.public {id=v-id} application/json
+0149 GET /content/structured/self-check/slot/v-id/editor accept=application/json -> 200 StructuredSelfCheckController.editor {id=v-id} application/json
+0150 PUT /content/structured/self-check/v-id accept=application/json ct=application/json -> 200 StructuredSelfCheckController.update {id=v-id} application/json
+0151 GET /content/structured/subject/slot/v-id accept=application/json -> 200 StructuredSubjectSectionController.public {id=v-id} application/json
+0152 GET /content/structured/subject/v-id accept=application/json -> 200 StructuredSubjectSectionController.editor {id=v-id} application/json
+0153 GET /content/structured/subject/slot/v-id/editor accept=application/json -> 200 StructuredSubjectSectionController.editorSlot {id=v-id} application/json
+0154 PUT /content/structured/subject/v-id accept=application/json ct=application/json -> 200 StructuredSubjectSectionController.update {id=v-id} application/json
+0155 GET /content/structured/text-image/slot/v-id accept=application/json -> 200 StructuredTextImageController.public {id=v-id} application/json
+0156 GET /content/structured/text-image/slot/v-id/editor accept=application/json -> 200 StructuredTextImageController.editorSlot {id=v-id} application/json
+0157 PUT /content/structured/text-image/v-id accept=application/json ct=application/json -> 200 StructuredTextImageController.update {id=v-id} application/json
+0158 GET /content/structured/youtube/slot/v-id accept=application/json -> 200 StructuredYouTubeController.public {id=v-id} application/json
+0159 GET /content/structured/youtube/slot/v-id/editor accept=application/json -> 200 StructuredYouTubeController.editor {id=v-id} application/json
+0160 PUT /content/structured/youtube/v-id accept=application/json ct=application/json -> 200 StructuredYouTubeController.update {id=v-id} application/json
+0161 POST /content/structured/youtube/v-id/items -> 200 StructuredYouTubeController.add {id=v-id} application/octet-stream
+0162 PUT /content/structured/youtube/items/v-id accept=application/json ct=application/json -> 200 StructuredYouTubeController.updateItem {id=v-id} application/json
+0163 PUT /content/structured/youtube/items/v-id/position/v-position -> 200 StructuredYouTubeController.move {id=v-id,position=v-position} application/octet-stream
+0164 DELETE /content/structured/youtube/items/v-id -> 200 StructuredYouTubeController.remove {id=v-id} application/octet-stream
+0165 GET /course-grants accept=application/json -> 200 CourseGrantsController.list application/json
+0166 POST /course-grants accept=application/json ct=application/json -> 200 CourseGrantsController.manual application/json
+0167 POST /course-grants/free/v-id accept=application/json -> 200 CourseGrantsController.claimFree {id=v-id} application/json
+0168 POST /course-grants/v-id/revoke accept=application/json ct=application/json -> 200 CourseGrantsController.revoke {id=v-id} application/json
+0169 GET /courses accept=application/json -> 200 CoursesController.list application/json
+0170 GET /courses/slug/v-slug accept=application/json -> 200 CoursesController.bySlug {slug=v-slug} application/json
+0171 GET /courses/mine accept=application/json -> 200 CoursesController.mine application/json
+0172 GET /courses/v-id accept=application/json -> 200 CoursesController.editor {id=v-id} application/json
+0173 GET /courses/v-id/thumbnail accept=image/jpeg -> 200 CoursesController.thumbnail {id=v-id} image/jpeg
+0174 GET /courses/v-id/learn accept=application/json -> 200 CoursesController.learn {id=v-id} application/json
+0175 POST /courses accept=application/json ct=application/json -> 200 CoursesController.create application/json
+0176 PUT /courses/v-id accept=application/json ct=application/json -> 200 CoursesController.update {id=v-id} application/json
+0177 GET /content/structured/courses-catalogue/slot/v-id accept=application/json -> 200 StructuredCoursesCatalogueController.public {id=v-id} application/json
+0178 GET /content/structured/courses-catalogue/slot/v-id/editor accept=application/json -> 200 StructuredCoursesCatalogueController.editorSlot {id=v-id} application/json
+0179 PUT /content/structured/courses-catalogue/v-id accept=application/json ct=application/json -> 200 StructuredCoursesCatalogueController.update {id=v-id} application/json
+0180 GET /dashboard accept=application/json -> 200 DashboardController.read application/json
+0181 GET /dashboard/modules/v-moduleId/summary accept=application/json -> 200 DashboardController.summary {moduleId=v-moduleId} application/json
+0182 GET /dashboard/offers/editor accept=application/json -> 200 ModuleOffersController.editor application/json
+0183 POST /dashboard/offers accept=application/json ct=application/json -> 200 ModuleOffersController.create application/json
+0184 PUT /dashboard/offers/v-id accept=application/json ct=application/json -> 200 ModuleOffersController.update {id=v-id} application/json
+0185 GET /ebook/files accept=application/json -> 200 EbookController.list application/json
+0186 POST /ebook/files accept=application/json ct=application/pdf -> 200 EbookController.upload application/json
+0187 GET /ebook/files/v-id/metadata accept=application/json -> 200 EbookController.read {id=v-id} application/json
+0188 PUT /ebook/files/v-id accept=application/json ct=application/json -> 200 EbookController.update {id=v-id} application/json
+0189 PUT /ebook/files/v-id/content accept=application/json ct=application/pdf -> 200 EbookController.replace {id=v-id} application/json
+0190 DELETE /ebook/files/v-id -> 200 EbookController.delete {id=v-id} application/octet-stream
+0191 GET /ebook/files/v-id accept=application/pdf -> 200 EbookController.stream {id=v-id} application/pdf
+0192 HEAD /ebook/files/v-id accept=application/pdf -> 200 EbookController.head {id=v-id} application/pdf
+0193 GET /ebook/files/v-id/download accept=application/pdf -> 200 EbookController.download {id=v-id} application/pdf
+0194 GET /gallery accept=application/json -> 200 GalleryController.list application/json
+0195 GET /gallery/v-id accept=application/json -> 200 GalleryController.read {id=v-id} application/json
+0196 POST /gallery accept=application/json ct=application/json -> 200 GalleryController.create application/json
+0197 PUT /gallery/v-id accept=application/json ct=application/json -> 200 GalleryController.update {id=v-id} application/json
+0198 DELETE /gallery/v-id -> 200 GalleryController.delete {id=v-id} application/octet-stream
+0199 GET /content/structured/gallery-collection/slot/v-id accept=application/json -> 200 StructuredGalleryCollectionController.public {id=v-id} application/json
+0200 GET /content/structured/gallery-collection/slot/v-id/editor accept=application/json -> 200 StructuredGalleryCollectionController.editorSlot {id=v-id} application/json
+0201 PUT /content/structured/gallery-collection/v-id accept=application/json ct=application/json -> 200 StructuredGalleryCollectionController.update {id=v-id} application/json
+0202 GET /content/structured/google-reviews/slot/v-id accept=application/json -> 200 StructuredGoogleReviewsController.public {id=v-id} application/json
+0203 GET /content/structured/google-reviews/slot/v-id/editor accept=application/json -> 200 StructuredGoogleReviewsController.editor {id=v-id} application/json
+0204 PUT /content/structured/google-reviews/v-id accept=application/json ct=application/json -> 200 StructuredGoogleReviewsController.update {id=v-id} application/json
+0205 GET /google/application accept=application/json -> 200 GoogleApplicationController.editor application/json
+0206 PUT /google/application/v-id accept=application/json ct=application/json -> 200 GoogleApplicationController.update {id=v-id} application/json
+0207 GET /google/login/start -> 200 GoogleLoginController.start application/octet-stream
+0208 GET /google/login/callback -> 200 GoogleLoginController.callback application/octet-stream
+0209 GET /google/oauth accept=application/json -> 200 GoogleOAuthController.status application/json
+0210 POST /google/oauth/start accept=application/json -> 200 GoogleOAuthController.start application/json
+0211 GET /google/oauth/callback -> 200 GoogleOAuthController.callback application/octet-stream
+0212 GET /google/oauth/locations accept=application/json -> 200 GoogleOAuthController.locations application/json
+0213 DELETE /google/oauth -> 200 GoogleOAuthController.disconnect application/octet-stream
+0214 GET /google/reviews accept=application/json -> 200 GoogleReviewsController.published application/json
+0215 GET /google/reviews/all accept=application/json -> 200 GoogleReviewsController.all application/json
+0216 GET /google/reviews/settings accept=application/json -> 200 GoogleReviewsController.settings application/json
+0217 PUT /google/reviews/settings/v-id accept=application/json ct=application/json -> 200 GoogleReviewsController.updateSettings {id=v-id} application/json
+0218 POST /group/seats/products/v-id accept=application/json ct=application/json -> 200 GroupSeatsController.book {id=v-id} application/json
+0219 POST /group/seats/products/v-id/enrol accept=application/json ct=application/json -> 200 GroupSeatsController.enrol {id=v-id} application/json
+0220 GET /group/seats/mine accept=application/json -> 200 GroupSeatsController.mine application/json
+0221 GET /group/seats accept=application/json -> 200 GroupSeatsController.list application/json
+0222 GET /group/seats/v-id accept=application/json -> 200 GroupSeatsController.read {id=v-id} application/json
+0223 POST /group/seats/v-id/cancel accept=application/json -> 200 GroupSeatsController.cancel {id=v-id} application/json
+0224 POST /group/seats/v-id/release accept=application/json -> 200 GroupSeatsController.release {id=v-id} application/json
+0225 GET /group/terms accept=application/json -> 200 GroupTermsController.list application/json
+0226 GET /group/terms/offers accept=application/json -> 200 GroupTermsController.offers application/json
+0227 GET /group/terms/products/v-id accept=application/json -> 200 GroupTermsController.read {id=v-id} application/json
+0228 POST /group/terms/products/v-id/prepare accept=application/json -> 200 GroupTermsController.prepare {id=v-id} application/json
+0229 POST /group/terms/products/v-id/repeat accept=application/json ct=application/json -> 200 GroupTermsController.repeat {id=v-id} application/json
+0230 PUT /group/terms/v-id accept=application/json ct=application/json -> 200 GroupTermsController.update {id=v-id} application/json
+0231 POST /group/waiting/products/v-id accept=application/json ct=application/json -> 200 GroupWaitingController.join {id=v-id} application/json
+0232 GET /group/waiting/mine accept=application/json -> 200 GroupWaitingController.mine application/json
+0233 GET /group/waiting accept=application/json -> 200 GroupWaitingController.list application/json
+0234 POST /group/waiting/v-id/leave accept=application/json -> 200 GroupWaitingController.remove {id=v-id} application/json
+0235 GET /content/structured/group-offer/slot/v-id accept=application/json -> 200 StructuredGroupOfferController.public {id=v-id} application/json
+0236 GET /content/structured/group-offer/slot/v-id/editor accept=application/json -> 200 StructuredGroupOfferController.editorSlot {id=v-id} application/json
+0237 PUT /content/structured/group-offer/v-id accept=application/json ct=application/json -> 200 StructuredGroupOfferController.update {id=v-id} application/json
+0238 GET /content/structured/inquiry-form/slot/v-id accept=application/json -> 200 StructuredInquiryFormController.public {id=v-id} application/json
+0239 GET /content/structured/inquiry-form/slot/v-id/editor accept=application/json -> 200 StructuredInquiryFormController.editor {id=v-id} application/json
+0240 PUT /content/structured/inquiry-form/v-id accept=application/json ct=application/json -> 200 StructuredInquiryFormController.update {id=v-id} application/json
+0241 POST /content/structured/inquiry-form/v-id/fields -> 200 StructuredInquiryFormController.add {id=v-id} application/octet-stream
+0242 PUT /content/structured/inquiry-form/fields/v-id accept=application/json ct=application/json -> 200 StructuredInquiryFormController.updateItem {id=v-id} application/json
+0243 PUT /content/structured/inquiry-form/fields/v-id/position/v-position -> 200 StructuredInquiryFormController.move {id=v-id,position=v-position} application/octet-stream
+0244 DELETE /content/structured/inquiry-form/fields/v-id -> 200 StructuredInquiryFormController.remove {id=v-id} application/octet-stream
+0245 POST /inquiries/slot/v-id ct=application/json -> 200 InquiriesController.submit {id=v-id} application/octet-stream
+0246 GET /inquiries accept=application/json -> 200 InquiriesController.list application/json
+0247 GET /inquiries/v-id accept=application/json -> 200 InquiriesController.read {id=v-id} application/json
+0248 PUT /inquiries/v-id accept=application/json ct=application/json -> 200 InquiriesController.update {id=v-id} application/json
+0249 DELETE /inquiries/v-id -> 200 InquiriesController.delete {id=v-id} application/octet-stream
+0250 GET /mail/messages accept=application/json -> 200 MailMessagesController.list application/json
+0251 GET /mail/messages/v-id/attempts accept=application/json -> 200 MailMessagesController.attempts {id=v-id} application/json
+0252 GET /mail/templates accept=application/json -> 200 MailTemplatesController.list application/json
+0253 GET /mail/templates/v-id accept=application/json -> 200 MailTemplatesController.read {id=v-id} application/json
+0254 GET /mail/templates/defaults/v-key/v-locale accept=application/json -> 200 MailTemplatesController.readDefault {key=v-key,locale=v-locale} application/json
+0255 POST /mail/templates accept=application/json ct=application/json -> 200 MailTemplatesController.create application/json
+0256 PUT /mail/templates/v-id accept=application/json ct=application/json -> 200 MailTemplatesController.update {id=v-id} application/json
+0257 POST /mail/templates/v-id/publish accept=application/json -> 200 MailTemplatesController.publish {id=v-id} application/json
+0258 POST /mcp/link/claim ct=application/x-www-form-urlencoded -> 200 McpLinkController.claim application/octet-stream
+0259 GET /mcp/link/pending/v-id accept=application/json -> 200 McpLinkController.pending {id=v-id} application/json
+0260 POST /mcp/link/pending/v-id/approve accept=application/json ct=application/json -> 200 McpLinkController.approve {id=v-id} application/json
+0261 POST /mcp/link/pending/v-id/cancel ct=application/json -> 200 McpLinkController.cancel {id=v-id} application/octet-stream
+0262 GET /mcp/link/preview/v-ticket -> 200 McpLinkController.preview {ticket=v-ticket} application/octet-stream
+0263 GET /mcp/link/server accept=application/json -> 200 McpLinkController.server application/json
+0264 GET /mcp/link/connections accept=application/json -> 200 McpLinkController.connections application/json
+0265 DELETE /mcp/link/connections/v-id -> 200 McpLinkController.revoke {id=v-id} application/octet-stream
+0266 POST /core/media accept=application/json ct=image/jpeg -> 200 MediaController.upload application/json
+0267 POST /core/media accept=application/json ct=application/json -> 200 MediaController.store application/json
+0268 POST /core/media/fetch accept=application/json ct=application/json -> 200 MediaController.fetch application/json
+0269 GET /core/media/v-id accept=image/jpeg -> 200 MediaController.content {id=v-id} image/jpeg
+0270 GET /core/media/v-id/thumbnail accept=image/jpeg -> 200 MediaController.thumbnail {id=v-id} image/jpeg
+0271 GET /core/media/v-id/preview accept=image/jpeg -> 200 MediaController.preview {id=v-id} image/jpeg
+0272 POST /analytics/events ct=application/json -> 200 AnalyticsEventsController.collect application/octet-stream
+0273 GET /analytics/reports/summary accept=application/json -> 200 AnalyticsReportsController.summary application/json
+0274 GET /analytics/reports/funnel accept=application/json -> 200 AnalyticsReportsController.funnel application/json
+0275 GET /core/monitoring/mcp accept=application/json -> 200 MonitoringController.mcp application/json
+0276 GET /core/monitoring/logs accept=application/json -> 200 MonitoringController.logs application/json
+0277 GET /core/monitoring/requests accept=application/json -> 200 MonitoringController.requests application/json
+0278 GET /content/structured/mixcloud/slot/v-id accept=application/json -> 200 StructuredMixcloudController.public {id=v-id} application/json
+0279 GET /content/structured/mixcloud/slot/v-id/editor accept=application/json -> 200 StructuredMixcloudController.editorSlot {id=v-id} application/json
+0280 PUT /content/structured/mixcloud/v-id accept=application/json ct=application/json -> 200 StructuredMixcloudController.update {id=v-id} application/json
+0281 GET /content/structured/music-catalogue/slot/v-id accept=application/json -> 200 StructuredMusicCatalogueController.public {id=v-id} application/json
+0282 GET /content/structured/music-catalogue/slot/v-id/editor accept=application/json -> 200 StructuredMusicCatalogueController.editorSlot {id=v-id} application/json
+0283 PUT /content/structured/music-catalogue/v-id accept=application/json ct=application/json -> 200 StructuredMusicCatalogueController.update {id=v-id} application/json
+0284 GET /content/structured/releases/slot/v-id accept=application/json -> 200 StructuredReleasesController.public {id=v-id} application/json
+0285 GET /content/structured/releases/slot/v-id/editor accept=application/json -> 200 StructuredReleasesController.editor {id=v-id} application/json
+0286 PUT /content/structured/releases/v-id accept=application/json ct=application/json -> 200 StructuredReleasesController.update {id=v-id} application/json
+0287 GET /mixcloud accept=application/json -> 200 MixcloudController.channel application/json
+0288 PUT /mixcloud/v-id accept=application/json ct=application/json -> 200 MixcloudController.update {id=v-id} application/json
+0289 GET /mixcloud/radio accept=application/json -> 200 MixcloudController.radio application/json
+0290 GET /mixcloud/radio/description accept=application/json -> 200 MixcloudController.description application/json
+0291 GET /mixcloud/radio/cover accept=image/jpeg -> 200 MixcloudController.cover image/jpeg
+0292 POST /music/audio accept=application/json ct=audio/mpeg -> 200 AudioController2.upload application/json
+0293 GET /music/releases accept=application/json -> 200 ReleasesController.list application/json
+0294 GET /music/releases/v-id accept=application/json -> 200 ReleasesController.read {id=v-id} application/json
+0295 POST /music/releases accept=application/json ct=application/json -> 200 ReleasesController.create application/json
+0296 PUT /music/releases/v-id accept=application/json ct=application/json -> 200 ReleasesController.update {id=v-id} application/json
+0297 DELETE /music/releases/v-id -> 200 ReleasesController.delete {id=v-id} application/octet-stream
+0298 GET /newsletter/campaigns accept=application/json -> 200 NewsletterCampaignsController.list application/json
+0299 GET /newsletter/campaigns/v-id accept=application/json -> 200 NewsletterCampaignsController.read {id=v-id} application/json
+0300 POST /newsletter/campaigns accept=application/json ct=application/json -> 200 NewsletterCampaignsController.create application/json
+0301 PUT /newsletter/campaigns/v-id accept=application/json ct=application/json -> 200 NewsletterCampaignsController.update {id=v-id} application/json
+0302 POST /newsletter/campaigns/v-id/schedule accept=application/json ct=application/json -> 200 NewsletterCampaignsController.schedule {id=v-id} application/json
+0303 POST /newsletter/campaigns/v-id/cancel accept=application/json -> 200 NewsletterCampaignsController.cancel {id=v-id} application/json
+0304 POST /newsletter/campaigns/v-id/test accept=application/json -> 200 NewsletterCampaignsController.testMail {id=v-id} application/json
+0305 GET /newsletter/options accept=application/json -> 200 NewsletterOptionsController.read application/json
+0306 GET /newsletter/statement accept=application/json -> 200 NewsletterPublicController.statement application/json
+0307 POST /newsletter/signup ct=application/json -> 200 NewsletterPublicController.signup application/octet-stream
+0308 POST /newsletter/confirm ct=application/json -> 200 NewsletterPublicController.confirm application/octet-stream
+0309 POST /newsletter/unsubscribe ct=application/json -> 200 NewsletterPublicController.unsubscribe application/octet-stream
+0310 GET /newsletter/sequences accept=application/json -> 200 NewsletterSequencesController.list application/json
+0311 GET /newsletter/sequences/v-id accept=application/json -> 200 NewsletterSequencesController.read {id=v-id} application/json
+0312 POST /newsletter/sequences accept=application/json ct=application/json -> 200 NewsletterSequencesController.create application/json
+0313 PUT /newsletter/sequences/v-id accept=application/json ct=application/json -> 200 NewsletterSequencesController.update {id=v-id} application/json
+0314 POST /newsletter/sequences/v-id/steps accept=application/json ct=application/json -> 200 NewsletterSequencesController.addStep {id=v-id} application/json
+0315 PUT /newsletter/sequences/v-id/steps/v-stepId accept=application/json ct=application/json -> 200 NewsletterSequencesController.updateStep {id=v-id,stepId=v-stepId} application/json
+0316 POST /newsletter/sequences/v-id/activate accept=application/json -> 200 NewsletterSequencesController.activate {id=v-id} application/json
+0317 POST /newsletter/sequences/v-id/deactivate accept=application/json -> 200 NewsletterSequencesController.deactivate {id=v-id} application/json
+0318 POST /newsletter/sequences/v-id/enroll/v-consentId -> 200 NewsletterSequencesController.enroll {consentId=v-consentId,id=v-id} application/octet-stream
+0319 GET /newsletter/sequences/v-id/enrollments accept=application/json -> 200 NewsletterSequencesController.enrollments {id=v-id} application/json
+0320 POST /newsletter/sequences/v-id/enrollments/v-enrollmentId/stop -> 200 NewsletterSequencesController.stopEnrollment {enrollmentId=v-enrollmentId,id=v-id} application/octet-stream
+0321 GET /newsletter/statements accept=application/json -> 200 NewsletterStatementsController.list application/json
+0322 POST /newsletter/statements accept=application/json ct=application/json -> 200 NewsletterStatementsController.create application/json
+0323 PUT /newsletter/statements/v-id accept=application/json ct=application/json -> 200 NewsletterStatementsController.update {id=v-id} application/json
+0324 GET /newsletter/statistics accept=application/json -> 200 NewsletterStatisticsController.read application/json
+0325 GET /newsletter/subscriptions accept=application/json -> 200 NewsletterSubscriptionsController.list application/json
+0326 POST /newsletter/subscriptions/v-id/revoke accept=application/json -> 200 NewsletterSubscriptionsController.revoke {id=v-id} application/json
+0327 GET /content/structured/newsletter-signup/slot/v-id accept=application/json -> 200 StructuredNewsletterSignupController.public {id=v-id} application/json
+0328 GET /content/structured/newsletter-signup/slot/v-id/editor accept=application/json -> 200 StructuredNewsletterSignupController.editorSlot {id=v-id} application/json
+0329 PUT /content/structured/newsletter-signup/v-id accept=application/json ct=application/json -> 200 StructuredNewsletterSignupController.update {id=v-id} application/json
+0330 GET /content/structured/offers/slot/v-id accept=application/json -> 200 StructuredOffersController.public {id=v-id} application/json
+0331 GET /content/structured/offers/v-id accept=application/json -> 200 StructuredOffersController.editor {id=v-id} application/json
+0332 GET /content/structured/offers/slot/v-id/editor accept=application/json -> 200 StructuredOffersController.editorSlot {id=v-id} application/json
+0333 PUT /content/structured/offers/v-id accept=application/json ct=application/json -> 200 StructuredOffersController.update {id=v-id} application/json
+0334 GET /offerings accept=application/json -> 200 OfferingsController.list application/json
+0335 GET /offerings/slug/v-slug accept=application/json -> 200 OfferingsController.bySlug {slug=v-slug} application/json
+0336 GET /offerings/v-id accept=application/json -> 200 OfferingsController.read {id=v-id} application/json
+0337 POST /offerings accept=application/json ct=application/json -> 200 OfferingsController.create application/json
+0338 PUT /offerings/v-id accept=application/json ct=application/json -> 200 OfferingsController.update {id=v-id} application/json
+0339 DELETE /offerings/v-id -> 200 OfferingsController.delete {id=v-id} application/octet-stream
+0340 GET /payments/checkouts accept=application/json -> 200 CheckoutController.list application/json
+0341 GET /payments/checkouts/admin accept=application/json -> 200 CheckoutController.adminList application/json
+0342 GET /payments/checkouts/availability accept=application/json -> 200 CheckoutController.availability application/json
+0343 POST /payments/checkouts accept=application/json ct=application/json -> 200 CheckoutController.create application/json
+0344 GET /payments/checkouts/v-id accept=application/json -> 200 CheckoutController.status {id=v-id} application/json
+0345 POST /payments/checkouts/v-id/cancel accept=application/json -> 200 CheckoutController.cancel {id=v-id} application/json
+0346 POST /payments/checkouts/v-id/return accept=application/json -> 200 CheckoutController.returned {id=v-id} application/json
+0347 POST /payments/checkouts/v-id/reconcile accept=application/json -> 200 CheckoutController.reconcile {id=v-id} application/json
+0348 POST /payments/checkouts/v-id/refund accept=application/json ct=application/json -> 200 CheckoutController.refund {id=v-id} application/json
+0349 GET /payments/paypal/settings accept=application/json -> 200 PayPalSettingsController.editor application/json
+0350 PUT /payments/paypal/settings accept=application/json ct=application/json -> 200 PayPalSettingsController.save application/json
+0351 GET /profile accept=application/json -> 200 ProfileController.read application/json
+0352 PUT /profile/v-id accept=application/json ct=application/json -> 200 ProfileController.update {id=v-id} application/json
+0353 GET /profile/biography accept=application/json -> 200 ProfileController.biography application/json
+0354 GET /profile/biography/editor accept=application/json -> 200 ProfileController.biographyEditor application/json
+0355 PUT /profile/biography/v-id accept=application/json ct=application/json -> 200 ProfileController.updateBiography {id=v-id} application/json
+0356 GET /profile/pictures/v-key accept=application/json -> 200 ProfilePictureController.read {key=v-key} application/json
+0357 GET /profile/pictures/editor/v-key accept=application/json -> 200 ProfilePictureController.editor {key=v-key} application/json
+0358 PUT /profile/pictures/v-id accept=application/json ct=application/json -> 200 ProfilePictureController.update {id=v-id} application/json
+0359 GET /content/structured/profile-biography/slot/v-id accept=application/json -> 200 StructuredProfileBiographyController.public {id=v-id} application/json
+0360 GET /content/structured/profile-biography/slot/v-id/editor accept=application/json -> 200 StructuredProfileBiographyController.editorSlot {id=v-id} application/json
+0361 PUT /content/structured/profile-biography/v-id accept=application/json ct=application/json -> 200 StructuredProfileBiographyController.update {id=v-id} application/json
+0362 GET /content/structured/profile-contact/slot/v-id accept=application/json -> 200 StructuredProfileContactController.public {id=v-id} application/json
+0363 GET /content/structured/profile-contact/slot/v-id/editor accept=application/json -> 200 StructuredProfileContactController.editorSlot {id=v-id} application/json
+0364 PUT /content/structured/profile-contact/v-id accept=application/json ct=application/json -> 200 StructuredProfileContactController.update {id=v-id} application/json
+0365 GET /content/structured/schedule-booking/slot/v-id accept=application/json -> 200 StructuredScheduleBookingController.public {id=v-id} application/json
+0366 GET /content/structured/schedule-booking/slot/v-id/editor accept=application/json -> 200 StructuredScheduleBookingController.editorSlot {id=v-id} application/json
+0367 PUT /content/structured/schedule-booking/v-id accept=application/json ct=application/json -> 200 StructuredScheduleBookingController.update {id=v-id} application/json
+0368 GET /content/structured/schedule-calendar/slot/v-id accept=application/json -> 200 StructuredScheduleCalendarController.public {id=v-id} application/json
+0369 GET /content/structured/schedule-calendar/slot/v-id/editor accept=application/json -> 200 StructuredScheduleCalendarController.editorSlot {id=v-id} application/json
+0370 PUT /content/structured/schedule-calendar/v-id accept=application/json ct=application/json -> 200 StructuredScheduleCalendarController.update {id=v-id} application/json
+0371 GET /content/structured/schedule/slot/v-id accept=application/json -> 200 StructuredScheduleController.public {id=v-id} application/json
+0372 GET /content/structured/schedule/slot/v-id/editor accept=application/json -> 200 StructuredScheduleController.editor {id=v-id} application/json
+0373 PUT /content/structured/schedule/v-id accept=application/json ct=application/json -> 200 StructuredScheduleController.update {id=v-id} application/json
+0374 POST /schedule/booking-requests ct=application/json -> 200 BookingRequestsController.submit application/octet-stream
+0375 GET /schedule/booking-requests accept=application/json -> 200 BookingRequestsController.list application/json
+0376 PUT /schedule/booking-requests/v-id accept=application/json ct=application/json -> 200 BookingRequestsController.update {id=v-id} application/json
+0377 DELETE /schedule/booking-requests/v-id -> 200 BookingRequestsController.delete {id=v-id} application/octet-stream
+0378 POST /schedule/booking-requests/v-id/event accept=application/json -> 200 BookingRequestsController.createEvent {id=v-id} application/json
+0379 GET /schedule/events accept=application/json -> 200 ScheduleEventsController.list application/json
+0380 GET /schedule/events/v-id accept=application/json -> 200 ScheduleEventsController.read {id=v-id} application/json
+0381 GET /schedule/events/v-id/editor accept=application/json -> 200 ScheduleEventsController.editor {id=v-id} application/json
+0382 POST /schedule/events accept=application/json ct=application/json -> 200 ScheduleEventsController.create application/json
+0383 PUT /schedule/events/v-id accept=application/json ct=application/json -> 200 ScheduleEventsController.update {id=v-id} application/json
+0384 DELETE /schedule/events/v-id -> 200 ScheduleEventsController.delete {id=v-id} application/octet-stream
+0385 GET /schedule/series accept=application/json -> 200 ScheduleSeriesController.list application/json
+0386 GET /schedule/series/v-id accept=application/json -> 200 ScheduleSeriesController.read {id=v-id} application/json
+0387 POST /schedule/series accept=application/json ct=application/json -> 200 ScheduleSeriesController.create application/json
+0388 PUT /schedule/series/v-id accept=application/json ct=application/json -> 200 ScheduleSeriesController.update {id=v-id} application/json
+0389 DELETE /schedule/series/v-id -> 200 ScheduleSeriesController.delete {id=v-id} application/octet-stream
+0390 POST /schedule/twitch-sync accept=application/json -> 200 TwitchScheduleSyncController.sync application/json
+0391 GET /shop/library accept=application/json -> 200 ShopLibraryController.mine application/json
+0392 GET /shop/products accept=application/json -> 200 ShopProductsController.list application/json
+0393 GET /shop/products/v-id accept=application/json -> 200 ShopProductsController.read {id=v-id} application/json
+0394 GET /shop/products/v-id/editor accept=application/json -> 200 ShopProductsController.editor {id=v-id} application/json
+0395 POST /shop/products accept=application/json ct=application/json -> 200 ShopProductsController.create application/json
+0396 PUT /shop/products/v-id accept=application/json ct=application/json -> 200 ShopProductsController.update {id=v-id} application/json
+0397 POST /shop/products/v-id/claim accept=application/json -> 200 ShopProductsController.claim {id=v-id} application/json
+0398 DELETE /shop/products/v-id -> 200 ShopProductsController.delete {id=v-id} application/octet-stream
+0399 GET /shop/resources accept=application/json -> 200 ShopResourcesController.resources application/json
+0400 GET /shop/shops accept=application/json -> 200 ShopsController.list application/json
+0401 GET /shop/shops/v-id accept=application/json -> 200 ShopsController.read {id=v-id} application/json
+0402 POST /shop/shops accept=application/json ct=application/json -> 200 ShopsController.create application/json
+0403 PUT /shop/shops/v-id accept=application/json ct=application/json -> 200 ShopsController.update {id=v-id} application/json
+0404 DELETE /shop/shops/v-id -> 200 ShopsController.delete {id=v-id} application/octet-stream
+0405 GET /content/structured/shop-products/slot/v-id accept=application/json -> 200 StructuredShopProductsController.public {id=v-id} application/json
+0406 GET /content/structured/shop-products/slot/v-id/editor accept=application/json -> 200 StructuredShopProductsController.editorSlot {id=v-id} application/json
+0407 PUT /content/structured/shop-products/v-id accept=application/json ct=application/json -> 200 StructuredShopProductsController.update {id=v-id} application/json
+0408 GET /support/requirements accept=application/json -> 200 RequirementsController.list application/json
+0409 GET /support/requirements/v-id accept=application/json -> 200 RequirementsController.read {id=v-id} application/json
+0410 POST /support/requirements accept=application/json ct=application/json -> 200 RequirementsController.create application/json
+0411 PUT /support/requirements/v-id accept=application/json ct=application/json -> 200 RequirementsController.update {id=v-id} application/json
+0412 GET /support/requirements/v-id/markdown accept=text/markdown -> 200 RequirementsController.markdown {id=v-id} text/markdown
+0413 GET /support accept=application/json -> 200 TicketsController.list application/json
+0414 GET /support/admin accept=application/json -> 200 TicketsController.adminList application/json
+0415 POST /support accept=application/json ct=application/json -> 200 TicketsController.create application/json
+0416 GET /support/v-id accept=application/json -> 200 TicketsController.detail {id=v-id} application/json
+0417 PUT /support/v-id accept=application/json ct=application/json -> 200 TicketsController.update {id=v-id} application/json
+0418 GET /support/admin/v-id accept=application/json -> 200 TicketsController.adminDetail {id=v-id} application/json
+0419 POST /support/v-id/comments accept=application/json ct=application/json -> 200 TicketsController.comment {id=v-id} application/json
+0420 POST /support/v-id/status/v-status accept=application/json -> 200 TicketsController.status {id=v-id,status=v-status} application/json
+0421 GET /support/media/v-id accept=image/jpeg -> 200 TicketsController.media {id=v-id} image/jpeg
+0422 GET /core/avv accept=application/json -> 200 AvvController.status application/json
+0423 GET /core/avv/document accept=application/pdf -> 200 AvvController.document application/pdf
+0424 POST /core/avv/accept accept=application/json ct=application/json -> 200 AvvController.accept application/json
+0425 GET /core/avv/history accept=application/json -> 200 AvvController.history application/json
+0426 GET /core/avv/history/v-id/document accept=application/pdf -> 200 AvvController.acceptedDocument {id=v-id} application/pdf
+0427 GET /core/properties/property/v-ownerId/v-propertyName accept=application/json -> 200 ManagedPropertyController.readByOwner {ownerId=v-ownerId,propertyName=v-propertyName} application/json
+0428 GET /core/properties/property/v-id accept=application/json -> 200 ManagedPropertyController.read {id=v-id} application/json
+0429 PUT /core/properties/property/v-id accept=application/json ct=application/json -> 200 ManagedPropertyController.update {id=v-id} application/json
+0430 GET /core/marketing accept=application/json -> 200 MarketingController.setup application/json
+0431 GET /core/settings/site accept=application/json -> 200 SettingsController.site application/json
+0432 PUT /core/settings/site/v-id accept=application/json ct=application/json -> 200 SettingsController.updateSite {id=v-id} application/json
+0433 GET /core/settings/system accept=application/json -> 200 SettingsController.system application/json
+0434 PUT /core/settings/system/v-id accept=application/json ct=application/json -> 200 SettingsController.updateSystem {id=v-id} application/json
+0435 GET /core/users/takeover/sites accept=application/json -> 200 TakeoverController.sites application/json
+0436 GET /core/users/takeover/sites/v-site/users accept=application/json -> 200 TakeoverController.users {site=v-site} application/json
+0437 POST /core/users/takeover/sites/v-site/users/v-id accept=application/json -> 200 TakeoverController.start {id=v-id,site=v-site} application/json
+0438 GET /core/users/takeover/redeem/v-token -> 200 TakeoverController.redeem {token=v-token} application/octet-stream
+0439 GET /core/users/takeover accept=application/json -> 200 TakeoverController.status application/json
+0440 POST /core/users/takeover/administrator accept=application/json -> 200 TakeoverController.grantAdministrator application/json
+0441 GET /core/users/administration accept=application/json -> 200 UserAdministrationController.list application/json
+0442 POST /core/users/administration/v-id/administrator accept=application/json -> 200 UserAdministrationController.grantAdministrator {id=v-id} application/json
+0443 DELETE /core/users/administration/v-id/administrator accept=application/json -> 200 UserAdministrationController.revokeAdministrator {id=v-id} application/json
+0444 POST /core/users/administration/v-id/confirmation accept=application/json -> 200 UserAdministrationController.confirm {id=v-id} application/json
+0445 POST /core/users/administration/v-id/lock accept=application/json -> 200 UserAdministrationController.lock {id=v-id} application/json
+0446 DELETE /core/users/administration/v-id/lock accept=application/json -> 200 UserAdministrationController.unlock {id=v-id} application/json
+0447 GET /core/users/user/v-id accept=application/json -> 200 UserController.read {id=v-id} application/json
+0448 PUT /core/users/user/v-id accept=application/json ct=application/json -> 200 UserController.update {id=v-id} application/json
+0449 DELETE /core/users/user/v-id -> 200 UserController.delete {id=v-id} application/octet-stream
+0450 GET /core/users accept=application/json -> 200 UsersController.list application/json
+0451 POST /security/confirm ct=application/json -> 200 ConfirmController.confirm application/octet-stream
+0452 POST /security/confirm/link accept=application/json ct=application/json -> 200 ConfirmController.confirmLink application/json
+0453 POST /security/confirm/resend -> 200 ConfirmController.resend application/octet-stream
+0454 GET /security/login/destination accept=application/json -> 200 LoginLandingController.destination application/json
+0455 POST /security/logout -> 200 LogoutController.logout application/octet-stream
+0456 POST /security/login ct=application/json -> 200 PasswordLoginController.login application/octet-stream
+0457 POST /security/register/challenge accept=application/json -> 200 PasswordRegisterController.challenge application/json
+0458 POST /security/register ct=application/json -> 200 PasswordRegisterController.register application/octet-stream
+0459 POST /security/password-reset/request ct=application/json -> 200 PasswordResetController.request application/octet-stream
+0460 POST /security/password-reset/complete ct=application/json -> 200 PasswordResetController.complete application/octet-stream
+0461 GET /security/methods accept=application/json -> 200 SignInMethodsController.methods application/json
+0462 POST /security/methods/passkey/options accept=application/json -> 200 SignInMethodsController.passkeyOptions application/json
+0463 POST /security/methods/passkey/finish ct=application/json -> 200 SignInMethodsController.passkeyFinish application/octet-stream
+0464 POST /security/methods/password/deactivate -> 200 SignInMethodsController.deactivatePassword application/octet-stream
+0465 POST /security/methods/password/change ct=application/json -> 200 SignInMethodsController.changePassword application/octet-stream
+0466 GET /security/twitch/start -> 200 TwitchLoginController.start application/octet-stream
+0467 GET /security/twitch/callback -> 200 TwitchLoginController.callback application/octet-stream
+0468 POST /security/login/options accept=application/json ct=application/json -> 200 WebAuthnLoginController.options application/json
+0469 POST /security/login/finish ct=application/json -> 200 WebAuthnLoginController.finish application/octet-stream
+0470 POST /security/register/options accept=application/json ct=application/json -> 200 WebAuthnRegisterController.options application/json
+0471 POST /security/register/finish ct=application/json -> 200 WebAuthnRegisterController.finish application/octet-stream
+0472 GET /core/videos/v-id/info accept=application/json -> 200 VideoPlaybackController.read {id=v-id} application/json
+0473 POST /core/videos/v-id/playback accept=application/json -> 200 VideoPlaybackController.lease {id=v-id} application/json
+0474 GET /core/videos/v-id/hls/v-generation/v-name -> 200 VideoPlaybackController.resource {generation=v-generation,id=v-id,name=v-name} application/octet-stream
+0475 HEAD /core/videos/v-id/hls/v-generation/v-name -> 200 VideoPlaybackController.head {generation=v-generation,id=v-id,name=v-name} application/octet-stream
+0476 GET /core/videos/v-id/download accept=video/mp4 -> 200 VideoPlaybackController.download {id=v-id} video/mp4
+0477 GET /core/videos/v-id/download/audio accept=audio/mpeg -> 200 VideoPlaybackController.downloadAudio {id=v-id} audio/mpeg
+0478 GET /core/videos/v-id/thumbnail accept=image/jpeg -> 200 VideoPlaybackController.thumbnail {id=v-id} image/jpeg
+0479 GET /core/videos accept=application/json -> 200 VideoUploadsController.list application/json
+0480 POST /core/videos accept=application/json ct=application/json -> 200 VideoUploadsController.begin application/json
+0481 GET /core/videos/v-id/metadata accept=application/json -> 200 VideoUploadsController.metadata {id=v-id} application/json
+0482 PUT /core/videos/v-id accept=application/json ct=application/json -> 200 VideoUploadsController.update {id=v-id} application/json
+0483 DELETE /core/videos/v-id -> 200 VideoUploadsController.discard {id=v-id} application/octet-stream
+0484 PUT /core/videos/v-id/chunks accept=application/json ct=application/octet-stream -> 200 VideoUploadsController.chunk {id=v-id} application/json
+0485 POST /core/videos/v-id/complete accept=application/json -> 200 VideoUploadsController.complete {id=v-id} application/json
+0486 POST /core/videos/v-id/retry accept=application/json -> 200 VideoUploadsController.retry {id=v-id} application/json
+0487 POST / -> 405 allow=GET,HEAD,OPTIONS
+0488 PUT / -> 405 allow=GET,HEAD,OPTIONS
+0489 DELETE / -> 405 allow=GET,HEAD,OPTIONS
+0490 GET /security/csp-report -> 405 allow=OPTIONS,POST
+0491 PUT /security/csp-report -> 405 allow=OPTIONS,POST
+0492 DELETE /security/csp-report -> 405 allow=OPTIONS,POST
+0493 POST /adventure/canon -> 405 allow=GET,HEAD,OPTIONS
+0494 PUT /adventure/canon -> 405 allow=GET,HEAD,OPTIONS
+0495 DELETE /adventure/canon -> 405 allow=GET,HEAD,OPTIONS
+0496 GET /adventure/canon/check -> 405 allow=OPTIONS,POST
+0497 PUT /adventure/canon/check -> 405 allow=OPTIONS,POST
+0498 DELETE /adventure/canon/check -> 405 allow=OPTIONS,POST
+0499 POST /adventure/canon/check/v-revision -> 405 allow=GET,HEAD,OPTIONS
+0500 PUT /adventure/canon/check/v-revision -> 405 allow=GET,HEAD,OPTIONS
+0501 DELETE /adventure/canon/check/v-revision -> 405 allow=GET,HEAD,OPTIONS
+0502 GET /adventure/canon/import -> 405 allow=OPTIONS,POST
+0503 PUT /adventure/canon/import -> 405 allow=OPTIONS,POST
+0504 DELETE /adventure/canon/import -> 405 allow=OPTIONS,POST
+0505 GET /adventure/canon/publish -> 405 allow=OPTIONS,POST
+0506 PUT /adventure/canon/publish -> 405 allow=OPTIONS,POST
+0507 DELETE /adventure/canon/publish -> 405 allow=OPTIONS,POST
+0508 POST /adventure/credits -> 405 allow=GET,HEAD,OPTIONS
+0509 PUT /adventure/credits -> 405 allow=GET,HEAD,OPTIONS
+0510 DELETE /adventure/credits -> 405 allow=GET,HEAD,OPTIONS
+0511 POST /adventure/credits/months -> 405 allow=GET,HEAD,OPTIONS
+0512 PUT /adventure/credits/months -> 405 allow=GET,HEAD,OPTIONS
+0513 DELETE /adventure/credits/months -> 405 allow=GET,HEAD,OPTIONS
+0514 PUT /audio/files -> 405 allow=GET,HEAD,OPTIONS,POST
+0515 DELETE /audio/files -> 405 allow=GET,HEAD,OPTIONS,POST
+0516 POST /audio/files/v-id/metadata -> 405 allow=GET,HEAD,OPTIONS
+0517 PUT /audio/files/v-id/metadata -> 405 allow=GET,HEAD,OPTIONS
+0518 DELETE /audio/files/v-id/metadata -> 405 allow=GET,HEAD,OPTIONS
+0519 POST /audio/files/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+0520 POST /audio/files/v-id/download -> 405 allow=GET,HEAD,OPTIONS
+0521 PUT /audio/files/v-id/download -> 405 allow=GET,HEAD,OPTIONS
+0522 DELETE /audio/files/v-id/download -> 405 allow=GET,HEAD,OPTIONS
+0523 GET /blog/posts/post/v-post/comment -> 405 allow=OPTIONS,POST
+0524 PUT /blog/posts/post/v-post/comment -> 405 allow=OPTIONS,POST
+0525 DELETE /blog/posts/post/v-post/comment -> 405 allow=OPTIONS,POST
+0526 GET /blog/posts/post/v-post/comment/v-comment -> 405 allow=DELETE,OPTIONS,PUT
+0527 POST /blog/posts/post/v-post/comment/v-comment -> 405 allow=DELETE,OPTIONS,PUT
+0528 GET /blog/posts/post/v-post/comment/v-comment/reply -> 405 allow=OPTIONS,POST
+0529 PUT /blog/posts/post/v-post/comment/v-comment/reply -> 405 allow=OPTIONS,POST
+0530 DELETE /blog/posts/post/v-post/comment/v-comment/reply -> 405 allow=OPTIONS,POST
+0531 GET /blog/posts/post/v-post/comment/v-comment/reply/v-reply -> 405 allow=DELETE,OPTIONS,PUT
+0532 POST /blog/posts/post/v-post/comment/v-comment/reply/v-reply -> 405 allow=DELETE,OPTIONS,PUT
+0533 GET /blog/posts/post/v-post/comment/v-comment/moderation/v-status -> 405 allow=OPTIONS,POST
+0534 PUT /blog/posts/post/v-post/comment/v-comment/moderation/v-status -> 405 allow=OPTIONS,POST
+0535 DELETE /blog/posts/post/v-post/comment/v-comment/moderation/v-status -> 405 allow=OPTIONS,POST
+0536 GET /blog/posts/post/v-post/comment/v-comment/reply/v-reply/moderation/v-status -> 405 allow=OPTIONS,POST
+0537 PUT /blog/posts/post/v-post/comment/v-comment/reply/v-reply/moderation/v-status -> 405 allow=OPTIONS,POST
+0538 DELETE /blog/posts/post/v-post/comment/v-comment/reply/v-reply/moderation/v-status -> 405 allow=OPTIONS,POST
+0539 GET /blog/posts/post/v-post/comment/v-comment/report -> 405 allow=OPTIONS,POST
+0540 PUT /blog/posts/post/v-post/comment/v-comment/report -> 405 allow=OPTIONS,POST
+0541 DELETE /blog/posts/post/v-post/comment/v-comment/report -> 405 allow=OPTIONS,POST
+0542 GET /blog/posts/post/v-post/comment/v-comment/reply/v-reply/report -> 405 allow=OPTIONS,POST
+0543 PUT /blog/posts/post/v-post/comment/v-comment/reply/v-reply/report -> 405 allow=OPTIONS,POST
+0544 DELETE /blog/posts/post/v-post/comment/v-comment/reply/v-reply/report -> 405 allow=OPTIONS,POST
+0545 POST /blog/posts/post/v-post/comments -> 405 allow=GET,HEAD,OPTIONS
+0546 PUT /blog/posts/post/v-post/comments -> 405 allow=GET,HEAD,OPTIONS
+0547 DELETE /blog/posts/post/v-post/comments -> 405 allow=GET,HEAD,OPTIONS
+0548 GET /blog/content-sync/pull -> 405 allow=OPTIONS,POST
+0549 PUT /blog/content-sync/pull -> 405 allow=OPTIONS,POST
+0550 DELETE /blog/content-sync/pull -> 405 allow=OPTIONS,POST
+0551 GET /blog/content-sync/push -> 405 allow=OPTIONS,POST
+0552 PUT /blog/content-sync/push -> 405 allow=OPTIONS,POST
+0553 DELETE /blog/content-sync/push -> 405 allow=OPTIONS,POST
+0554 GET /blog/content-sync/import -> 405 allow=OPTIONS,POST
+0555 PUT /blog/content-sync/import -> 405 allow=OPTIONS,POST
+0556 DELETE /blog/content-sync/import -> 405 allow=OPTIONS,POST
+0557 GET /blog/content-sync/export -> 405 allow=OPTIONS,POST
+0558 PUT /blog/content-sync/export -> 405 allow=OPTIONS,POST
+0559 DELETE /blog/content-sync/export -> 405 allow=OPTIONS,POST
+0560 POST /blog/moderation -> 405 allow=GET,HEAD,OPTIONS
+0561 PUT /blog/moderation -> 405 allow=GET,HEAD,OPTIONS
+0562 DELETE /blog/moderation -> 405 allow=GET,HEAD,OPTIONS
+0563 GET /blog/moderation/reports/v-report/dismiss -> 405 allow=OPTIONS,POST
+0564 PUT /blog/moderation/reports/v-report/dismiss -> 405 allow=OPTIONS,POST
+0565 DELETE /blog/moderation/reports/v-report/dismiss -> 405 allow=OPTIONS,POST
+0566 POST /blog/posts/post/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+0567 POST /blog/posts/post/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0568 PUT /blog/posts/post/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0569 DELETE /blog/posts/post/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0570 POST /blog/posts/post/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0571 PUT /blog/posts/post/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0572 DELETE /blog/posts/post/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0573 GET /blog/posts/post -> 405 allow=OPTIONS,POST
+0574 PUT /blog/posts/post -> 405 allow=OPTIONS,POST
+0575 DELETE /blog/posts/post -> 405 allow=OPTIONS,POST
+0576 POST /blog/posts -> 405 allow=GET,HEAD,OPTIONS
+0577 PUT /blog/posts -> 405 allow=GET,HEAD,OPTIONS
+0578 DELETE /blog/posts -> 405 allow=GET,HEAD,OPTIONS
+0579 POST /blog/posts/administration -> 405 allow=GET,HEAD,OPTIONS
+0580 PUT /blog/posts/administration -> 405 allow=GET,HEAD,OPTIONS
+0581 DELETE /blog/posts/administration -> 405 allow=GET,HEAD,OPTIONS
+0582 GET /blog/posts/administration/actions -> 405 allow=OPTIONS,POST
+0583 PUT /blog/posts/administration/actions -> 405 allow=OPTIONS,POST
+0584 DELETE /blog/posts/administration/actions -> 405 allow=OPTIONS,POST
+0585 PUT /blog/tags -> 405 allow=GET,HEAD,OPTIONS,POST
+0586 DELETE /blog/tags -> 405 allow=GET,HEAD,OPTIONS,POST
+0587 POST /blog/tags/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0588 PUT /blog/tags/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0589 DELETE /blog/tags/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0590 GET /blog/tags/v-id -> 405 allow=DELETE,OPTIONS,PUT
+0591 POST /blog/tags/v-id -> 405 allow=DELETE,OPTIONS,PUT
+0592 POST /content/structured/blog-posts/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0593 PUT /content/structured/blog-posts/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0594 DELETE /content/structured/blog-posts/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0595 POST /content/structured/blog-posts/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0596 PUT /content/structured/blog-posts/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0597 DELETE /content/structured/blog-posts/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0598 GET /content/structured/blog-posts/v-id -> 405 allow=OPTIONS,PUT
+0599 POST /content/structured/blog-posts/v-id -> 405 allow=OPTIONS,PUT
+0600 DELETE /content/structured/blog-posts/v-id -> 405 allow=OPTIONS,PUT
+0601 PUT /calendar/availability -> 405 allow=GET,HEAD,OPTIONS,POST
+0602 DELETE /calendar/availability -> 405 allow=GET,HEAD,OPTIONS,POST
+0603 GET /calendar/availability/v-id -> 405 allow=OPTIONS,PUT
+0604 POST /calendar/availability/v-id -> 405 allow=OPTIONS,PUT
+0605 DELETE /calendar/availability/v-id -> 405 allow=OPTIONS,PUT
+0606 POST /calendar/bookings/slots -> 405 allow=GET,HEAD,OPTIONS,PUT
+0607 PUT /calendar/bookings/slots -> 200 CalendarBookingsController.update {id=slots} application/json
+0608 DELETE /calendar/bookings/slots -> 405 allow=GET,HEAD,OPTIONS,PUT
+0609 GET /calendar/bookings/event-types/v-id -> 405 allow=OPTIONS,POST
+0610 PUT /calendar/bookings/event-types/v-id -> 405 allow=OPTIONS,POST
+0611 DELETE /calendar/bookings/event-types/v-id -> 405 allow=OPTIONS,POST
+0612 POST /calendar/bookings/token/v-token -> 405 allow=GET,HEAD,OPTIONS
+0613 PUT /calendar/bookings/token/v-token -> 405 allow=GET,HEAD,OPTIONS
+0614 DELETE /calendar/bookings/token/v-token -> 405 allow=GET,HEAD,OPTIONS
+0615 GET /calendar/bookings/token/v-token/cancel -> 405 allow=OPTIONS,POST
+0616 PUT /calendar/bookings/token/v-token/cancel -> 405 allow=OPTIONS,POST
+0617 DELETE /calendar/bookings/token/v-token/cancel -> 405 allow=OPTIONS,POST
+0618 POST /calendar/bookings/token/v-token/ics -> 405 allow=GET,HEAD,OPTIONS
+0619 PUT /calendar/bookings/token/v-token/ics -> 405 allow=GET,HEAD,OPTIONS
+0620 DELETE /calendar/bookings/token/v-token/ics -> 405 allow=GET,HEAD,OPTIONS
+0621 POST /calendar/bookings -> 405 allow=GET,HEAD,OPTIONS
+0622 PUT /calendar/bookings -> 405 allow=GET,HEAD,OPTIONS
+0623 DELETE /calendar/bookings -> 405 allow=GET,HEAD,OPTIONS
+0624 POST /calendar/bookings/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0625 DELETE /calendar/bookings/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0626 GET /calendar/bookings/v-id/cancel -> 405 allow=OPTIONS,POST
+0627 PUT /calendar/bookings/v-id/cancel -> 405 allow=OPTIONS,POST
+0628 DELETE /calendar/bookings/v-id/cancel -> 405 allow=OPTIONS,POST
+0629 POST /calendar/connections -> 405 allow=GET,HEAD,OPTIONS,PUT
+0630 DELETE /calendar/connections -> 405 allow=GET,HEAD,OPTIONS,PUT
+0631 PUT /calendar/event-types -> 405 allow=GET,HEAD,OPTIONS,POST
+0632 DELETE /calendar/event-types -> 405 allow=GET,HEAD,OPTIONS,POST
+0633 POST /calendar/event-types/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0634 PUT /calendar/event-types/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0635 DELETE /calendar/event-types/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0636 POST /calendar/event-types/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+0637 GET /commissions/products/v-id -> 405 allow=OPTIONS,POST
+0638 PUT /commissions/products/v-id -> 405 allow=OPTIONS,POST
+0639 DELETE /commissions/products/v-id -> 405 allow=OPTIONS,POST
+0640 POST /commissions/mine -> 405 allow=GET,HEAD,OPTIONS,PUT
+0641 PUT /commissions/mine -> 200 CommissionsController.update {id=mine} application/json
+0642 DELETE /commissions/mine -> 405 allow=GET,HEAD,OPTIONS,PUT
+0643 POST /commissions -> 405 allow=GET,HEAD,OPTIONS
+0644 PUT /commissions -> 405 allow=GET,HEAD,OPTIONS
+0645 DELETE /commissions -> 405 allow=GET,HEAD,OPTIONS
+0646 POST /commissions/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0647 DELETE /commissions/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0648 GET /commissions/v-id/cancel -> 405 allow=OPTIONS,POST
+0649 PUT /commissions/v-id/cancel -> 405 allow=OPTIONS,POST
+0650 DELETE /commissions/v-id/cancel -> 405 allow=OPTIONS,POST
+0651 GET /commissions/v-id/start -> 405 allow=OPTIONS,POST
+0652 PUT /commissions/v-id/start -> 405 allow=OPTIONS,POST
+0653 DELETE /commissions/v-id/start -> 405 allow=OPTIONS,POST
+0654 GET /commissions/v-id/deliver -> 405 allow=OPTIONS,POST
+0655 PUT /commissions/v-id/deliver -> 405 allow=OPTIONS,POST
+0656 DELETE /commissions/v-id/deliver -> 405 allow=OPTIONS,POST
+0657 POST /commissions/terms/products/v-id -> 405 allow=GET,HEAD,OPTIONS
+0658 PUT /commissions/terms/products/v-id -> 405 allow=GET,HEAD,OPTIONS
+0659 DELETE /commissions/terms/products/v-id -> 405 allow=GET,HEAD,OPTIONS
+0660 GET /commissions/terms/products/v-id/prepare -> 405 allow=OPTIONS,POST
+0661 PUT /commissions/terms/products/v-id/prepare -> 405 allow=OPTIONS,POST
+0662 DELETE /commissions/terms/products/v-id/prepare -> 405 allow=OPTIONS,POST
+0663 GET /commissions/terms/v-id -> 405 allow=OPTIONS,PUT
+0664 POST /commissions/terms/v-id -> 405 allow=OPTIONS,PUT
+0665 DELETE /commissions/terms/v-id -> 405 allow=OPTIONS,PUT
+0666 PUT /content/pages -> 405 allow=GET,HEAD,OPTIONS,POST
+0667 DELETE /content/pages -> 405 allow=GET,HEAD,OPTIONS,POST
+0668 POST /content/pages/home -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+0669 PUT /content/pages/home -> 200 ContentPagesController.update {id=home} application/json
+0670 DELETE /content/pages/home -> 200 ContentPagesController.delete {id=home} application/octet-stream
+0671 POST /content/pages/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0672 PUT /content/pages/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0673 DELETE /content/pages/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0674 POST /content/pages/preview/v-id -> 405 allow=GET,HEAD,OPTIONS
+0675 PUT /content/pages/preview/v-id -> 405 allow=GET,HEAD,OPTIONS
+0676 DELETE /content/pages/preview/v-id -> 405 allow=GET,HEAD,OPTIONS
+0677 POST /content/pages/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+0678 POST /content/marketing -> 405 allow=GET,HEAD,OPTIONS
+0679 PUT /content/marketing -> 405 allow=GET,HEAD,OPTIONS
+0680 DELETE /content/marketing -> 405 allow=GET,HEAD,OPTIONS
+0681 POST /content/structured/cta/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0682 PUT /content/structured/cta/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0683 DELETE /content/structured/cta/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0684 POST /content/structured/cta/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0685 PUT /content/structured/cta/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0686 DELETE /content/structured/cta/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0687 GET /content/structured/cta/v-id -> 405 allow=OPTIONS,PUT
+0688 POST /content/structured/cta/v-id -> 405 allow=OPTIONS,PUT
+0689 DELETE /content/structured/cta/v-id -> 405 allow=OPTIONS,PUT
+0690 POST /content/structured/faq/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0691 PUT /content/structured/faq/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0692 DELETE /content/structured/faq/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0693 POST /content/structured/faq/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0694 PUT /content/structured/faq/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0695 DELETE /content/structured/faq/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0696 GET /content/structured/faq/v-id -> 405 allow=OPTIONS,PUT
+0697 POST /content/structured/faq/v-id -> 405 allow=OPTIONS,PUT
+0698 DELETE /content/structured/faq/v-id -> 405 allow=OPTIONS,PUT
+0699 GET /content/structured/faq/v-id/items -> 405 allow=OPTIONS,POST
+0700 PUT /content/structured/faq/v-id/items -> 405 allow=OPTIONS,POST
+0701 DELETE /content/structured/faq/v-id/items -> 405 allow=OPTIONS,POST
+0702 GET /content/structured/faq/items/v-id -> 405 allow=DELETE,OPTIONS,PUT
+0703 POST /content/structured/faq/items/v-id -> 405 allow=DELETE,OPTIONS,PUT
+0704 GET /content/structured/faq/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0705 POST /content/structured/faq/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0706 DELETE /content/structured/faq/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0707 POST /content/structured/features/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0708 PUT /content/structured/features/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0709 DELETE /content/structured/features/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0710 POST /content/structured/features/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0711 PUT /content/structured/features/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0712 DELETE /content/structured/features/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0713 GET /content/structured/features/v-id -> 405 allow=OPTIONS,PUT
+0714 POST /content/structured/features/v-id -> 405 allow=OPTIONS,PUT
+0715 DELETE /content/structured/features/v-id -> 405 allow=OPTIONS,PUT
+0716 GET /content/structured/features/v-id/items -> 405 allow=OPTIONS,POST
+0717 PUT /content/structured/features/v-id/items -> 405 allow=OPTIONS,POST
+0718 DELETE /content/structured/features/v-id/items -> 405 allow=OPTIONS,POST
+0719 GET /content/structured/features/items/v-id -> 405 allow=DELETE,OPTIONS,PUT
+0720 POST /content/structured/features/items/v-id -> 405 allow=DELETE,OPTIONS,PUT
+0721 GET /content/structured/features/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0722 POST /content/structured/features/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0723 DELETE /content/structured/features/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0724 POST /content/structured/gallery/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0725 PUT /content/structured/gallery/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0726 DELETE /content/structured/gallery/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0727 POST /content/structured/gallery/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0728 PUT /content/structured/gallery/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0729 DELETE /content/structured/gallery/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0730 GET /content/structured/gallery/v-id -> 405 allow=OPTIONS,PUT
+0731 POST /content/structured/gallery/v-id -> 405 allow=OPTIONS,PUT
+0732 DELETE /content/structured/gallery/v-id -> 405 allow=OPTIONS,PUT
+0733 GET /content/structured/gallery/v-id/items -> 405 allow=OPTIONS,POST
+0734 PUT /content/structured/gallery/v-id/items -> 405 allow=OPTIONS,POST
+0735 DELETE /content/structured/gallery/v-id/items -> 405 allow=OPTIONS,POST
+0736 GET /content/structured/gallery/items/v-id -> 405 allow=DELETE,OPTIONS,PUT
+0737 POST /content/structured/gallery/items/v-id -> 405 allow=DELETE,OPTIONS,PUT
+0738 GET /content/structured/gallery/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0739 POST /content/structured/gallery/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0740 DELETE /content/structured/gallery/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0741 POST /content/structured/hero/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0742 PUT /content/structured/hero/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0743 DELETE /content/structured/hero/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0744 POST /content/structured/hero/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0745 DELETE /content/structured/hero/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0746 POST /content/structured/hero/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0747 PUT /content/structured/hero/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0748 DELETE /content/structured/hero/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0749 PUT /content/structured/pages -> 405 allow=GET,HEAD,OPTIONS,POST
+0750 DELETE /content/structured/pages -> 405 allow=GET,HEAD,OPTIONS,POST
+0751 POST /content/structured/pages/home -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+0752 PUT /content/structured/pages/home -> 200 StructuredPagesController.update {id=home} application/json
+0753 DELETE /content/structured/pages/home -> 200 StructuredPagesController.delete {id=home} application/octet-stream
+0754 POST /content/structured/pages/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0755 PUT /content/structured/pages/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0756 DELETE /content/structured/pages/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0757 POST /content/structured/pages/slug/v-slug/editor -> 405 allow=GET,HEAD,OPTIONS
+0758 PUT /content/structured/pages/slug/v-slug/editor -> 405 allow=GET,HEAD,OPTIONS
+0759 DELETE /content/structured/pages/slug/v-slug/editor -> 405 allow=GET,HEAD,OPTIONS
+0760 POST /content/structured/pages/subject/v-kind -> 405 allow=GET,HEAD,OPTIONS
+0761 PUT /content/structured/pages/subject/v-kind -> 405 allow=GET,HEAD,OPTIONS
+0762 DELETE /content/structured/pages/subject/v-kind -> 405 allow=GET,HEAD,OPTIONS
+0763 POST /content/structured/pages/subject/v-kind/editor -> 405 allow=GET,HEAD,OPTIONS
+0764 PUT /content/structured/pages/subject/v-kind/editor -> 405 allow=GET,HEAD,OPTIONS
+0765 DELETE /content/structured/pages/subject/v-kind/editor -> 405 allow=GET,HEAD,OPTIONS
+0766 POST /content/structured/pages/home/editor -> 405 allow=GET,HEAD,OPTIONS
+0767 PUT /content/structured/pages/home/editor -> 405 allow=GET,HEAD,OPTIONS
+0768 DELETE /content/structured/pages/home/editor -> 405 allow=GET,HEAD,OPTIONS
+0769 POST /content/structured/pages/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+0770 GET /content/structured/pages/v-id/draft -> 405 allow=OPTIONS,POST
+0771 PUT /content/structured/pages/v-id/draft -> 405 allow=OPTIONS,POST
+0772 DELETE /content/structured/pages/v-id/draft -> 405 allow=OPTIONS,POST
+0773 GET /content/structured/pages/v-id/publish -> 405 allow=OPTIONS,POST
+0774 PUT /content/structured/pages/v-id/publish -> 405 allow=OPTIONS,POST
+0775 DELETE /content/structured/pages/v-id/publish -> 405 allow=OPTIONS,POST
+0776 GET /content/structured/pages/v-id/reset -> 405 allow=OPTIONS,POST
+0777 PUT /content/structured/pages/v-id/reset -> 405 allow=OPTIONS,POST
+0778 DELETE /content/structured/pages/v-id/reset -> 405 allow=OPTIONS,POST
+0779 POST /content/structured/quote/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0780 PUT /content/structured/quote/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0781 DELETE /content/structured/quote/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0782 POST /content/structured/quote/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0783 PUT /content/structured/quote/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0784 DELETE /content/structured/quote/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0785 GET /content/structured/quote/v-id -> 405 allow=OPTIONS,PUT
+0786 POST /content/structured/quote/v-id -> 405 allow=OPTIONS,PUT
+0787 DELETE /content/structured/quote/v-id -> 405 allow=OPTIONS,PUT
+0788 GET /content/structured/revisions/v-id -> 405 allow=OPTIONS,PUT
+0789 POST /content/structured/revisions/v-id -> 405 allow=OPTIONS,PUT
+0790 DELETE /content/structured/revisions/v-id -> 405 allow=OPTIONS,PUT
+0791 GET /content/structured/revisions/v-id/sections/v-typeKey -> 405 allow=OPTIONS,POST
+0792 PUT /content/structured/revisions/v-id/sections/v-typeKey -> 405 allow=OPTIONS,POST
+0793 DELETE /content/structured/revisions/v-id/sections/v-typeKey -> 405 allow=OPTIONS,POST
+0794 POST /content/structured/rich-text/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0795 PUT /content/structured/rich-text/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0796 DELETE /content/structured/rich-text/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0797 POST /content/structured/rich-text/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0798 DELETE /content/structured/rich-text/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0799 POST /content/structured/rich-text/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0800 PUT /content/structured/rich-text/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0801 DELETE /content/structured/rich-text/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0802 GET /content/structured/sections/v-id/draft -> 405 allow=OPTIONS,POST
+0803 PUT /content/structured/sections/v-id/draft -> 405 allow=OPTIONS,POST
+0804 DELETE /content/structured/sections/v-id/draft -> 405 allow=OPTIONS,POST
+0805 GET /content/structured/sections/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0806 POST /content/structured/sections/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0807 DELETE /content/structured/sections/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0808 GET /content/structured/sections/v-id/enabled/v-value -> 405 allow=OPTIONS,PUT
+0809 POST /content/structured/sections/v-id/enabled/v-value -> 405 allow=OPTIONS,PUT
+0810 DELETE /content/structured/sections/v-id/enabled/v-value -> 405 allow=OPTIONS,PUT
+0811 GET /content/structured/sections/v-id/anchor -> 405 allow=OPTIONS,PUT
+0812 POST /content/structured/sections/v-id/anchor -> 405 allow=OPTIONS,PUT
+0813 DELETE /content/structured/sections/v-id/anchor -> 405 allow=OPTIONS,PUT
+0814 GET /content/structured/sections/v-id -> 405 allow=DELETE,OPTIONS
+0815 POST /content/structured/sections/v-id -> 405 allow=DELETE,OPTIONS
+0816 PUT /content/structured/sections/v-id -> 405 allow=DELETE,OPTIONS
+0817 POST /content/structured/self-check/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0818 PUT /content/structured/self-check/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0819 DELETE /content/structured/self-check/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0820 POST /content/structured/self-check/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0821 PUT /content/structured/self-check/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0822 DELETE /content/structured/self-check/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0823 GET /content/structured/self-check/v-id -> 405 allow=OPTIONS,PUT
+0824 POST /content/structured/self-check/v-id -> 405 allow=OPTIONS,PUT
+0825 DELETE /content/structured/self-check/v-id -> 405 allow=OPTIONS,PUT
+0826 POST /content/structured/subject/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0827 PUT /content/structured/subject/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0828 DELETE /content/structured/subject/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0829 POST /content/structured/subject/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0830 DELETE /content/structured/subject/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0831 POST /content/structured/subject/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0832 PUT /content/structured/subject/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0833 DELETE /content/structured/subject/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0834 POST /content/structured/text-image/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0835 PUT /content/structured/text-image/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0836 DELETE /content/structured/text-image/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0837 POST /content/structured/text-image/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0838 PUT /content/structured/text-image/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0839 DELETE /content/structured/text-image/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0840 GET /content/structured/text-image/v-id -> 405 allow=OPTIONS,PUT
+0841 POST /content/structured/text-image/v-id -> 405 allow=OPTIONS,PUT
+0842 DELETE /content/structured/text-image/v-id -> 405 allow=OPTIONS,PUT
+0843 POST /content/structured/youtube/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0844 PUT /content/structured/youtube/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0845 DELETE /content/structured/youtube/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0846 POST /content/structured/youtube/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0847 PUT /content/structured/youtube/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0848 DELETE /content/structured/youtube/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0849 GET /content/structured/youtube/v-id -> 405 allow=OPTIONS,PUT
+0850 POST /content/structured/youtube/v-id -> 405 allow=OPTIONS,PUT
+0851 DELETE /content/structured/youtube/v-id -> 405 allow=OPTIONS,PUT
+0852 GET /content/structured/youtube/v-id/items -> 405 allow=OPTIONS,POST
+0853 PUT /content/structured/youtube/v-id/items -> 405 allow=OPTIONS,POST
+0854 DELETE /content/structured/youtube/v-id/items -> 405 allow=OPTIONS,POST
+0855 GET /content/structured/youtube/items/v-id -> 405 allow=DELETE,OPTIONS,PUT
+0856 POST /content/structured/youtube/items/v-id -> 405 allow=DELETE,OPTIONS,PUT
+0857 GET /content/structured/youtube/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0858 POST /content/structured/youtube/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0859 DELETE /content/structured/youtube/items/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+0860 PUT /course-grants -> 405 allow=GET,HEAD,OPTIONS,POST
+0861 DELETE /course-grants -> 405 allow=GET,HEAD,OPTIONS,POST
+0862 GET /course-grants/free/v-id -> 405 allow=OPTIONS,POST
+0863 PUT /course-grants/free/v-id -> 405 allow=OPTIONS,POST
+0864 DELETE /course-grants/free/v-id -> 405 allow=OPTIONS,POST
+0865 GET /course-grants/v-id/revoke -> 405 allow=OPTIONS,POST
+0866 PUT /course-grants/v-id/revoke -> 405 allow=OPTIONS,POST
+0867 DELETE /course-grants/v-id/revoke -> 405 allow=OPTIONS,POST
+0868 PUT /courses -> 405 allow=GET,HEAD,OPTIONS,POST
+0869 DELETE /courses -> 405 allow=GET,HEAD,OPTIONS,POST
+0870 POST /courses/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0871 PUT /courses/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0872 DELETE /courses/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+0873 POST /courses/mine -> 405 allow=GET,HEAD,OPTIONS,PUT
+0874 PUT /courses/mine -> 200 CoursesController.update {id=mine} application/json
+0875 DELETE /courses/mine -> 405 allow=GET,HEAD,OPTIONS,PUT
+0876 POST /courses/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0877 DELETE /courses/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+0878 POST /courses/v-id/thumbnail -> 405 allow=GET,HEAD,OPTIONS
+0879 PUT /courses/v-id/thumbnail -> 405 allow=GET,HEAD,OPTIONS
+0880 DELETE /courses/v-id/thumbnail -> 405 allow=GET,HEAD,OPTIONS
+0881 POST /courses/v-id/learn -> 405 allow=GET,HEAD,OPTIONS
+0882 PUT /courses/v-id/learn -> 405 allow=GET,HEAD,OPTIONS
+0883 DELETE /courses/v-id/learn -> 405 allow=GET,HEAD,OPTIONS
+0884 POST /content/structured/courses-catalogue/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0885 PUT /content/structured/courses-catalogue/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0886 DELETE /content/structured/courses-catalogue/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0887 POST /content/structured/courses-catalogue/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0888 PUT /content/structured/courses-catalogue/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0889 DELETE /content/structured/courses-catalogue/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0890 GET /content/structured/courses-catalogue/v-id -> 405 allow=OPTIONS,PUT
+0891 POST /content/structured/courses-catalogue/v-id -> 405 allow=OPTIONS,PUT
+0892 DELETE /content/structured/courses-catalogue/v-id -> 405 allow=OPTIONS,PUT
+0893 POST /dashboard -> 405 allow=GET,HEAD,OPTIONS
+0894 PUT /dashboard -> 405 allow=GET,HEAD,OPTIONS
+0895 DELETE /dashboard -> 405 allow=GET,HEAD,OPTIONS
+0896 POST /dashboard/modules/v-moduleId/summary -> 405 allow=GET,HEAD,OPTIONS
+0897 PUT /dashboard/modules/v-moduleId/summary -> 405 allow=GET,HEAD,OPTIONS
+0898 DELETE /dashboard/modules/v-moduleId/summary -> 405 allow=GET,HEAD,OPTIONS
+0899 POST /dashboard/offers/editor -> 405 allow=GET,HEAD,OPTIONS,PUT
+0900 PUT /dashboard/offers/editor -> 200 ModuleOffersController.update {id=editor} application/json
+0901 DELETE /dashboard/offers/editor -> 405 allow=GET,HEAD,OPTIONS,PUT
+0902 GET /dashboard/offers -> 405 allow=OPTIONS,POST
+0903 PUT /dashboard/offers -> 405 allow=OPTIONS,POST
+0904 DELETE /dashboard/offers -> 405 allow=OPTIONS,POST
+0905 GET /dashboard/offers/v-id -> 405 allow=OPTIONS,PUT
+0906 POST /dashboard/offers/v-id -> 405 allow=OPTIONS,PUT
+0907 DELETE /dashboard/offers/v-id -> 405 allow=OPTIONS,PUT
+0908 PUT /ebook/files -> 405 allow=GET,HEAD,OPTIONS,POST
+0909 DELETE /ebook/files -> 405 allow=GET,HEAD,OPTIONS,POST
+0910 POST /ebook/files/v-id/metadata -> 405 allow=GET,HEAD,OPTIONS
+0911 PUT /ebook/files/v-id/metadata -> 405 allow=GET,HEAD,OPTIONS
+0912 DELETE /ebook/files/v-id/metadata -> 405 allow=GET,HEAD,OPTIONS
+0913 POST /ebook/files/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+0914 GET /ebook/files/v-id/content -> 405 allow=OPTIONS,PUT
+0915 POST /ebook/files/v-id/content -> 405 allow=OPTIONS,PUT
+0916 DELETE /ebook/files/v-id/content -> 405 allow=OPTIONS,PUT
+0917 POST /ebook/files/v-id/download -> 405 allow=GET,HEAD,OPTIONS
+0918 PUT /ebook/files/v-id/download -> 405 allow=GET,HEAD,OPTIONS
+0919 DELETE /ebook/files/v-id/download -> 405 allow=GET,HEAD,OPTIONS
+0920 PUT /gallery -> 405 allow=GET,HEAD,OPTIONS,POST
+0921 DELETE /gallery -> 405 allow=GET,HEAD,OPTIONS,POST
+0922 POST /gallery/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+0923 POST /content/structured/gallery-collection/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0924 PUT /content/structured/gallery-collection/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0925 DELETE /content/structured/gallery-collection/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0926 POST /content/structured/gallery-collection/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0927 PUT /content/structured/gallery-collection/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0928 DELETE /content/structured/gallery-collection/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0929 GET /content/structured/gallery-collection/v-id -> 405 allow=OPTIONS,PUT
+0930 POST /content/structured/gallery-collection/v-id -> 405 allow=OPTIONS,PUT
+0931 DELETE /content/structured/gallery-collection/v-id -> 405 allow=OPTIONS,PUT
+0932 POST /content/structured/google-reviews/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0933 PUT /content/structured/google-reviews/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0934 DELETE /content/structured/google-reviews/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+0935 POST /content/structured/google-reviews/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0936 PUT /content/structured/google-reviews/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0937 DELETE /content/structured/google-reviews/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+0938 GET /content/structured/google-reviews/v-id -> 405 allow=OPTIONS,PUT
+0939 POST /content/structured/google-reviews/v-id -> 405 allow=OPTIONS,PUT
+0940 DELETE /content/structured/google-reviews/v-id -> 405 allow=OPTIONS,PUT
+0941 POST /google/application -> 405 allow=GET,HEAD,OPTIONS
+0942 PUT /google/application -> 405 allow=GET,HEAD,OPTIONS
+0943 DELETE /google/application -> 405 allow=GET,HEAD,OPTIONS
+0944 GET /google/application/v-id -> 405 allow=OPTIONS,PUT
+0945 POST /google/application/v-id -> 405 allow=OPTIONS,PUT
+0946 DELETE /google/application/v-id -> 405 allow=OPTIONS,PUT
+0947 POST /google/login/start -> 405 allow=GET,HEAD,OPTIONS
+0948 PUT /google/login/start -> 405 allow=GET,HEAD,OPTIONS
+0949 DELETE /google/login/start -> 405 allow=GET,HEAD,OPTIONS
+0950 POST /google/login/callback -> 405 allow=GET,HEAD,OPTIONS
+0951 PUT /google/login/callback -> 405 allow=GET,HEAD,OPTIONS
+0952 DELETE /google/login/callback -> 405 allow=GET,HEAD,OPTIONS
+0953 POST /google/oauth -> 405 allow=DELETE,GET,HEAD,OPTIONS
+0954 PUT /google/oauth -> 405 allow=DELETE,GET,HEAD,OPTIONS
+0955 GET /google/oauth/start -> 405 allow=OPTIONS,POST
+0956 PUT /google/oauth/start -> 405 allow=OPTIONS,POST
+0957 DELETE /google/oauth/start -> 405 allow=OPTIONS,POST
+0958 POST /google/oauth/callback -> 405 allow=GET,HEAD,OPTIONS
+0959 PUT /google/oauth/callback -> 405 allow=GET,HEAD,OPTIONS
+0960 DELETE /google/oauth/callback -> 405 allow=GET,HEAD,OPTIONS
+0961 POST /google/oauth/locations -> 405 allow=GET,HEAD,OPTIONS
+0962 PUT /google/oauth/locations -> 405 allow=GET,HEAD,OPTIONS
+0963 DELETE /google/oauth/locations -> 405 allow=GET,HEAD,OPTIONS
+0964 POST /google/reviews -> 405 allow=GET,HEAD,OPTIONS
+0965 PUT /google/reviews -> 405 allow=GET,HEAD,OPTIONS
+0966 DELETE /google/reviews -> 405 allow=GET,HEAD,OPTIONS
+0967 POST /google/reviews/all -> 405 allow=GET,HEAD,OPTIONS
+0968 PUT /google/reviews/all -> 405 allow=GET,HEAD,OPTIONS
+0969 DELETE /google/reviews/all -> 405 allow=GET,HEAD,OPTIONS
+0970 POST /google/reviews/settings -> 405 allow=GET,HEAD,OPTIONS
+0971 PUT /google/reviews/settings -> 405 allow=GET,HEAD,OPTIONS
+0972 DELETE /google/reviews/settings -> 405 allow=GET,HEAD,OPTIONS
+0973 GET /google/reviews/settings/v-id -> 405 allow=OPTIONS,PUT
+0974 POST /google/reviews/settings/v-id -> 405 allow=OPTIONS,PUT
+0975 DELETE /google/reviews/settings/v-id -> 405 allow=OPTIONS,PUT
+0976 GET /group/seats/products/v-id -> 405 allow=OPTIONS,POST
+0977 PUT /group/seats/products/v-id -> 405 allow=OPTIONS,POST
+0978 DELETE /group/seats/products/v-id -> 405 allow=OPTIONS,POST
+0979 GET /group/seats/products/v-id/enrol -> 405 allow=OPTIONS,POST
+0980 PUT /group/seats/products/v-id/enrol -> 405 allow=OPTIONS,POST
+0981 DELETE /group/seats/products/v-id/enrol -> 405 allow=OPTIONS,POST
+0982 POST /group/seats/mine -> 405 allow=GET,HEAD,OPTIONS
+0983 PUT /group/seats/mine -> 405 allow=GET,HEAD,OPTIONS
+0984 DELETE /group/seats/mine -> 405 allow=GET,HEAD,OPTIONS
+0985 POST /group/seats -> 405 allow=GET,HEAD,OPTIONS
+0986 PUT /group/seats -> 405 allow=GET,HEAD,OPTIONS
+0987 DELETE /group/seats -> 405 allow=GET,HEAD,OPTIONS
+0988 POST /group/seats/v-id -> 405 allow=GET,HEAD,OPTIONS
+0989 PUT /group/seats/v-id -> 405 allow=GET,HEAD,OPTIONS
+0990 DELETE /group/seats/v-id -> 405 allow=GET,HEAD,OPTIONS
+0991 GET /group/seats/v-id/cancel -> 405 allow=OPTIONS,POST
+0992 PUT /group/seats/v-id/cancel -> 405 allow=OPTIONS,POST
+0993 DELETE /group/seats/v-id/cancel -> 405 allow=OPTIONS,POST
+0994 GET /group/seats/v-id/release -> 405 allow=OPTIONS,POST
+0995 PUT /group/seats/v-id/release -> 405 allow=OPTIONS,POST
+0996 DELETE /group/seats/v-id/release -> 405 allow=OPTIONS,POST
+0997 POST /group/terms -> 405 allow=GET,HEAD,OPTIONS
+0998 PUT /group/terms -> 405 allow=GET,HEAD,OPTIONS
+0999 DELETE /group/terms -> 405 allow=GET,HEAD,OPTIONS
+1000 POST /group/terms/offers -> 405 allow=GET,HEAD,OPTIONS,PUT
+1001 PUT /group/terms/offers -> 200 GroupTermsController.update {id=offers} application/json
+1002 DELETE /group/terms/offers -> 405 allow=GET,HEAD,OPTIONS,PUT
+1003 POST /group/terms/products/v-id -> 405 allow=GET,HEAD,OPTIONS
+1004 PUT /group/terms/products/v-id -> 405 allow=GET,HEAD,OPTIONS
+1005 DELETE /group/terms/products/v-id -> 405 allow=GET,HEAD,OPTIONS
+1006 GET /group/terms/products/v-id/prepare -> 405 allow=OPTIONS,POST
+1007 PUT /group/terms/products/v-id/prepare -> 405 allow=OPTIONS,POST
+1008 DELETE /group/terms/products/v-id/prepare -> 405 allow=OPTIONS,POST
+1009 GET /group/terms/products/v-id/repeat -> 405 allow=OPTIONS,POST
+1010 PUT /group/terms/products/v-id/repeat -> 405 allow=OPTIONS,POST
+1011 DELETE /group/terms/products/v-id/repeat -> 405 allow=OPTIONS,POST
+1012 GET /group/terms/v-id -> 405 allow=OPTIONS,PUT
+1013 POST /group/terms/v-id -> 405 allow=OPTIONS,PUT
+1014 DELETE /group/terms/v-id -> 405 allow=OPTIONS,PUT
+1015 GET /group/waiting/products/v-id -> 405 allow=OPTIONS,POST
+1016 PUT /group/waiting/products/v-id -> 405 allow=OPTIONS,POST
+1017 DELETE /group/waiting/products/v-id -> 405 allow=OPTIONS,POST
+1018 POST /group/waiting/mine -> 405 allow=GET,HEAD,OPTIONS
+1019 PUT /group/waiting/mine -> 405 allow=GET,HEAD,OPTIONS
+1020 DELETE /group/waiting/mine -> 405 allow=GET,HEAD,OPTIONS
+1021 POST /group/waiting -> 405 allow=GET,HEAD,OPTIONS
+1022 PUT /group/waiting -> 405 allow=GET,HEAD,OPTIONS
+1023 DELETE /group/waiting -> 405 allow=GET,HEAD,OPTIONS
+1024 GET /group/waiting/v-id/leave -> 405 allow=OPTIONS,POST
+1025 PUT /group/waiting/v-id/leave -> 405 allow=OPTIONS,POST
+1026 DELETE /group/waiting/v-id/leave -> 405 allow=OPTIONS,POST
+1027 POST /content/structured/group-offer/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1028 PUT /content/structured/group-offer/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1029 DELETE /content/structured/group-offer/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1030 POST /content/structured/group-offer/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1031 PUT /content/structured/group-offer/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1032 DELETE /content/structured/group-offer/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1033 GET /content/structured/group-offer/v-id -> 405 allow=OPTIONS,PUT
+1034 POST /content/structured/group-offer/v-id -> 405 allow=OPTIONS,PUT
+1035 DELETE /content/structured/group-offer/v-id -> 405 allow=OPTIONS,PUT
+1036 POST /content/structured/inquiry-form/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1037 PUT /content/structured/inquiry-form/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1038 DELETE /content/structured/inquiry-form/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1039 POST /content/structured/inquiry-form/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1040 PUT /content/structured/inquiry-form/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1041 DELETE /content/structured/inquiry-form/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1042 GET /content/structured/inquiry-form/v-id -> 405 allow=OPTIONS,PUT
+1043 POST /content/structured/inquiry-form/v-id -> 405 allow=OPTIONS,PUT
+1044 DELETE /content/structured/inquiry-form/v-id -> 405 allow=OPTIONS,PUT
+1045 GET /content/structured/inquiry-form/v-id/fields -> 405 allow=OPTIONS,POST
+1046 PUT /content/structured/inquiry-form/v-id/fields -> 405 allow=OPTIONS,POST
+1047 DELETE /content/structured/inquiry-form/v-id/fields -> 405 allow=OPTIONS,POST
+1048 GET /content/structured/inquiry-form/fields/v-id -> 405 allow=DELETE,OPTIONS,PUT
+1049 POST /content/structured/inquiry-form/fields/v-id -> 405 allow=DELETE,OPTIONS,PUT
+1050 GET /content/structured/inquiry-form/fields/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+1051 POST /content/structured/inquiry-form/fields/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+1052 DELETE /content/structured/inquiry-form/fields/v-id/position/v-position -> 405 allow=OPTIONS,PUT
+1053 GET /inquiries/slot/v-id -> 405 allow=OPTIONS,POST
+1054 PUT /inquiries/slot/v-id -> 405 allow=OPTIONS,POST
+1055 DELETE /inquiries/slot/v-id -> 405 allow=OPTIONS,POST
+1056 POST /inquiries -> 405 allow=GET,HEAD,OPTIONS
+1057 PUT /inquiries -> 405 allow=GET,HEAD,OPTIONS
+1058 DELETE /inquiries -> 405 allow=GET,HEAD,OPTIONS
+1059 POST /inquiries/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+1060 POST /mail/messages -> 405 allow=GET,HEAD,OPTIONS
+1061 PUT /mail/messages -> 405 allow=GET,HEAD,OPTIONS
+1062 DELETE /mail/messages -> 405 allow=GET,HEAD,OPTIONS
+1063 POST /mail/messages/v-id/attempts -> 405 allow=GET,HEAD,OPTIONS
+1064 PUT /mail/messages/v-id/attempts -> 405 allow=GET,HEAD,OPTIONS
+1065 DELETE /mail/messages/v-id/attempts -> 405 allow=GET,HEAD,OPTIONS
+1066 PUT /mail/templates -> 405 allow=GET,HEAD,OPTIONS,POST
+1067 DELETE /mail/templates -> 405 allow=GET,HEAD,OPTIONS,POST
+1068 POST /mail/templates/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1069 DELETE /mail/templates/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1070 POST /mail/templates/defaults/v-key/v-locale -> 405 allow=GET,HEAD,OPTIONS
+1071 PUT /mail/templates/defaults/v-key/v-locale -> 405 allow=GET,HEAD,OPTIONS
+1072 DELETE /mail/templates/defaults/v-key/v-locale -> 405 allow=GET,HEAD,OPTIONS
+1073 GET /mail/templates/v-id/publish -> 405 allow=OPTIONS,POST
+1074 PUT /mail/templates/v-id/publish -> 405 allow=OPTIONS,POST
+1075 DELETE /mail/templates/v-id/publish -> 405 allow=OPTIONS,POST
+1076 GET /mcp/link/claim -> 405 allow=OPTIONS,POST
+1077 PUT /mcp/link/claim -> 405 allow=OPTIONS,POST
+1078 DELETE /mcp/link/claim -> 405 allow=OPTIONS,POST
+1079 POST /mcp/link/pending/v-id -> 405 allow=GET,HEAD,OPTIONS
+1080 PUT /mcp/link/pending/v-id -> 405 allow=GET,HEAD,OPTIONS
+1081 DELETE /mcp/link/pending/v-id -> 405 allow=GET,HEAD,OPTIONS
+1082 GET /mcp/link/pending/v-id/approve -> 405 allow=OPTIONS,POST
+1083 PUT /mcp/link/pending/v-id/approve -> 405 allow=OPTIONS,POST
+1084 DELETE /mcp/link/pending/v-id/approve -> 405 allow=OPTIONS,POST
+1085 GET /mcp/link/pending/v-id/cancel -> 405 allow=OPTIONS,POST
+1086 PUT /mcp/link/pending/v-id/cancel -> 405 allow=OPTIONS,POST
+1087 DELETE /mcp/link/pending/v-id/cancel -> 405 allow=OPTIONS,POST
+1088 POST /mcp/link/preview/v-ticket -> 405 allow=GET,HEAD,OPTIONS
+1089 PUT /mcp/link/preview/v-ticket -> 405 allow=GET,HEAD,OPTIONS
+1090 DELETE /mcp/link/preview/v-ticket -> 405 allow=GET,HEAD,OPTIONS
+1091 POST /mcp/link/server -> 405 allow=GET,HEAD,OPTIONS
+1092 PUT /mcp/link/server -> 405 allow=GET,HEAD,OPTIONS
+1093 DELETE /mcp/link/server -> 405 allow=GET,HEAD,OPTIONS
+1094 POST /mcp/link/connections -> 405 allow=GET,HEAD,OPTIONS
+1095 PUT /mcp/link/connections -> 405 allow=GET,HEAD,OPTIONS
+1096 DELETE /mcp/link/connections -> 405 allow=GET,HEAD,OPTIONS
+1097 GET /mcp/link/connections/v-id -> 405 allow=DELETE,OPTIONS
+1098 POST /mcp/link/connections/v-id -> 405 allow=DELETE,OPTIONS
+1099 PUT /mcp/link/connections/v-id -> 405 allow=DELETE,OPTIONS
+1100 GET /core/media -> 405 allow=OPTIONS,POST
+1101 PUT /core/media -> 405 allow=OPTIONS,POST
+1102 DELETE /core/media -> 405 allow=OPTIONS,POST
+1103 GET /core/media/fetch -> 200 MediaController.content {id=fetch} image/jpeg
+1104 PUT /core/media/fetch -> 405 allow=GET,HEAD,OPTIONS,POST
+1105 DELETE /core/media/fetch -> 405 allow=GET,HEAD,OPTIONS,POST
+1106 POST /core/media/v-id -> 405 allow=GET,HEAD,OPTIONS
+1107 PUT /core/media/v-id -> 405 allow=GET,HEAD,OPTIONS
+1108 DELETE /core/media/v-id -> 405 allow=GET,HEAD,OPTIONS
+1109 POST /core/media/v-id/thumbnail -> 405 allow=GET,HEAD,OPTIONS
+1110 PUT /core/media/v-id/thumbnail -> 405 allow=GET,HEAD,OPTIONS
+1111 DELETE /core/media/v-id/thumbnail -> 405 allow=GET,HEAD,OPTIONS
+1112 POST /core/media/v-id/preview -> 405 allow=GET,HEAD,OPTIONS
+1113 PUT /core/media/v-id/preview -> 405 allow=GET,HEAD,OPTIONS
+1114 DELETE /core/media/v-id/preview -> 405 allow=GET,HEAD,OPTIONS
+1115 GET /analytics/events -> 405 allow=OPTIONS,POST
+1116 PUT /analytics/events -> 405 allow=OPTIONS,POST
+1117 DELETE /analytics/events -> 405 allow=OPTIONS,POST
+1118 POST /analytics/reports/summary -> 405 allow=GET,HEAD,OPTIONS
+1119 PUT /analytics/reports/summary -> 405 allow=GET,HEAD,OPTIONS
+1120 DELETE /analytics/reports/summary -> 405 allow=GET,HEAD,OPTIONS
+1121 POST /analytics/reports/funnel -> 405 allow=GET,HEAD,OPTIONS
+1122 PUT /analytics/reports/funnel -> 405 allow=GET,HEAD,OPTIONS
+1123 DELETE /analytics/reports/funnel -> 405 allow=GET,HEAD,OPTIONS
+1124 POST /core/monitoring/mcp -> 405 allow=GET,HEAD,OPTIONS
+1125 PUT /core/monitoring/mcp -> 405 allow=GET,HEAD,OPTIONS
+1126 DELETE /core/monitoring/mcp -> 405 allow=GET,HEAD,OPTIONS
+1127 POST /core/monitoring/logs -> 405 allow=GET,HEAD,OPTIONS
+1128 PUT /core/monitoring/logs -> 405 allow=GET,HEAD,OPTIONS
+1129 DELETE /core/monitoring/logs -> 405 allow=GET,HEAD,OPTIONS
+1130 POST /core/monitoring/requests -> 405 allow=GET,HEAD,OPTIONS
+1131 PUT /core/monitoring/requests -> 405 allow=GET,HEAD,OPTIONS
+1132 DELETE /core/monitoring/requests -> 405 allow=GET,HEAD,OPTIONS
+1133 POST /content/structured/mixcloud/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1134 PUT /content/structured/mixcloud/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1135 DELETE /content/structured/mixcloud/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1136 POST /content/structured/mixcloud/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1137 PUT /content/structured/mixcloud/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1138 DELETE /content/structured/mixcloud/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1139 GET /content/structured/mixcloud/v-id -> 405 allow=OPTIONS,PUT
+1140 POST /content/structured/mixcloud/v-id -> 405 allow=OPTIONS,PUT
+1141 DELETE /content/structured/mixcloud/v-id -> 405 allow=OPTIONS,PUT
+1142 POST /content/structured/music-catalogue/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1143 PUT /content/structured/music-catalogue/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1144 DELETE /content/structured/music-catalogue/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1145 POST /content/structured/music-catalogue/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1146 PUT /content/structured/music-catalogue/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1147 DELETE /content/structured/music-catalogue/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1148 GET /content/structured/music-catalogue/v-id -> 405 allow=OPTIONS,PUT
+1149 POST /content/structured/music-catalogue/v-id -> 405 allow=OPTIONS,PUT
+1150 DELETE /content/structured/music-catalogue/v-id -> 405 allow=OPTIONS,PUT
+1151 POST /content/structured/releases/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1152 PUT /content/structured/releases/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1153 DELETE /content/structured/releases/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1154 POST /content/structured/releases/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1155 PUT /content/structured/releases/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1156 DELETE /content/structured/releases/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1157 GET /content/structured/releases/v-id -> 405 allow=OPTIONS,PUT
+1158 POST /content/structured/releases/v-id -> 405 allow=OPTIONS,PUT
+1159 DELETE /content/structured/releases/v-id -> 405 allow=OPTIONS,PUT
+1160 POST /mixcloud -> 405 allow=GET,HEAD,OPTIONS
+1161 PUT /mixcloud -> 405 allow=GET,HEAD,OPTIONS
+1162 DELETE /mixcloud -> 405 allow=GET,HEAD,OPTIONS
+1163 GET /mixcloud/v-id -> 405 allow=OPTIONS,PUT
+1164 POST /mixcloud/v-id -> 405 allow=OPTIONS,PUT
+1165 DELETE /mixcloud/v-id -> 405 allow=OPTIONS,PUT
+1166 POST /mixcloud/radio -> 405 allow=GET,HEAD,OPTIONS,PUT
+1167 PUT /mixcloud/radio -> 200 MixcloudController.update {id=radio} application/json
+1168 DELETE /mixcloud/radio -> 405 allow=GET,HEAD,OPTIONS,PUT
+1169 POST /mixcloud/radio/description -> 405 allow=GET,HEAD,OPTIONS
+1170 PUT /mixcloud/radio/description -> 405 allow=GET,HEAD,OPTIONS
+1171 DELETE /mixcloud/radio/description -> 405 allow=GET,HEAD,OPTIONS
+1172 POST /mixcloud/radio/cover -> 405 allow=GET,HEAD,OPTIONS
+1173 PUT /mixcloud/radio/cover -> 405 allow=GET,HEAD,OPTIONS
+1174 DELETE /mixcloud/radio/cover -> 405 allow=GET,HEAD,OPTIONS
+1175 GET /music/audio -> 405 allow=OPTIONS,POST
+1176 PUT /music/audio -> 405 allow=OPTIONS,POST
+1177 DELETE /music/audio -> 405 allow=OPTIONS,POST
+1178 PUT /music/releases -> 405 allow=GET,HEAD,OPTIONS,POST
+1179 DELETE /music/releases -> 405 allow=GET,HEAD,OPTIONS,POST
+1180 POST /music/releases/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+1181 PUT /newsletter/campaigns -> 405 allow=GET,HEAD,OPTIONS,POST
+1182 DELETE /newsletter/campaigns -> 405 allow=GET,HEAD,OPTIONS,POST
+1183 POST /newsletter/campaigns/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1184 DELETE /newsletter/campaigns/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1185 GET /newsletter/campaigns/v-id/schedule -> 405 allow=OPTIONS,POST
+1186 PUT /newsletter/campaigns/v-id/schedule -> 405 allow=OPTIONS,POST
+1187 DELETE /newsletter/campaigns/v-id/schedule -> 405 allow=OPTIONS,POST
+1188 GET /newsletter/campaigns/v-id/cancel -> 405 allow=OPTIONS,POST
+1189 PUT /newsletter/campaigns/v-id/cancel -> 405 allow=OPTIONS,POST
+1190 DELETE /newsletter/campaigns/v-id/cancel -> 405 allow=OPTIONS,POST
+1191 GET /newsletter/campaigns/v-id/test -> 405 allow=OPTIONS,POST
+1192 PUT /newsletter/campaigns/v-id/test -> 405 allow=OPTIONS,POST
+1193 DELETE /newsletter/campaigns/v-id/test -> 405 allow=OPTIONS,POST
+1194 POST /newsletter/options -> 405 allow=GET,HEAD,OPTIONS
+1195 PUT /newsletter/options -> 405 allow=GET,HEAD,OPTIONS
+1196 DELETE /newsletter/options -> 405 allow=GET,HEAD,OPTIONS
+1197 POST /newsletter/statement -> 405 allow=GET,HEAD,OPTIONS
+1198 PUT /newsletter/statement -> 405 allow=GET,HEAD,OPTIONS
+1199 DELETE /newsletter/statement -> 405 allow=GET,HEAD,OPTIONS
+1200 GET /newsletter/signup -> 405 allow=OPTIONS,POST
+1201 PUT /newsletter/signup -> 405 allow=OPTIONS,POST
+1202 DELETE /newsletter/signup -> 405 allow=OPTIONS,POST
+1203 GET /newsletter/confirm -> 405 allow=OPTIONS,POST
+1204 PUT /newsletter/confirm -> 405 allow=OPTIONS,POST
+1205 DELETE /newsletter/confirm -> 405 allow=OPTIONS,POST
+1206 GET /newsletter/unsubscribe -> 405 allow=OPTIONS,POST
+1207 PUT /newsletter/unsubscribe -> 405 allow=OPTIONS,POST
+1208 DELETE /newsletter/unsubscribe -> 405 allow=OPTIONS,POST
+1209 PUT /newsletter/sequences -> 405 allow=GET,HEAD,OPTIONS,POST
+1210 DELETE /newsletter/sequences -> 405 allow=GET,HEAD,OPTIONS,POST
+1211 POST /newsletter/sequences/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1212 DELETE /newsletter/sequences/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1213 GET /newsletter/sequences/v-id/steps -> 405 allow=OPTIONS,POST
+1214 PUT /newsletter/sequences/v-id/steps -> 405 allow=OPTIONS,POST
+1215 DELETE /newsletter/sequences/v-id/steps -> 405 allow=OPTIONS,POST
+1216 GET /newsletter/sequences/v-id/steps/v-stepId -> 405 allow=OPTIONS,PUT
+1217 POST /newsletter/sequences/v-id/steps/v-stepId -> 405 allow=OPTIONS,PUT
+1218 DELETE /newsletter/sequences/v-id/steps/v-stepId -> 405 allow=OPTIONS,PUT
+1219 GET /newsletter/sequences/v-id/activate -> 405 allow=OPTIONS,POST
+1220 PUT /newsletter/sequences/v-id/activate -> 405 allow=OPTIONS,POST
+1221 DELETE /newsletter/sequences/v-id/activate -> 405 allow=OPTIONS,POST
+1222 GET /newsletter/sequences/v-id/deactivate -> 405 allow=OPTIONS,POST
+1223 PUT /newsletter/sequences/v-id/deactivate -> 405 allow=OPTIONS,POST
+1224 DELETE /newsletter/sequences/v-id/deactivate -> 405 allow=OPTIONS,POST
+1225 GET /newsletter/sequences/v-id/enroll/v-consentId -> 405 allow=OPTIONS,POST
+1226 PUT /newsletter/sequences/v-id/enroll/v-consentId -> 405 allow=OPTIONS,POST
+1227 DELETE /newsletter/sequences/v-id/enroll/v-consentId -> 405 allow=OPTIONS,POST
+1228 POST /newsletter/sequences/v-id/enrollments -> 405 allow=GET,HEAD,OPTIONS
+1229 PUT /newsletter/sequences/v-id/enrollments -> 405 allow=GET,HEAD,OPTIONS
+1230 DELETE /newsletter/sequences/v-id/enrollments -> 405 allow=GET,HEAD,OPTIONS
+1231 GET /newsletter/sequences/v-id/enrollments/v-enrollmentId/stop -> 405 allow=OPTIONS,POST
+1232 PUT /newsletter/sequences/v-id/enrollments/v-enrollmentId/stop -> 405 allow=OPTIONS,POST
+1233 DELETE /newsletter/sequences/v-id/enrollments/v-enrollmentId/stop -> 405 allow=OPTIONS,POST
+1234 PUT /newsletter/statements -> 405 allow=GET,HEAD,OPTIONS,POST
+1235 DELETE /newsletter/statements -> 405 allow=GET,HEAD,OPTIONS,POST
+1236 GET /newsletter/statements/v-id -> 405 allow=OPTIONS,PUT
+1237 POST /newsletter/statements/v-id -> 405 allow=OPTIONS,PUT
+1238 DELETE /newsletter/statements/v-id -> 405 allow=OPTIONS,PUT
+1239 POST /newsletter/statistics -> 405 allow=GET,HEAD,OPTIONS
+1240 PUT /newsletter/statistics -> 405 allow=GET,HEAD,OPTIONS
+1241 DELETE /newsletter/statistics -> 405 allow=GET,HEAD,OPTIONS
+1242 POST /newsletter/subscriptions -> 405 allow=GET,HEAD,OPTIONS
+1243 PUT /newsletter/subscriptions -> 405 allow=GET,HEAD,OPTIONS
+1244 DELETE /newsletter/subscriptions -> 405 allow=GET,HEAD,OPTIONS
+1245 GET /newsletter/subscriptions/v-id/revoke -> 405 allow=OPTIONS,POST
+1246 PUT /newsletter/subscriptions/v-id/revoke -> 405 allow=OPTIONS,POST
+1247 DELETE /newsletter/subscriptions/v-id/revoke -> 405 allow=OPTIONS,POST
+1248 POST /content/structured/newsletter-signup/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1249 PUT /content/structured/newsletter-signup/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1250 DELETE /content/structured/newsletter-signup/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1251 POST /content/structured/newsletter-signup/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1252 PUT /content/structured/newsletter-signup/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1253 DELETE /content/structured/newsletter-signup/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1254 GET /content/structured/newsletter-signup/v-id -> 405 allow=OPTIONS,PUT
+1255 POST /content/structured/newsletter-signup/v-id -> 405 allow=OPTIONS,PUT
+1256 DELETE /content/structured/newsletter-signup/v-id -> 405 allow=OPTIONS,PUT
+1257 POST /content/structured/offers/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1258 PUT /content/structured/offers/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1259 DELETE /content/structured/offers/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1260 POST /content/structured/offers/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1261 DELETE /content/structured/offers/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1262 POST /content/structured/offers/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1263 PUT /content/structured/offers/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1264 DELETE /content/structured/offers/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1265 PUT /offerings -> 405 allow=GET,HEAD,OPTIONS,POST
+1266 DELETE /offerings -> 405 allow=GET,HEAD,OPTIONS,POST
+1267 POST /offerings/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+1268 PUT /offerings/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+1269 DELETE /offerings/slug/v-slug -> 405 allow=GET,HEAD,OPTIONS
+1270 POST /offerings/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+1271 PUT /payments/checkouts -> 405 allow=GET,HEAD,OPTIONS,POST
+1272 DELETE /payments/checkouts -> 405 allow=GET,HEAD,OPTIONS,POST
+1273 POST /payments/checkouts/admin -> 405 allow=GET,HEAD,OPTIONS
+1274 PUT /payments/checkouts/admin -> 405 allow=GET,HEAD,OPTIONS
+1275 DELETE /payments/checkouts/admin -> 405 allow=GET,HEAD,OPTIONS
+1276 POST /payments/checkouts/availability -> 405 allow=GET,HEAD,OPTIONS
+1277 PUT /payments/checkouts/availability -> 405 allow=GET,HEAD,OPTIONS
+1278 DELETE /payments/checkouts/availability -> 405 allow=GET,HEAD,OPTIONS
+1279 POST /payments/checkouts/v-id -> 405 allow=GET,HEAD,OPTIONS
+1280 PUT /payments/checkouts/v-id -> 405 allow=GET,HEAD,OPTIONS
+1281 DELETE /payments/checkouts/v-id -> 405 allow=GET,HEAD,OPTIONS
+1282 GET /payments/checkouts/v-id/cancel -> 405 allow=OPTIONS,POST
+1283 PUT /payments/checkouts/v-id/cancel -> 405 allow=OPTIONS,POST
+1284 DELETE /payments/checkouts/v-id/cancel -> 405 allow=OPTIONS,POST
+1285 GET /payments/checkouts/v-id/return -> 405 allow=OPTIONS,POST
+1286 PUT /payments/checkouts/v-id/return -> 405 allow=OPTIONS,POST
+1287 DELETE /payments/checkouts/v-id/return -> 405 allow=OPTIONS,POST
+1288 GET /payments/checkouts/v-id/reconcile -> 405 allow=OPTIONS,POST
+1289 PUT /payments/checkouts/v-id/reconcile -> 405 allow=OPTIONS,POST
+1290 DELETE /payments/checkouts/v-id/reconcile -> 405 allow=OPTIONS,POST
+1291 GET /payments/checkouts/v-id/refund -> 405 allow=OPTIONS,POST
+1292 PUT /payments/checkouts/v-id/refund -> 405 allow=OPTIONS,POST
+1293 DELETE /payments/checkouts/v-id/refund -> 405 allow=OPTIONS,POST
+1294 POST /payments/paypal/settings -> 405 allow=GET,HEAD,OPTIONS,PUT
+1295 DELETE /payments/paypal/settings -> 405 allow=GET,HEAD,OPTIONS,PUT
+1296 POST /profile -> 405 allow=GET,HEAD,OPTIONS
+1297 PUT /profile -> 405 allow=GET,HEAD,OPTIONS
+1298 DELETE /profile -> 405 allow=GET,HEAD,OPTIONS
+1299 GET /profile/v-id -> 405 allow=OPTIONS,PUT
+1300 POST /profile/v-id -> 405 allow=OPTIONS,PUT
+1301 DELETE /profile/v-id -> 405 allow=OPTIONS,PUT
+1302 POST /profile/biography -> 405 allow=GET,HEAD,OPTIONS,PUT
+1303 PUT /profile/biography -> 200 ProfileController.update {id=biography} application/json
+1304 DELETE /profile/biography -> 405 allow=GET,HEAD,OPTIONS,PUT
+1305 POST /profile/biography/editor -> 405 allow=GET,HEAD,OPTIONS,PUT
+1306 PUT /profile/biography/editor -> 200 ProfileController.updateBiography {id=editor} application/json
+1307 DELETE /profile/biography/editor -> 405 allow=GET,HEAD,OPTIONS,PUT
+1308 GET /profile/biography/v-id -> 405 allow=OPTIONS,PUT
+1309 POST /profile/biography/v-id -> 405 allow=OPTIONS,PUT
+1310 DELETE /profile/biography/v-id -> 405 allow=OPTIONS,PUT
+1311 POST /profile/pictures/v-key -> 405 allow=GET,HEAD,OPTIONS,PUT
+1312 DELETE /profile/pictures/v-key -> 405 allow=GET,HEAD,OPTIONS,PUT
+1313 POST /profile/pictures/editor/v-key -> 405 allow=GET,HEAD,OPTIONS
+1314 PUT /profile/pictures/editor/v-key -> 405 allow=GET,HEAD,OPTIONS
+1315 DELETE /profile/pictures/editor/v-key -> 405 allow=GET,HEAD,OPTIONS
+1316 POST /content/structured/profile-biography/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1317 PUT /content/structured/profile-biography/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1318 DELETE /content/structured/profile-biography/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1319 POST /content/structured/profile-biography/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1320 PUT /content/structured/profile-biography/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1321 DELETE /content/structured/profile-biography/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1322 GET /content/structured/profile-biography/v-id -> 405 allow=OPTIONS,PUT
+1323 POST /content/structured/profile-biography/v-id -> 405 allow=OPTIONS,PUT
+1324 DELETE /content/structured/profile-biography/v-id -> 405 allow=OPTIONS,PUT
+1325 POST /content/structured/profile-contact/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1326 PUT /content/structured/profile-contact/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1327 DELETE /content/structured/profile-contact/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1328 POST /content/structured/profile-contact/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1329 PUT /content/structured/profile-contact/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1330 DELETE /content/structured/profile-contact/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1331 GET /content/structured/profile-contact/v-id -> 405 allow=OPTIONS,PUT
+1332 POST /content/structured/profile-contact/v-id -> 405 allow=OPTIONS,PUT
+1333 DELETE /content/structured/profile-contact/v-id -> 405 allow=OPTIONS,PUT
+1334 POST /content/structured/schedule-booking/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1335 PUT /content/structured/schedule-booking/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1336 DELETE /content/structured/schedule-booking/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1337 POST /content/structured/schedule-booking/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1338 PUT /content/structured/schedule-booking/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1339 DELETE /content/structured/schedule-booking/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1340 GET /content/structured/schedule-booking/v-id -> 405 allow=OPTIONS,PUT
+1341 POST /content/structured/schedule-booking/v-id -> 405 allow=OPTIONS,PUT
+1342 DELETE /content/structured/schedule-booking/v-id -> 405 allow=OPTIONS,PUT
+1343 POST /content/structured/schedule-calendar/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1344 PUT /content/structured/schedule-calendar/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1345 DELETE /content/structured/schedule-calendar/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1346 POST /content/structured/schedule-calendar/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1347 PUT /content/structured/schedule-calendar/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1348 DELETE /content/structured/schedule-calendar/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1349 GET /content/structured/schedule-calendar/v-id -> 405 allow=OPTIONS,PUT
+1350 POST /content/structured/schedule-calendar/v-id -> 405 allow=OPTIONS,PUT
+1351 DELETE /content/structured/schedule-calendar/v-id -> 405 allow=OPTIONS,PUT
+1352 POST /content/structured/schedule/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1353 PUT /content/structured/schedule/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1354 DELETE /content/structured/schedule/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1355 POST /content/structured/schedule/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1356 PUT /content/structured/schedule/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1357 DELETE /content/structured/schedule/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1358 GET /content/structured/schedule/v-id -> 405 allow=OPTIONS,PUT
+1359 POST /content/structured/schedule/v-id -> 405 allow=OPTIONS,PUT
+1360 DELETE /content/structured/schedule/v-id -> 405 allow=OPTIONS,PUT
+1361 PUT /schedule/booking-requests -> 405 allow=GET,HEAD,OPTIONS,POST
+1362 DELETE /schedule/booking-requests -> 405 allow=GET,HEAD,OPTIONS,POST
+1363 GET /schedule/booking-requests/v-id -> 405 allow=DELETE,OPTIONS,PUT
+1364 POST /schedule/booking-requests/v-id -> 405 allow=DELETE,OPTIONS,PUT
+1365 GET /schedule/booking-requests/v-id/event -> 405 allow=OPTIONS,POST
+1366 PUT /schedule/booking-requests/v-id/event -> 405 allow=OPTIONS,POST
+1367 DELETE /schedule/booking-requests/v-id/event -> 405 allow=OPTIONS,POST
+1368 PUT /schedule/events -> 405 allow=GET,HEAD,OPTIONS,POST
+1369 DELETE /schedule/events -> 405 allow=GET,HEAD,OPTIONS,POST
+1370 POST /schedule/events/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+1371 POST /schedule/events/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1372 PUT /schedule/events/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1373 DELETE /schedule/events/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1374 PUT /schedule/series -> 405 allow=GET,HEAD,OPTIONS,POST
+1375 DELETE /schedule/series -> 405 allow=GET,HEAD,OPTIONS,POST
+1376 POST /schedule/series/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+1377 GET /schedule/twitch-sync -> 405 allow=OPTIONS,POST
+1378 PUT /schedule/twitch-sync -> 405 allow=OPTIONS,POST
+1379 DELETE /schedule/twitch-sync -> 405 allow=OPTIONS,POST
+1380 POST /shop/library -> 405 allow=GET,HEAD,OPTIONS
+1381 PUT /shop/library -> 405 allow=GET,HEAD,OPTIONS
+1382 DELETE /shop/library -> 405 allow=GET,HEAD,OPTIONS
+1383 PUT /shop/products -> 405 allow=GET,HEAD,OPTIONS,POST
+1384 DELETE /shop/products -> 405 allow=GET,HEAD,OPTIONS,POST
+1385 POST /shop/products/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+1386 POST /shop/products/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1387 PUT /shop/products/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1388 DELETE /shop/products/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1389 GET /shop/products/v-id/claim -> 405 allow=OPTIONS,POST
+1390 PUT /shop/products/v-id/claim -> 405 allow=OPTIONS,POST
+1391 DELETE /shop/products/v-id/claim -> 405 allow=OPTIONS,POST
+1392 POST /shop/resources -> 405 allow=GET,HEAD,OPTIONS
+1393 PUT /shop/resources -> 405 allow=GET,HEAD,OPTIONS
+1394 DELETE /shop/resources -> 405 allow=GET,HEAD,OPTIONS
+1395 PUT /shop/shops -> 405 allow=GET,HEAD,OPTIONS,POST
+1396 DELETE /shop/shops -> 405 allow=GET,HEAD,OPTIONS,POST
+1397 POST /shop/shops/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+1398 POST /content/structured/shop-products/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1399 PUT /content/structured/shop-products/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1400 DELETE /content/structured/shop-products/slot/v-id -> 405 allow=GET,HEAD,OPTIONS
+1401 POST /content/structured/shop-products/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1402 PUT /content/structured/shop-products/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1403 DELETE /content/structured/shop-products/slot/v-id/editor -> 405 allow=GET,HEAD,OPTIONS
+1404 GET /content/structured/shop-products/v-id -> 405 allow=OPTIONS,PUT
+1405 POST /content/structured/shop-products/v-id -> 405 allow=OPTIONS,PUT
+1406 DELETE /content/structured/shop-products/v-id -> 405 allow=OPTIONS,PUT
+1407 PUT /support/requirements -> 405 allow=GET,HEAD,OPTIONS,POST
+1408 DELETE /support/requirements -> 405 allow=GET,HEAD,OPTIONS,POST
+1409 POST /support/requirements/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1410 DELETE /support/requirements/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1411 POST /support/requirements/v-id/markdown -> 405 allow=GET,HEAD,OPTIONS
+1412 PUT /support/requirements/v-id/markdown -> 405 allow=GET,HEAD,OPTIONS
+1413 DELETE /support/requirements/v-id/markdown -> 405 allow=GET,HEAD,OPTIONS
+1414 PUT /support -> 405 allow=GET,HEAD,OPTIONS,POST
+1415 DELETE /support -> 405 allow=GET,HEAD,OPTIONS,POST
+1416 POST /support/admin -> 405 allow=GET,HEAD,OPTIONS,PUT
+1417 PUT /support/admin -> 200 TicketsController.update {id=admin} application/json
+1418 DELETE /support/admin -> 405 allow=GET,HEAD,OPTIONS,PUT
+1419 POST /support/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1420 DELETE /support/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1421 POST /support/admin/v-id -> 405 allow=GET,HEAD,OPTIONS
+1422 PUT /support/admin/v-id -> 405 allow=GET,HEAD,OPTIONS
+1423 DELETE /support/admin/v-id -> 405 allow=GET,HEAD,OPTIONS
+1424 GET /support/v-id/comments -> 405 allow=OPTIONS,POST
+1425 PUT /support/v-id/comments -> 405 allow=OPTIONS,POST
+1426 DELETE /support/v-id/comments -> 405 allow=OPTIONS,POST
+1427 GET /support/v-id/status/v-status -> 405 allow=OPTIONS,POST
+1428 PUT /support/v-id/status/v-status -> 405 allow=OPTIONS,POST
+1429 DELETE /support/v-id/status/v-status -> 405 allow=OPTIONS,POST
+1430 POST /support/media/v-id -> 405 allow=GET,HEAD,OPTIONS
+1431 PUT /support/media/v-id -> 405 allow=GET,HEAD,OPTIONS
+1432 DELETE /support/media/v-id -> 405 allow=GET,HEAD,OPTIONS
+1433 POST /core/avv -> 405 allow=GET,HEAD,OPTIONS
+1434 PUT /core/avv -> 405 allow=GET,HEAD,OPTIONS
+1435 DELETE /core/avv -> 405 allow=GET,HEAD,OPTIONS
+1436 POST /core/avv/document -> 405 allow=GET,HEAD,OPTIONS
+1437 PUT /core/avv/document -> 405 allow=GET,HEAD,OPTIONS
+1438 DELETE /core/avv/document -> 405 allow=GET,HEAD,OPTIONS
+1439 GET /core/avv/accept -> 405 allow=OPTIONS,POST
+1440 PUT /core/avv/accept -> 405 allow=OPTIONS,POST
+1441 DELETE /core/avv/accept -> 405 allow=OPTIONS,POST
+1442 POST /core/avv/history -> 405 allow=GET,HEAD,OPTIONS
+1443 PUT /core/avv/history -> 405 allow=GET,HEAD,OPTIONS
+1444 DELETE /core/avv/history -> 405 allow=GET,HEAD,OPTIONS
+1445 POST /core/avv/history/v-id/document -> 405 allow=GET,HEAD,OPTIONS
+1446 PUT /core/avv/history/v-id/document -> 405 allow=GET,HEAD,OPTIONS
+1447 DELETE /core/avv/history/v-id/document -> 405 allow=GET,HEAD,OPTIONS
+1448 POST /core/properties/property/v-ownerId/v-propertyName -> 405 allow=GET,HEAD,OPTIONS
+1449 PUT /core/properties/property/v-ownerId/v-propertyName -> 405 allow=GET,HEAD,OPTIONS
+1450 DELETE /core/properties/property/v-ownerId/v-propertyName -> 405 allow=GET,HEAD,OPTIONS
+1451 POST /core/properties/property/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1452 DELETE /core/properties/property/v-id -> 405 allow=GET,HEAD,OPTIONS,PUT
+1453 POST /core/marketing -> 405 allow=GET,HEAD,OPTIONS
+1454 PUT /core/marketing -> 405 allow=GET,HEAD,OPTIONS
+1455 DELETE /core/marketing -> 405 allow=GET,HEAD,OPTIONS
+1456 POST /core/settings/site -> 405 allow=GET,HEAD,OPTIONS
+1457 PUT /core/settings/site -> 405 allow=GET,HEAD,OPTIONS
+1458 DELETE /core/settings/site -> 405 allow=GET,HEAD,OPTIONS
+1459 GET /core/settings/site/v-id -> 405 allow=OPTIONS,PUT
+1460 POST /core/settings/site/v-id -> 405 allow=OPTIONS,PUT
+1461 DELETE /core/settings/site/v-id -> 405 allow=OPTIONS,PUT
+1462 POST /core/settings/system -> 405 allow=GET,HEAD,OPTIONS
+1463 PUT /core/settings/system -> 405 allow=GET,HEAD,OPTIONS
+1464 DELETE /core/settings/system -> 405 allow=GET,HEAD,OPTIONS
+1465 GET /core/settings/system/v-id -> 405 allow=OPTIONS,PUT
+1466 POST /core/settings/system/v-id -> 405 allow=OPTIONS,PUT
+1467 DELETE /core/settings/system/v-id -> 405 allow=OPTIONS,PUT
+1468 POST /core/users/takeover/sites -> 405 allow=GET,HEAD,OPTIONS
+1469 PUT /core/users/takeover/sites -> 405 allow=GET,HEAD,OPTIONS
+1470 DELETE /core/users/takeover/sites -> 405 allow=GET,HEAD,OPTIONS
+1471 POST /core/users/takeover/sites/v-site/users -> 405 allow=GET,HEAD,OPTIONS
+1472 PUT /core/users/takeover/sites/v-site/users -> 405 allow=GET,HEAD,OPTIONS
+1473 DELETE /core/users/takeover/sites/v-site/users -> 405 allow=GET,HEAD,OPTIONS
+1474 GET /core/users/takeover/sites/v-site/users/v-id -> 405 allow=OPTIONS,POST
+1475 PUT /core/users/takeover/sites/v-site/users/v-id -> 405 allow=OPTIONS,POST
+1476 DELETE /core/users/takeover/sites/v-site/users/v-id -> 405 allow=OPTIONS,POST
+1477 POST /core/users/takeover/redeem/v-token -> 405 allow=GET,HEAD,OPTIONS
+1478 PUT /core/users/takeover/redeem/v-token -> 405 allow=GET,HEAD,OPTIONS
+1479 DELETE /core/users/takeover/redeem/v-token -> 405 allow=GET,HEAD,OPTIONS
+1480 POST /core/users/takeover -> 405 allow=GET,HEAD,OPTIONS
+1481 PUT /core/users/takeover -> 405 allow=GET,HEAD,OPTIONS
+1482 DELETE /core/users/takeover -> 405 allow=GET,HEAD,OPTIONS
+1483 GET /core/users/takeover/administrator -> 405 allow=OPTIONS,POST
+1484 PUT /core/users/takeover/administrator -> 405 allow=OPTIONS,POST
+1485 DELETE /core/users/takeover/administrator -> 405 allow=OPTIONS,POST
+1486 POST /core/users/administration -> 405 allow=GET,HEAD,OPTIONS
+1487 PUT /core/users/administration -> 405 allow=GET,HEAD,OPTIONS
+1488 DELETE /core/users/administration -> 405 allow=GET,HEAD,OPTIONS
+1489 GET /core/users/administration/v-id/administrator -> 405 allow=DELETE,OPTIONS,POST
+1490 PUT /core/users/administration/v-id/administrator -> 405 allow=DELETE,OPTIONS,POST
+1491 GET /core/users/administration/v-id/confirmation -> 405 allow=OPTIONS,POST
+1492 PUT /core/users/administration/v-id/confirmation -> 405 allow=OPTIONS,POST
+1493 DELETE /core/users/administration/v-id/confirmation -> 405 allow=OPTIONS,POST
+1494 GET /core/users/administration/v-id/lock -> 405 allow=DELETE,OPTIONS,POST
+1495 PUT /core/users/administration/v-id/lock -> 405 allow=DELETE,OPTIONS,POST
+1496 POST /core/users/user/v-id -> 405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+1497 POST /core/users -> 405 allow=GET,HEAD,OPTIONS
+1498 PUT /core/users -> 405 allow=GET,HEAD,OPTIONS
+1499 DELETE /core/users -> 405 allow=GET,HEAD,OPTIONS
+1500 GET /security/confirm -> 405 allow=OPTIONS,POST
+1501 PUT /security/confirm -> 405 allow=OPTIONS,POST
+1502 DELETE /security/confirm -> 405 allow=OPTIONS,POST
+1503 GET /security/confirm/link -> 405 allow=OPTIONS,POST
+1504 PUT /security/confirm/link -> 405 allow=OPTIONS,POST
+1505 DELETE /security/confirm/link -> 405 allow=OPTIONS,POST
+1506 GET /security/confirm/resend -> 405 allow=OPTIONS,POST
+1507 PUT /security/confirm/resend -> 405 allow=OPTIONS,POST
+1508 DELETE /security/confirm/resend -> 405 allow=OPTIONS,POST
+1509 POST /security/login/destination -> 405 allow=GET,HEAD,OPTIONS
+1510 PUT /security/login/destination -> 405 allow=GET,HEAD,OPTIONS
+1511 DELETE /security/login/destination -> 405 allow=GET,HEAD,OPTIONS
+1512 GET /security/logout -> 405 allow=OPTIONS,POST
+1513 PUT /security/logout -> 405 allow=OPTIONS,POST
+1514 DELETE /security/logout -> 405 allow=OPTIONS,POST
+1515 GET /security/login -> 405 allow=OPTIONS,POST
+1516 PUT /security/login -> 405 allow=OPTIONS,POST
+1517 DELETE /security/login -> 405 allow=OPTIONS,POST
+1518 GET /security/register/challenge -> 405 allow=OPTIONS,POST
+1519 PUT /security/register/challenge -> 405 allow=OPTIONS,POST
+1520 DELETE /security/register/challenge -> 405 allow=OPTIONS,POST
+1521 GET /security/register -> 405 allow=OPTIONS,POST
+1522 PUT /security/register -> 405 allow=OPTIONS,POST
+1523 DELETE /security/register -> 405 allow=OPTIONS,POST
+1524 GET /security/password-reset/request -> 405 allow=OPTIONS,POST
+1525 PUT /security/password-reset/request -> 405 allow=OPTIONS,POST
+1526 DELETE /security/password-reset/request -> 405 allow=OPTIONS,POST
+1527 GET /security/password-reset/complete -> 405 allow=OPTIONS,POST
+1528 PUT /security/password-reset/complete -> 405 allow=OPTIONS,POST
+1529 DELETE /security/password-reset/complete -> 405 allow=OPTIONS,POST
+1530 POST /security/methods -> 405 allow=GET,HEAD,OPTIONS
+1531 PUT /security/methods -> 405 allow=GET,HEAD,OPTIONS
+1532 DELETE /security/methods -> 405 allow=GET,HEAD,OPTIONS
+1533 GET /security/methods/passkey/options -> 405 allow=OPTIONS,POST
+1534 PUT /security/methods/passkey/options -> 405 allow=OPTIONS,POST
+1535 DELETE /security/methods/passkey/options -> 405 allow=OPTIONS,POST
+1536 GET /security/methods/passkey/finish -> 405 allow=OPTIONS,POST
+1537 PUT /security/methods/passkey/finish -> 405 allow=OPTIONS,POST
+1538 DELETE /security/methods/passkey/finish -> 405 allow=OPTIONS,POST
+1539 GET /security/methods/password/deactivate -> 405 allow=OPTIONS,POST
+1540 PUT /security/methods/password/deactivate -> 405 allow=OPTIONS,POST
+1541 DELETE /security/methods/password/deactivate -> 405 allow=OPTIONS,POST
+1542 GET /security/methods/password/change -> 405 allow=OPTIONS,POST
+1543 PUT /security/methods/password/change -> 405 allow=OPTIONS,POST
+1544 DELETE /security/methods/password/change -> 405 allow=OPTIONS,POST
+1545 POST /security/twitch/start -> 405 allow=GET,HEAD,OPTIONS
+1546 PUT /security/twitch/start -> 405 allow=GET,HEAD,OPTIONS
+1547 DELETE /security/twitch/start -> 405 allow=GET,HEAD,OPTIONS
+1548 POST /security/twitch/callback -> 405 allow=GET,HEAD,OPTIONS
+1549 PUT /security/twitch/callback -> 405 allow=GET,HEAD,OPTIONS
+1550 DELETE /security/twitch/callback -> 405 allow=GET,HEAD,OPTIONS
+1551 GET /security/login/options -> 405 allow=OPTIONS,POST
+1552 PUT /security/login/options -> 405 allow=OPTIONS,POST
+1553 DELETE /security/login/options -> 405 allow=OPTIONS,POST
+1554 GET /security/login/finish -> 405 allow=OPTIONS,POST
+1555 PUT /security/login/finish -> 405 allow=OPTIONS,POST
+1556 DELETE /security/login/finish -> 405 allow=OPTIONS,POST
+1557 GET /security/register/options -> 405 allow=OPTIONS,POST
+1558 PUT /security/register/options -> 405 allow=OPTIONS,POST
+1559 DELETE /security/register/options -> 405 allow=OPTIONS,POST
+1560 GET /security/register/finish -> 405 allow=OPTIONS,POST
+1561 PUT /security/register/finish -> 405 allow=OPTIONS,POST
+1562 DELETE /security/register/finish -> 405 allow=OPTIONS,POST
+1563 POST /core/videos/v-id/info -> 405 allow=GET,HEAD,OPTIONS
+1564 PUT /core/videos/v-id/info -> 405 allow=GET,HEAD,OPTIONS
+1565 DELETE /core/videos/v-id/info -> 405 allow=GET,HEAD,OPTIONS
+1566 GET /core/videos/v-id/playback -> 405 allow=OPTIONS,POST
+1567 PUT /core/videos/v-id/playback -> 405 allow=OPTIONS,POST
+1568 DELETE /core/videos/v-id/playback -> 405 allow=OPTIONS,POST
+1569 POST /core/videos/v-id/hls/v-generation/v-name -> 405 allow=GET,HEAD,OPTIONS
+1570 PUT /core/videos/v-id/hls/v-generation/v-name -> 405 allow=GET,HEAD,OPTIONS
+1571 DELETE /core/videos/v-id/hls/v-generation/v-name -> 405 allow=GET,HEAD,OPTIONS
+1572 POST /core/videos/v-id/download -> 405 allow=GET,HEAD,OPTIONS
+1573 PUT /core/videos/v-id/download -> 405 allow=GET,HEAD,OPTIONS
+1574 DELETE /core/videos/v-id/download -> 405 allow=GET,HEAD,OPTIONS
+1575 POST /core/videos/v-id/download/audio -> 405 allow=GET,HEAD,OPTIONS
+1576 PUT /core/videos/v-id/download/audio -> 405 allow=GET,HEAD,OPTIONS
+1577 DELETE /core/videos/v-id/download/audio -> 405 allow=GET,HEAD,OPTIONS
+1578 POST /core/videos/v-id/thumbnail -> 405 allow=GET,HEAD,OPTIONS
+1579 PUT /core/videos/v-id/thumbnail -> 405 allow=GET,HEAD,OPTIONS
+1580 DELETE /core/videos/v-id/thumbnail -> 405 allow=GET,HEAD,OPTIONS
+1581 PUT /core/videos -> 405 allow=GET,HEAD,OPTIONS,POST
+1582 DELETE /core/videos -> 405 allow=GET,HEAD,OPTIONS,POST
+1583 POST /core/videos/v-id/metadata -> 405 allow=GET,HEAD,OPTIONS
+1584 PUT /core/videos/v-id/metadata -> 405 allow=GET,HEAD,OPTIONS
+1585 DELETE /core/videos/v-id/metadata -> 405 allow=GET,HEAD,OPTIONS
+1586 GET /core/videos/v-id -> 405 allow=DELETE,OPTIONS,PUT
+1587 POST /core/videos/v-id -> 405 allow=DELETE,OPTIONS,PUT
+1588 GET /core/videos/v-id/chunks -> 405 allow=OPTIONS,PUT
+1589 POST /core/videos/v-id/chunks -> 405 allow=OPTIONS,PUT
+1590 DELETE /core/videos/v-id/chunks -> 405 allow=OPTIONS,PUT
+1591 GET /core/videos/v-id/complete -> 405 allow=OPTIONS,POST
+1592 PUT /core/videos/v-id/complete -> 405 allow=OPTIONS,POST
+1593 DELETE /core/videos/v-id/complete -> 405 allow=OPTIONS,POST
+1594 GET /core/videos/v-id/retry -> 405 allow=OPTIONS,POST
+1595 PUT /core/videos/v-id/retry -> 405 allow=OPTIONS,POST
+1596 DELETE /core/videos/v-id/retry -> 405 allow=OPTIONS,POST
+1597 OPTIONS / -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1598 OPTIONS /security/csp-report -> 200 automatic-options allow=OPTIONS,POST
+1599 OPTIONS /adventure/canon -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1600 OPTIONS /adventure/canon/check -> 200 automatic-options allow=OPTIONS,POST
+1601 OPTIONS /adventure/canon/check/v-revision -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1602 OPTIONS /adventure/canon/import -> 200 automatic-options allow=OPTIONS,POST
+1603 OPTIONS /adventure/canon/publish -> 200 automatic-options allow=OPTIONS,POST
+1604 OPTIONS /adventure/credits -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1605 OPTIONS /adventure/credits/months -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1606 OPTIONS /audio/files -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1607 OPTIONS /audio/files/v-id/metadata -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1608 OPTIONS /audio/files/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1609 OPTIONS /audio/files/v-id/download -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1610 OPTIONS /blog/posts/post/v-post/comment -> 200 automatic-options allow=OPTIONS,POST
+1611 OPTIONS /blog/posts/post/v-post/comment/v-comment -> 200 automatic-options allow=DELETE,OPTIONS,PUT
+1612 OPTIONS /blog/posts/post/v-post/comment/v-comment/reply -> 200 automatic-options allow=OPTIONS,POST
+1613 OPTIONS /blog/posts/post/v-post/comment/v-comment/reply/v-reply -> 200 automatic-options allow=DELETE,OPTIONS,PUT
+1614 OPTIONS /blog/posts/post/v-post/comment/v-comment/moderation/v-status -> 200 automatic-options allow=OPTIONS,POST
+1615 OPTIONS /blog/posts/post/v-post/comment/v-comment/reply/v-reply/moderation/v-status -> 200 automatic-options allow=OPTIONS,POST
+1616 OPTIONS /blog/posts/post/v-post/comment/v-comment/report -> 200 automatic-options allow=OPTIONS,POST
+1617 OPTIONS /blog/posts/post/v-post/comment/v-comment/reply/v-reply/report -> 200 automatic-options allow=OPTIONS,POST
+1618 OPTIONS /blog/posts/post/v-post/comments -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1619 OPTIONS /blog/content-sync/pull -> 200 automatic-options allow=OPTIONS,POST
+1620 OPTIONS /blog/content-sync/push -> 200 automatic-options allow=OPTIONS,POST
+1621 OPTIONS /blog/content-sync/import -> 200 automatic-options allow=OPTIONS,POST
+1622 OPTIONS /blog/content-sync/export -> 200 automatic-options allow=OPTIONS,POST
+1623 OPTIONS /blog/moderation -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1624 OPTIONS /blog/moderation/reports/v-report/dismiss -> 200 automatic-options allow=OPTIONS,POST
+1625 OPTIONS /blog/posts/post/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1626 OPTIONS /blog/posts/post/slug/v-slug -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1627 OPTIONS /blog/posts/post/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1628 OPTIONS /blog/posts/post -> 200 automatic-options allow=OPTIONS,POST
+1629 OPTIONS /blog/posts -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1630 OPTIONS /blog/posts/administration -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1631 OPTIONS /blog/posts/administration/actions -> 200 automatic-options allow=OPTIONS,POST
+1632 OPTIONS /blog/tags -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1633 OPTIONS /blog/tags/slug/v-slug -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1634 OPTIONS /blog/tags/v-id -> 200 automatic-options allow=DELETE,OPTIONS,PUT
+1635 OPTIONS /content/structured/blog-posts/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1636 OPTIONS /content/structured/blog-posts/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1637 OPTIONS /content/structured/blog-posts/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1638 OPTIONS /calendar/availability -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1639 OPTIONS /calendar/availability/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1640 OPTIONS /calendar/bookings/slots -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1641 OPTIONS /calendar/bookings/event-types/v-id -> 200 automatic-options allow=OPTIONS,POST
+1642 OPTIONS /calendar/bookings/token/v-token -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1643 OPTIONS /calendar/bookings/token/v-token/cancel -> 200 automatic-options allow=OPTIONS,POST
+1644 OPTIONS /calendar/bookings/token/v-token/ics -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1645 OPTIONS /calendar/bookings -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1646 OPTIONS /calendar/bookings/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1647 OPTIONS /calendar/bookings/v-id/cancel -> 200 automatic-options allow=OPTIONS,POST
+1648 OPTIONS /calendar/connections -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1649 OPTIONS /calendar/event-types -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1650 OPTIONS /calendar/event-types/slug/v-slug -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1651 OPTIONS /calendar/event-types/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1652 OPTIONS /commissions/products/v-id -> 200 automatic-options allow=OPTIONS,POST
+1653 OPTIONS /commissions/mine -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1654 OPTIONS /commissions -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1655 OPTIONS /commissions/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1656 OPTIONS /commissions/v-id/cancel -> 200 automatic-options allow=OPTIONS,POST
+1657 OPTIONS /commissions/v-id/start -> 200 automatic-options allow=OPTIONS,POST
+1658 OPTIONS /commissions/v-id/deliver -> 200 automatic-options allow=OPTIONS,POST
+1659 OPTIONS /commissions/terms/products/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1660 OPTIONS /commissions/terms/products/v-id/prepare -> 200 automatic-options allow=OPTIONS,POST
+1661 OPTIONS /commissions/terms/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1662 OPTIONS /content/pages -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1663 OPTIONS /content/pages/home -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1664 OPTIONS /content/pages/slug/v-slug -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1665 OPTIONS /content/pages/preview/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1666 OPTIONS /content/pages/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1667 OPTIONS /content/marketing -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1668 OPTIONS /content/structured/cta/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1669 OPTIONS /content/structured/cta/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1670 OPTIONS /content/structured/cta/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1671 OPTIONS /content/structured/faq/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1672 OPTIONS /content/structured/faq/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1673 OPTIONS /content/structured/faq/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1674 OPTIONS /content/structured/faq/v-id/items -> 200 automatic-options allow=OPTIONS,POST
+1675 OPTIONS /content/structured/faq/items/v-id -> 200 automatic-options allow=DELETE,OPTIONS,PUT
+1676 OPTIONS /content/structured/faq/items/v-id/position/v-position -> 200 automatic-options allow=OPTIONS,PUT
+1677 OPTIONS /content/structured/features/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1678 OPTIONS /content/structured/features/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1679 OPTIONS /content/structured/features/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1680 OPTIONS /content/structured/features/v-id/items -> 200 automatic-options allow=OPTIONS,POST
+1681 OPTIONS /content/structured/features/items/v-id -> 200 automatic-options allow=DELETE,OPTIONS,PUT
+1682 OPTIONS /content/structured/features/items/v-id/position/v-position -> 200 automatic-options allow=OPTIONS,PUT
+1683 OPTIONS /content/structured/gallery/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1684 OPTIONS /content/structured/gallery/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1685 OPTIONS /content/structured/gallery/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1686 OPTIONS /content/structured/gallery/v-id/items -> 200 automatic-options allow=OPTIONS,POST
+1687 OPTIONS /content/structured/gallery/items/v-id -> 200 automatic-options allow=DELETE,OPTIONS,PUT
+1688 OPTIONS /content/structured/gallery/items/v-id/position/v-position -> 200 automatic-options allow=OPTIONS,PUT
+1689 OPTIONS /content/structured/hero/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1690 OPTIONS /content/structured/hero/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1691 OPTIONS /content/structured/hero/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1692 OPTIONS /content/structured/pages -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1693 OPTIONS /content/structured/pages/home -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1694 OPTIONS /content/structured/pages/slug/v-slug -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1695 OPTIONS /content/structured/pages/slug/v-slug/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1696 OPTIONS /content/structured/pages/subject/v-kind -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1697 OPTIONS /content/structured/pages/subject/v-kind/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1698 OPTIONS /content/structured/pages/home/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1699 OPTIONS /content/structured/pages/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1700 OPTIONS /content/structured/pages/v-id/draft -> 200 automatic-options allow=OPTIONS,POST
+1701 OPTIONS /content/structured/pages/v-id/publish -> 200 automatic-options allow=OPTIONS,POST
+1702 OPTIONS /content/structured/pages/v-id/reset -> 200 automatic-options allow=OPTIONS,POST
+1703 OPTIONS /content/structured/quote/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1704 OPTIONS /content/structured/quote/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1705 OPTIONS /content/structured/quote/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1706 OPTIONS /content/structured/revisions/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1707 OPTIONS /content/structured/revisions/v-id/sections/v-typeKey -> 200 automatic-options allow=OPTIONS,POST
+1708 OPTIONS /content/structured/rich-text/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1709 OPTIONS /content/structured/rich-text/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1710 OPTIONS /content/structured/rich-text/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1711 OPTIONS /content/structured/sections/v-id/draft -> 200 automatic-options allow=OPTIONS,POST
+1712 OPTIONS /content/structured/sections/v-id/position/v-position -> 200 automatic-options allow=OPTIONS,PUT
+1713 OPTIONS /content/structured/sections/v-id/enabled/v-value -> 200 automatic-options allow=OPTIONS,PUT
+1714 OPTIONS /content/structured/sections/v-id/anchor -> 200 automatic-options allow=OPTIONS,PUT
+1715 OPTIONS /content/structured/sections/v-id -> 200 automatic-options allow=DELETE,OPTIONS
+1716 OPTIONS /content/structured/self-check/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1717 OPTIONS /content/structured/self-check/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1718 OPTIONS /content/structured/self-check/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1719 OPTIONS /content/structured/subject/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1720 OPTIONS /content/structured/subject/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1721 OPTIONS /content/structured/subject/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1722 OPTIONS /content/structured/text-image/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1723 OPTIONS /content/structured/text-image/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1724 OPTIONS /content/structured/text-image/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1725 OPTIONS /content/structured/youtube/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1726 OPTIONS /content/structured/youtube/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1727 OPTIONS /content/structured/youtube/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1728 OPTIONS /content/structured/youtube/v-id/items -> 200 automatic-options allow=OPTIONS,POST
+1729 OPTIONS /content/structured/youtube/items/v-id -> 200 automatic-options allow=DELETE,OPTIONS,PUT
+1730 OPTIONS /content/structured/youtube/items/v-id/position/v-position -> 200 automatic-options allow=OPTIONS,PUT
+1731 OPTIONS /course-grants -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1732 OPTIONS /course-grants/free/v-id -> 200 automatic-options allow=OPTIONS,POST
+1733 OPTIONS /course-grants/v-id/revoke -> 200 automatic-options allow=OPTIONS,POST
+1734 OPTIONS /courses -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1735 OPTIONS /courses/slug/v-slug -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1736 OPTIONS /courses/mine -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1737 OPTIONS /courses/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1738 OPTIONS /courses/v-id/thumbnail -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1739 OPTIONS /courses/v-id/learn -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1740 OPTIONS /content/structured/courses-catalogue/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1741 OPTIONS /content/structured/courses-catalogue/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1742 OPTIONS /content/structured/courses-catalogue/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1743 OPTIONS /dashboard -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1744 OPTIONS /dashboard/modules/v-moduleId/summary -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1745 OPTIONS /dashboard/offers/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1746 OPTIONS /dashboard/offers -> 200 automatic-options allow=OPTIONS,POST
+1747 OPTIONS /dashboard/offers/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1748 OPTIONS /ebook/files -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1749 OPTIONS /ebook/files/v-id/metadata -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1750 OPTIONS /ebook/files/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1751 OPTIONS /ebook/files/v-id/content -> 200 automatic-options allow=OPTIONS,PUT
+1752 OPTIONS /ebook/files/v-id/download -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1753 OPTIONS /gallery -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1754 OPTIONS /gallery/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1755 OPTIONS /content/structured/gallery-collection/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1756 OPTIONS /content/structured/gallery-collection/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1757 OPTIONS /content/structured/gallery-collection/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1758 OPTIONS /content/structured/google-reviews/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1759 OPTIONS /content/structured/google-reviews/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1760 OPTIONS /content/structured/google-reviews/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1761 OPTIONS /google/application -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1762 OPTIONS /google/application/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1763 OPTIONS /google/login/start -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1764 OPTIONS /google/login/callback -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1765 OPTIONS /google/oauth -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS
+1766 OPTIONS /google/oauth/start -> 200 automatic-options allow=OPTIONS,POST
+1767 OPTIONS /google/oauth/callback -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1768 OPTIONS /google/oauth/locations -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1769 OPTIONS /google/reviews -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1770 OPTIONS /google/reviews/all -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1771 OPTIONS /google/reviews/settings -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1772 OPTIONS /google/reviews/settings/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1773 OPTIONS /group/seats/products/v-id -> 200 automatic-options allow=OPTIONS,POST
+1774 OPTIONS /group/seats/products/v-id/enrol -> 200 automatic-options allow=OPTIONS,POST
+1775 OPTIONS /group/seats/mine -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1776 OPTIONS /group/seats -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1777 OPTIONS /group/seats/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1778 OPTIONS /group/seats/v-id/cancel -> 200 automatic-options allow=OPTIONS,POST
+1779 OPTIONS /group/seats/v-id/release -> 200 automatic-options allow=OPTIONS,POST
+1780 OPTIONS /group/terms -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1781 OPTIONS /group/terms/offers -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1782 OPTIONS /group/terms/products/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1783 OPTIONS /group/terms/products/v-id/prepare -> 200 automatic-options allow=OPTIONS,POST
+1784 OPTIONS /group/terms/products/v-id/repeat -> 200 automatic-options allow=OPTIONS,POST
+1785 OPTIONS /group/terms/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1786 OPTIONS /group/waiting/products/v-id -> 200 automatic-options allow=OPTIONS,POST
+1787 OPTIONS /group/waiting/mine -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1788 OPTIONS /group/waiting -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1789 OPTIONS /group/waiting/v-id/leave -> 200 automatic-options allow=OPTIONS,POST
+1790 OPTIONS /content/structured/group-offer/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1791 OPTIONS /content/structured/group-offer/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1792 OPTIONS /content/structured/group-offer/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1793 OPTIONS /content/structured/inquiry-form/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1794 OPTIONS /content/structured/inquiry-form/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1795 OPTIONS /content/structured/inquiry-form/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1796 OPTIONS /content/structured/inquiry-form/v-id/fields -> 200 automatic-options allow=OPTIONS,POST
+1797 OPTIONS /content/structured/inquiry-form/fields/v-id -> 200 automatic-options allow=DELETE,OPTIONS,PUT
+1798 OPTIONS /content/structured/inquiry-form/fields/v-id/position/v-position -> 200 automatic-options allow=OPTIONS,PUT
+1799 OPTIONS /inquiries/slot/v-id -> 200 automatic-options allow=OPTIONS,POST
+1800 OPTIONS /inquiries -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1801 OPTIONS /inquiries/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1802 OPTIONS /mail/messages -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1803 OPTIONS /mail/messages/v-id/attempts -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1804 OPTIONS /mail/templates -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1805 OPTIONS /mail/templates/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1806 OPTIONS /mail/templates/defaults/v-key/v-locale -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1807 OPTIONS /mail/templates/v-id/publish -> 200 automatic-options allow=OPTIONS,POST
+1808 OPTIONS /mcp/link/claim -> 200 automatic-options allow=OPTIONS,POST
+1809 OPTIONS /mcp/link/pending/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1810 OPTIONS /mcp/link/pending/v-id/approve -> 200 automatic-options allow=OPTIONS,POST
+1811 OPTIONS /mcp/link/pending/v-id/cancel -> 200 automatic-options allow=OPTIONS,POST
+1812 OPTIONS /mcp/link/preview/v-ticket -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1813 OPTIONS /mcp/link/server -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1814 OPTIONS /mcp/link/connections -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1815 OPTIONS /mcp/link/connections/v-id -> 200 automatic-options allow=DELETE,OPTIONS
+1816 OPTIONS /core/media -> 200 automatic-options allow=OPTIONS,POST
+1817 OPTIONS /core/media/fetch -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1818 OPTIONS /core/media/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1819 OPTIONS /core/media/v-id/thumbnail -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1820 OPTIONS /core/media/v-id/preview -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1821 OPTIONS /analytics/events -> 200 automatic-options allow=OPTIONS,POST
+1822 OPTIONS /analytics/reports/summary -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1823 OPTIONS /analytics/reports/funnel -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1824 OPTIONS /core/monitoring/mcp -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1825 OPTIONS /core/monitoring/logs -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1826 OPTIONS /core/monitoring/requests -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1827 OPTIONS /content/structured/mixcloud/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1828 OPTIONS /content/structured/mixcloud/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1829 OPTIONS /content/structured/mixcloud/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1830 OPTIONS /content/structured/music-catalogue/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1831 OPTIONS /content/structured/music-catalogue/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1832 OPTIONS /content/structured/music-catalogue/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1833 OPTIONS /content/structured/releases/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1834 OPTIONS /content/structured/releases/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1835 OPTIONS /content/structured/releases/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1836 OPTIONS /mixcloud -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1837 OPTIONS /mixcloud/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1838 OPTIONS /mixcloud/radio -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1839 OPTIONS /mixcloud/radio/description -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1840 OPTIONS /mixcloud/radio/cover -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1841 OPTIONS /music/audio -> 200 automatic-options allow=OPTIONS,POST
+1842 OPTIONS /music/releases -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1843 OPTIONS /music/releases/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1844 OPTIONS /newsletter/campaigns -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1845 OPTIONS /newsletter/campaigns/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1846 OPTIONS /newsletter/campaigns/v-id/schedule -> 200 automatic-options allow=OPTIONS,POST
+1847 OPTIONS /newsletter/campaigns/v-id/cancel -> 200 automatic-options allow=OPTIONS,POST
+1848 OPTIONS /newsletter/campaigns/v-id/test -> 200 automatic-options allow=OPTIONS,POST
+1849 OPTIONS /newsletter/options -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1850 OPTIONS /newsletter/statement -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1851 OPTIONS /newsletter/signup -> 200 automatic-options allow=OPTIONS,POST
+1852 OPTIONS /newsletter/confirm -> 200 automatic-options allow=OPTIONS,POST
+1853 OPTIONS /newsletter/unsubscribe -> 200 automatic-options allow=OPTIONS,POST
+1854 OPTIONS /newsletter/sequences -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1855 OPTIONS /newsletter/sequences/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1856 OPTIONS /newsletter/sequences/v-id/steps -> 200 automatic-options allow=OPTIONS,POST
+1857 OPTIONS /newsletter/sequences/v-id/steps/v-stepId -> 200 automatic-options allow=OPTIONS,PUT
+1858 OPTIONS /newsletter/sequences/v-id/activate -> 200 automatic-options allow=OPTIONS,POST
+1859 OPTIONS /newsletter/sequences/v-id/deactivate -> 200 automatic-options allow=OPTIONS,POST
+1860 OPTIONS /newsletter/sequences/v-id/enroll/v-consentId -> 200 automatic-options allow=OPTIONS,POST
+1861 OPTIONS /newsletter/sequences/v-id/enrollments -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1862 OPTIONS /newsletter/sequences/v-id/enrollments/v-enrollmentId/stop -> 200 automatic-options allow=OPTIONS,POST
+1863 OPTIONS /newsletter/statements -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1864 OPTIONS /newsletter/statements/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1865 OPTIONS /newsletter/statistics -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1866 OPTIONS /newsletter/subscriptions -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1867 OPTIONS /newsletter/subscriptions/v-id/revoke -> 200 automatic-options allow=OPTIONS,POST
+1868 OPTIONS /content/structured/newsletter-signup/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1869 OPTIONS /content/structured/newsletter-signup/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1870 OPTIONS /content/structured/newsletter-signup/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1871 OPTIONS /content/structured/offers/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1872 OPTIONS /content/structured/offers/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1873 OPTIONS /content/structured/offers/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1874 OPTIONS /offerings -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1875 OPTIONS /offerings/slug/v-slug -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1876 OPTIONS /offerings/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1877 OPTIONS /payments/checkouts -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1878 OPTIONS /payments/checkouts/admin -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1879 OPTIONS /payments/checkouts/availability -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1880 OPTIONS /payments/checkouts/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1881 OPTIONS /payments/checkouts/v-id/cancel -> 200 automatic-options allow=OPTIONS,POST
+1882 OPTIONS /payments/checkouts/v-id/return -> 200 automatic-options allow=OPTIONS,POST
+1883 OPTIONS /payments/checkouts/v-id/reconcile -> 200 automatic-options allow=OPTIONS,POST
+1884 OPTIONS /payments/checkouts/v-id/refund -> 200 automatic-options allow=OPTIONS,POST
+1885 OPTIONS /payments/paypal/settings -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1886 OPTIONS /profile -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1887 OPTIONS /profile/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1888 OPTIONS /profile/biography -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1889 OPTIONS /profile/biography/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1890 OPTIONS /profile/biography/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1891 OPTIONS /profile/pictures/v-key -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1892 OPTIONS /profile/pictures/editor/v-key -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1893 OPTIONS /content/structured/profile-biography/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1894 OPTIONS /content/structured/profile-biography/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1895 OPTIONS /content/structured/profile-biography/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1896 OPTIONS /content/structured/profile-contact/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1897 OPTIONS /content/structured/profile-contact/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1898 OPTIONS /content/structured/profile-contact/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1899 OPTIONS /content/structured/schedule-booking/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1900 OPTIONS /content/structured/schedule-booking/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1901 OPTIONS /content/structured/schedule-booking/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1902 OPTIONS /content/structured/schedule-calendar/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1903 OPTIONS /content/structured/schedule-calendar/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1904 OPTIONS /content/structured/schedule-calendar/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1905 OPTIONS /content/structured/schedule/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1906 OPTIONS /content/structured/schedule/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1907 OPTIONS /content/structured/schedule/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1908 OPTIONS /schedule/booking-requests -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1909 OPTIONS /schedule/booking-requests/v-id -> 200 automatic-options allow=DELETE,OPTIONS,PUT
+1910 OPTIONS /schedule/booking-requests/v-id/event -> 200 automatic-options allow=OPTIONS,POST
+1911 OPTIONS /schedule/events -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1912 OPTIONS /schedule/events/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1913 OPTIONS /schedule/events/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1914 OPTIONS /schedule/series -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1915 OPTIONS /schedule/series/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1916 OPTIONS /schedule/twitch-sync -> 200 automatic-options allow=OPTIONS,POST
+1917 OPTIONS /shop/library -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1918 OPTIONS /shop/products -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1919 OPTIONS /shop/products/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1920 OPTIONS /shop/products/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1921 OPTIONS /shop/products/v-id/claim -> 200 automatic-options allow=OPTIONS,POST
+1922 OPTIONS /shop/resources -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1923 OPTIONS /shop/shops -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1924 OPTIONS /shop/shops/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1925 OPTIONS /content/structured/shop-products/slot/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1926 OPTIONS /content/structured/shop-products/slot/v-id/editor -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1927 OPTIONS /content/structured/shop-products/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1928 OPTIONS /support/requirements -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1929 OPTIONS /support/requirements/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1930 OPTIONS /support/requirements/v-id/markdown -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1931 OPTIONS /support -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1932 OPTIONS /support/admin -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1933 OPTIONS /support/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1934 OPTIONS /support/admin/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1935 OPTIONS /support/v-id/comments -> 200 automatic-options allow=OPTIONS,POST
+1936 OPTIONS /support/v-id/status/v-status -> 200 automatic-options allow=OPTIONS,POST
+1937 OPTIONS /support/media/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1938 OPTIONS /core/avv -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1939 OPTIONS /core/avv/document -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1940 OPTIONS /core/avv/accept -> 200 automatic-options allow=OPTIONS,POST
+1941 OPTIONS /core/avv/history -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1942 OPTIONS /core/avv/history/v-id/document -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1943 OPTIONS /core/properties/property/v-ownerId/v-propertyName -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1944 OPTIONS /core/properties/property/v-id -> 200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+1945 OPTIONS /core/marketing -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1946 OPTIONS /core/settings/site -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1947 OPTIONS /core/settings/site/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1948 OPTIONS /core/settings/system -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1949 OPTIONS /core/settings/system/v-id -> 200 automatic-options allow=OPTIONS,PUT
+1950 OPTIONS /core/users/takeover/sites -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1951 OPTIONS /core/users/takeover/sites/v-site/users -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1952 OPTIONS /core/users/takeover/sites/v-site/users/v-id -> 200 automatic-options allow=OPTIONS,POST
+1953 OPTIONS /core/users/takeover/redeem/v-token -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1954 OPTIONS /core/users/takeover -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1955 OPTIONS /core/users/takeover/administrator -> 200 automatic-options allow=OPTIONS,POST
+1956 OPTIONS /core/users/administration -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1957 OPTIONS /core/users/administration/v-id/administrator -> 200 automatic-options allow=DELETE,OPTIONS,POST
+1958 OPTIONS /core/users/administration/v-id/confirmation -> 200 automatic-options allow=OPTIONS,POST
+1959 OPTIONS /core/users/administration/v-id/lock -> 200 automatic-options allow=DELETE,OPTIONS,POST
+1960 OPTIONS /core/users/user/v-id -> 200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+1961 OPTIONS /core/users -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1962 OPTIONS /security/confirm -> 200 automatic-options allow=OPTIONS,POST
+1963 OPTIONS /security/confirm/link -> 200 automatic-options allow=OPTIONS,POST
+1964 OPTIONS /security/confirm/resend -> 200 automatic-options allow=OPTIONS,POST
+1965 OPTIONS /security/login/destination -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1966 OPTIONS /security/logout -> 200 automatic-options allow=OPTIONS,POST
+1967 OPTIONS /security/login -> 200 automatic-options allow=OPTIONS,POST
+1968 OPTIONS /security/register/challenge -> 200 automatic-options allow=OPTIONS,POST
+1969 OPTIONS /security/register -> 200 automatic-options allow=OPTIONS,POST
+1970 OPTIONS /security/password-reset/request -> 200 automatic-options allow=OPTIONS,POST
+1971 OPTIONS /security/password-reset/complete -> 200 automatic-options allow=OPTIONS,POST
+1972 OPTIONS /security/methods -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1973 OPTIONS /security/methods/passkey/options -> 200 automatic-options allow=OPTIONS,POST
+1974 OPTIONS /security/methods/passkey/finish -> 200 automatic-options allow=OPTIONS,POST
+1975 OPTIONS /security/methods/password/deactivate -> 200 automatic-options allow=OPTIONS,POST
+1976 OPTIONS /security/methods/password/change -> 200 automatic-options allow=OPTIONS,POST
+1977 OPTIONS /security/twitch/start -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1978 OPTIONS /security/twitch/callback -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1979 OPTIONS /security/login/options -> 200 automatic-options allow=OPTIONS,POST
+1980 OPTIONS /security/login/finish -> 200 automatic-options allow=OPTIONS,POST
+1981 OPTIONS /security/register/options -> 200 automatic-options allow=OPTIONS,POST
+1982 OPTIONS /security/register/finish -> 200 automatic-options allow=OPTIONS,POST
+1983 OPTIONS /core/videos/v-id/info -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1984 OPTIONS /core/videos/v-id/playback -> 200 automatic-options allow=OPTIONS,POST
+1985 OPTIONS /core/videos/v-id/hls/v-generation/v-name -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1986 OPTIONS /core/videos/v-id/download -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1987 OPTIONS /core/videos/v-id/download/audio -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1988 OPTIONS /core/videos/v-id/thumbnail -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1989 OPTIONS /core/videos -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+1990 OPTIONS /core/videos/v-id/metadata -> 200 automatic-options allow=GET,HEAD,OPTIONS
+1991 OPTIONS /core/videos/v-id -> 200 automatic-options allow=DELETE,OPTIONS,PUT
+1992 OPTIONS /core/videos/v-id/chunks -> 200 automatic-options allow=OPTIONS,PUT
+1993 OPTIONS /core/videos/v-id/complete -> 200 automatic-options allow=OPTIONS,POST
+1994 OPTIONS /core/videos/v-id/retry -> 200 automatic-options allow=OPTIONS,POST

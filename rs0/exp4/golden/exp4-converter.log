@@ -1,0 +1,24 @@
+# 8.2: a converter that waits ends the turn, the floor's execute continues the request; a complete future goes on at once
+A arrives: GET /load/7
+A.1 [A] request filter Auth
+A.1 [A] resource instance created
+A.1 [A] converter RowLoader: row 7 pending
+A.1 [A] waits: converter of id
+the database answers 'row 7'
+A.2 [A] continues after converter of id
+A.2 [A] resource method row(7: seven)
+A.2 [A] body writer text/plain
+A.2 [A] resource instance released
+A.2 [A] response 200 text/plain 'row 7: seven'
+A.2 [A] request context destroyed: bean of A destroyed
+B arrives: GET /load/7
+B.1 [B] request filter Auth
+B.1 [B] resource instance created
+B.1 [B] converter RowLoader: row 7 from the cache
+B.1 [B] resource method row(7: seven)
+B.1 [B] body writer text/plain
+B.1 [B] resource instance released
+B.1 [B] response 200 text/plain 'row 7: seven'
+B.1 [B] request context destroyed: bean of B destroyed
+turns: A 2, B 1; request beans made: A, B; destroyed: A, B
+lines whose code saw another request's bean or none: 0; bound between turns: nothing

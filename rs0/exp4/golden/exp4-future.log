@@ -1,0 +1,38 @@
+# 7.5, 8.3: a Future result, one that fails, and AsyncResponse; the instance is released when the response is complete
+A arrives: GET /reports
+A.1 [A] request filter Auth
+A.1 [A] resource instance created
+A.1 [A] resource method report() returns a Future
+A.1 [A] waits: the result
+the database answers 'report A'
+A.2 [A] continues after the result
+A.2 [A] body writer text/plain
+A.2 [A] resource instance released
+A.2 [A] response 200 text/plain 'report: 42 rows'
+A.2 [A] request context destroyed: bean of A destroyed
+B arrives: GET /missing/9
+B.1 [B] resource instance created
+B.1 [B] converter of id: 9
+B.1 [B] resource method missing(9) returns a Future
+B.1 [B] waits: the result
+the database fails 'lookup 9' with NotFoundException
+B.2 [B] continues after the result, which failed
+B.2 [B] exception NotFoundException: mapped, 404
+B.2 [B] response filter Stamp
+B.2 [B] body writer text/plain
+B.2 [B] resource instance released
+B.2 [B] response 404 text/plain {X-Stamp: B} 'not found'
+B.2 [B] request context destroyed: bean of B destroyed
+C arrives: GET /suspended
+C.1 [C] resource instance created
+C.1 [C] resource method suspend(AsyncResponse) returns
+C.1 [C] waits for AsyncResponse.resume
+the scenario resumes C's AsyncResponse, outside the request
+C.2 [C] continues after AsyncResponse.resume
+C.2 [C] response filter Stamp
+C.2 [C] body writer text/plain
+C.2 [C] resource instance released
+C.2 [C] response 200 text/plain {X-Stamp: C} 'resumed later'
+C.2 [C] request context destroyed: bean of C destroyed
+turns: A 2, B 2, C 2; request beans made: A, B, C; destroyed: A, B, C
+lines whose code saw another request's bean or none: 0; bound between turns: nothing

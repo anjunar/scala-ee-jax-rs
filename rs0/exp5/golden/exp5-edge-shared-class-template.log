@@ -1,0 +1,5 @@
+# Classes that share a template are matched together (C' of step 1), as four groups of the application are
+0001 GET /shared/a -> 200 One.a application/octet-stream
+0002 GET /shared/b -> 200 Two.b application/octet-stream
+0003 GET /shared -> 200 Two.list application/octet-stream
+the tree answers as the reference: 3 of 3

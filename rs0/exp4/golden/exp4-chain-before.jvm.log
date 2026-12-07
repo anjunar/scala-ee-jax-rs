@@ -1,0 +1,37 @@
+[per-platform]
+# 8.2: a synchronous member before the chain's last waiting one waits inside its proceed(): blocking where the platform blocks, a deployment problem where it cannot
+deployment: GET /before/{id}: writer interceptor Gzip waits inside its proceed() for writer interceptor TxEnd2; this platform blocks
+A arrives: GET /before/4
+A.1 [A] resource instance created
+A.1 [A] converter of id: 4
+A.1 [A] resource method ping(4)
+A.1 [A] writer interceptor Gzip: proceeds
+A.1 [A] writer interceptor TxEnd2: flush A pending
+A.1 [A] proceed() of Gzip waits for the rest of the chain
+B arrives while A waits
+B arrives: GET /ping/8
+B.1 [B] request filter Auth
+B.1 [B] resource instance created
+B.1 [B] converter of id: 8
+B.1 [B] resource method ping(8)
+B.1 [B] response filter Stamp
+B.1 [B] writer interceptor TxEnd: proceeds
+B.1 [B] body writer text/plain
+B.1 [B] writer interceptor TxEnd: commits
+B.1 [B] resource instance released
+B.1 [B] response 200 text/plain {X-Stamp: B} 'pong 8'
+B.1 [B] request context destroyed: bean of B destroyed
+the database answers 'flush A'
+A.2 [A] continues the writer chain after TxEnd2
+A.2 [A] writer interceptor Etag: proceeds
+A.2 [A] body writer text/plain
+A.2 [A] writer interceptor Etag: sets the ETag
+A.2 [A] writer interceptor TxEnd2: commit A pending
+the database answers 'commit A'
+A.1 [A] proceed() of Gzip returns
+A.1 [A] writer interceptor Gzip: compresses the body
+A.1 [A] resource instance released
+A.1 [A] response 200 text/plain {ETag: "6", Content-Encoding: gzip} 'pong 4'
+A.1 [A] request context destroyed: bean of A destroyed
+turns: A 2, B 1; request beans made: A, B; destroyed: B, A
+lines whose code saw another request's bean or none: 0; bound between turns: nothing

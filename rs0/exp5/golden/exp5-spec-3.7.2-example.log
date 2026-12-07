@@ -1,0 +1,4 @@
+# Spec 3.7.2: widgets/1 through the locator getWidget to WidgetResource.findWidget
+0001 GET /widgets/1 -> 200 WidgetResource.findWidget {id=1} application/octet-stream
+0002 GET /widget -> 200 WidgetResource.findWidget application/octet-stream
+the tree answers as the reference: 2 of 2

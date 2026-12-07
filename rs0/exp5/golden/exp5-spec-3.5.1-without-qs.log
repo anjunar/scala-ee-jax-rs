@@ -1,0 +1,4 @@
+# Spec 3.5.1: @Produces("application/xml", "application/json") and Accept application/*; q=0.5, text/html
+0001 GET /widgets2 accept=application/*; q=0.5, text/html -> 200 WidgetsResource2.getWidget application/xml
+0002 GET /widgets2 accept=application/json, application/xml -> 200 WidgetsResource2.getWidget application/json
+the tree answers as the reference: 2 of 2

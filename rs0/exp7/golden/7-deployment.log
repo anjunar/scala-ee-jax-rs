@@ -1,0 +1,28 @@
+POST /posts -> BlogPosts.create(entity: PreparedChange[BlogPost]): Result consumes application/json produces application/json
+  entity: PreparedChange[BlogPost]: binder: mapper.prepareNew with the view NewPost
+GET /posts -> BlogPosts.list(): Seq[BlogPost] produces application/json
+POST /posts/preview -> BlogPosts.preview(entity: BlogPost): BlogPost consumes application/json produces application/json
+  entity: BlogPost: body reader: mapper.read with the view NewPost
+PUT /posts/{id}/raced -> BlogPosts.raced(path 'id': PreparedChange[BlogPost]): BlogPost consumes application/json produces application/json
+  path 'id': PreparedChange[BlogPost]: binder: the target through the EntityLoader by 'id', then mapper.prepare with the view FullPost
+GET /posts/{id} -> BlogPosts.read(path 'id': BlogPost): BlogPost produces application/json
+  path 'id': BlogPost: converter over the EntityLoader for BlogPost
+GET /posts/{id}/summary -> BlogPosts.summary(path 'id': BlogPost): BlogPost produces application/json
+  path 'id': BlogPost: converter over the EntityLoader for BlogPost
+PUT /posts/{id} -> BlogPosts.update(path 'id': PreparedChange[BlogPost]): BlogPost consumes application/json produces application/json
+  path 'id': PreparedChange[BlogPost]: binder: the target through the EntityLoader by 'id', then mapper.prepare with the view FullPost
+model problems: none
+deployment problems: none
+BrokenViews, deployed alone:
+GET /broken/comments/{id} -> BrokenViews.comment(path 'id': Comment): Comment produces application/json
+PUT /broken/comments/{id} -> BrokenViews.edit(path 'id': PreparedChange[Comment]): Unit consumes application/json produces application/json
+GET /broken/other-root -> BrokenViews.otherRoot(): BlogPost produces application/json
+GET /broken/unresolved -> BrokenViews.unresolved(): BlogPost produces application/json
+model problems: none
+deployment problem: BrokenViews.comment: the path parameter 'id' is a Comment, which no converter supplies
+deployment problem: BrokenViews.edit: no EntityLoader loads the target Comment of 'id'
+deployment problem: BrokenViews.otherRoot: the view UserNames is a view of User, its entity a BlogPost
+deployment problem: BrokenViews.unresolved: the view NoSuchProperty does not resolve: the view path BlogPost.subtitle cannot be resolved: [scala-ee-property] BlogPost.subtitle, step 1 (subtitle): BlogPost has no logical property subtitle (23.3)
+GET /broken/other-root
+  -> 200 [Content-Type: application/json] {"id":"1"}
+  events: prepare before the writer

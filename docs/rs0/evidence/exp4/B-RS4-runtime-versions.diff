@@ -1,0 +1,472 @@
+# B-RS4's three versions of rs0/exp4's Runtime.scala. v1: a type test per member and a loop that dispatches to a method per stage. v2: the plan's arrays per form instead of the type tests. v3: the stages in one method instead of the loop (the version in rs0/exp4).
+
+## v1 to v2
+--- Runtime-v1.scala
++++ Runtime-v2.scala
+@@ -3,6 +3,7 @@
+ import scala.annotation.switch
+ import scala.collection.mutable
+ import scala.concurrent.{ExecutionContext, Future, Promise}
++import scala.reflect.ClassTag
+ import scala.util.{Failure, Success, Try}
+ import scala.util.control.NonFatal
+ 
+@@ -29,6 +30,20 @@
+   val readerWaits: Boolean   = reader.isInstanceOf[AsyncMessageBodyReader]
+   def describe: String       = s"${method.http} ${method.template}"
+ 
++  // 8.2 as data, decided here at deployment: each member in the array of its form and null in the other's, so that the
++  // loop tests an element for null where it would test the member's type. On Scala.js a type test against a trait looks
++  // the trait up among the class's ancestors, which V8 cannot keep monomorphic (B-RS4).
++  val (syncRequestFilters, waitingRequestFilters) =
++    Forms.split[ContainerRequestFilter, AsyncContainerRequestFilter](requestFilters, "request filter")
++  val (syncConverters, waitingConverters) =
++    Forms.split[ParamConverter, AsyncParamConverter](params.map(_.converter), "converter")
++  val syncReader: MessageBodyReader | Null          = reader match { case r: MessageBodyReader => r; case _ => null }
++  val waitingReader: AsyncMessageBodyReader | Null  = reader match { case r: AsyncMessageBodyReader => r; case _ => null }
++  val (syncResponseFilters, waitingResponseFilters) =
++    Forms.split[ContainerResponseFilter, AsyncContainerResponseFilter](responseFilters, "response filter")
++  val (syncWriterInterceptors, waitingWriterInterceptors) =
++    Forms.split[WriterInterceptor, AsyncWriterInterceptor](writerInterceptors, "writer interceptor")
++
+   /** 9.4: the stages that may wait, known at deployment. */
+   def waitingStages: Vector[String] =
+     val b = Vector.newBuilder[String]
+@@ -55,6 +70,20 @@
+         writerInterceptors.toVector.take(lastWaitingWriter).collect { case w: WriterInterceptor => ("writer interceptor " + Names.of(w), last) }
+     readers ++ writers
+ 
++private object Forms:
++  /** Each member in the array of its form, null in the other's; a member of neither form is a deployment error. */
++  def split[S <: AnyRef, W <: AnyRef](members: Array[AnyRef], what: String)(using s: ClassTag[S], w: ClassTag[W]): (Array[S], Array[W]) =
++    val sync    = s.newArray(members.length)
++    val waiting = w.newArray(members.length)
++    var i       = 0
++    while i < members.length do
++      members(i) match
++        case m: S => sync(i) = m
++        case m: W => waiting(i) = m
++        case m    => throw new IllegalArgumentException(s"$what ${Names.of(m)} is neither synchronous nor a counterpart that waits")
++      i += 1
++    (sync, waiting)
++
+ /** The request as it goes through the stages (8.4: one object, carried from stage to stage, no thread-local). */
+ final class Exchange(val request: Request, val plan: Plan) extends RequestContext:
+   // The runtime's: where the request is (7.1), so that a later turn continues there.
+@@ -123,8 +152,8 @@
+ 
+ /** The pipeline of 7.1 as the loop of 8.2. A synchronous stage is called and the loop goes on; a stage's future that is
+   * complete is continued at once; one that is not ends the turn, and the request goes on from the floor's `execute` in
+-  * a later turn on its own execution (8.1). The synchronous path pays one type test per stage and allocates nothing for
+-  * the mechanism (B-RS4).
++  * a later turn on its own execution (8.1). The synchronous path tests one element of the plan's arrays for null per
++  * member, not the member's type, and allocates nothing for the mechanism (B-RS4).
+   *
+   * `viaFloor = false` is the counter-example of exp4-counterexample: it continues in the callback of whoever completed
+   * the future, as `onComplete` with a parasitic context does.
+@@ -182,14 +211,15 @@
+     case _               => false
+ 
+   private def requestFilters(ex: Exchange): Boolean =
+-    val filters = ex.plan.requestFilters
+-    while ex.index < filters.length && ex.aborted == null do
+-      filters(ex.index) match
+-        case f: ContainerRequestFilter => f.filter(ex)
+-        case f =>
+-          val waiting = f.asInstanceOf[AsyncContainerRequestFilter].filter(ex)
+-          if !waiting.isCompleted then return suspend(ex, waiting, "request filter " + Names.of(f))
+-          waiting.value.get.get
++    val plan = ex.plan
++    val sync = plan.syncRequestFilters
++    while ex.index < sync.length && ex.aborted == null do
++      val f = sync(ex.index)
++      if f != null then f.filter(ex)
++      else
++        val waiting = plan.waitingRequestFilters(ex.index).filter(ex)
++        if !waiting.isCompleted then return suspend(ex, waiting, "request filter " + Names.of(plan.requestFilters(ex.index)))
++        waiting.value.get.get
+       ex.index += 1
+     if ex.aborted != null then
+       ex.response = ex.aborted
+@@ -205,16 +235,16 @@
+     true
+ 
+   private def params(ex: Exchange): Boolean =
+-    val params = ex.plan.params
++    val plan   = ex.plan
++    val params = plan.params
+     while ex.index < params.length do
+-      val p   = params(ex.index)
+-      val raw = ex.request.pathParams(p.name)
+-      p.converter match
+-        case c: ParamConverter => ex.args(ex.index) = c.fromString(ex, raw)
+-        case c =>
+-          val waiting = c.asInstanceOf[AsyncParamConverter].fromString(ex, raw)
+-          if !waiting.isCompleted then return suspend(ex, waiting, "converter of " + p.name)
+-          ex.args(ex.index) = waiting.value.get.get
++      val raw = ex.request.pathParams(params(ex.index).name)
++      val c   = plan.syncConverters(ex.index)
++      if c != null then ex.args(ex.index) = c.fromString(ex, raw)
++      else
++        val waiting = plan.waitingConverters(ex.index).fromString(ex, raw)
++        if !waiting.isCompleted then return suspend(ex, waiting, "converter of " + params(ex.index).name)
++        ex.args(ex.index) = waiting.value.get.get
+       ex.index += 1
+     ex.stage = Entity
+     true
+@@ -238,23 +268,26 @@
+       if trace then Trace.line(ex.name, "waits for AsyncResponse.resume")
+       false
+     else
+-      m.invoke(ex.instance.nn, ex.args) match
+-        case waiting: Future[?] =>
+-          if !waiting.isCompleted then return suspend(ex, waiting, "the result")
+-          ex.result = waiting.value.get.get
+-        case value => ex.result = value
++      val r = m.invoke(ex.instance.nn, ex.args)
++      // Whether the method returns a Future is known at deployment (9.4); the synchronous path does not test the result.
++      if !m.returnsFuture then ex.result = r
++      else
++        val waiting = r.asInstanceOf[Future[Any]]
++        if !waiting.isCompleted then return suspend(ex, waiting, "the result")
++        ex.result = waiting.value.get.get
+       ex.stage = Result
+       true
+ 
+   private def responseFilters(ex: Exchange): Boolean =
+-    val filters = ex.plan.responseFilters
+-    while ex.index < filters.length do
+-      filters(ex.index) match
+-        case f: ContainerResponseFilter => f.filter(ex, ex.response.nn)
+-        case f =>
+-          val waiting = f.asInstanceOf[AsyncContainerResponseFilter].filter(ex, ex.response.nn)
+-          if !waiting.isCompleted then return suspend(ex, waiting, "response filter " + Names.of(f))
+-          waiting.value.get.get
++    val plan = ex.plan
++    val sync = plan.syncResponseFilters
++    while ex.index < sync.length do
++      val f = sync(ex.index)
++      if f != null then f.filter(ex, ex.response.nn)
++      else
++        val waiting = plan.waitingResponseFilters(ex.index).filter(ex, ex.response.nn)
++        if !waiting.isCompleted then return suspend(ex, waiting, "response filter " + Names.of(plan.responseFilters(ex.index)))
++        waiting.value.get.get
+       ex.index += 1
+     ex.stage = Write
+     true
+@@ -332,14 +365,14 @@
+ 
+   private[exp4] def readNow(ex: Exchange, from: Int): Any =
+     val is = ex.plan.readerInterceptors
+-    if from == is.length then ex.plan.reader.asInstanceOf[MessageBodyReader].readFrom(ex, bodyOf(ex))
++    if from == is.length then ex.plan.syncReader.nn.readFrom(ex, bodyOf(ex))
+     else is(from).aroundReadFrom(new ReaderContext(this, ex, from, blocking = false))
+ 
+   /** The chain whose reader waits: every reader interceptor comes before it and waits inside its proceed() (8.2). */
+   private[exp4] def readWaiting(ex: Exchange, from: Int): Future[Any] =
+     try
+       val is = ex.plan.readerInterceptors
+-      if from == is.length then ex.plan.reader.asInstanceOf[AsyncMessageBodyReader].readFrom(ex, bodyOf(ex))
++      if from == is.length then ex.plan.waitingReader.nn.readFrom(ex, bodyOf(ex))
+       else Future.successful(is(from).aroundReadFrom(new ReaderContext(this, ex, from, blocking = true)))
+     catch case NonFatal(e) => Future.failed(e)
+ 
+@@ -348,9 +381,9 @@
+   // --- The writer chain: writer interceptors, then the body writer (7.3)
+ 
+   private[exp4] def writeNow(ex: Exchange, from: Int): Unit =
+-    val ws = ex.plan.writerInterceptors
++    val ws = ex.plan.syncWriterInterceptors
+     if from == ws.length then ex.response.nn.body = ex.plan.writer.writeTo(ex, ex.response.nn)
+-    else ws(from).asInstanceOf[WriterInterceptor].aroundWriteTo(new WriterContext(this, ex, from, blocking = false))
++    else ws(from).aroundWriteTo(new WriterContext(this, ex, from, blocking = false))
+ 
+   /** Up to the last waiting member the chain runs in its waiting form; after it, as it would without one (8.2). */
+   private[exp4] def writeWaiting(ex: Exchange, from: Int): Future[Unit] =
+@@ -359,11 +392,11 @@
+         writeNow(ex, from)
+         Future.unit
+       else
+-        ex.plan.writerInterceptors(from) match
+-          case a: AsyncWriterInterceptor => a.aroundWriteTo(new AsyncWriterContext(this, ex, from))
+-          case s =>
+-            s.asInstanceOf[WriterInterceptor].aroundWriteTo(new WriterContext(this, ex, from, blocking = true))
+-            Future.unit
++        val a = ex.plan.waitingWriterInterceptors(from)
++        if a != null then a.aroundWriteTo(new AsyncWriterContext(this, ex, from))
++        else
++          ex.plan.syncWriterInterceptors(from).aroundWriteTo(new WriterContext(this, ex, from, blocking = true))
++          Future.unit
+     catch case NonFatal(e) => Future.failed(e)
+ 
+ private final class ReaderContext(rt: Runtime, ex: Exchange, from: Int, blocking: Boolean) extends ReaderInterceptorContext:
+
+## v2 to v3
+--- Runtime-v2.scala
++++ Runtime-v3.scala
+@@ -31,8 +31,8 @@
+   def describe: String       = s"${method.http} ${method.template}"
+ 
+   // 8.2 as data, decided here at deployment: each member in the array of its form and null in the other's, so that the
+-  // loop tests an element for null where it would test the member's type. On Scala.js a type test against a trait looks
+-  // the trait up among the class's ancestors, which V8 cannot keep monomorphic (B-RS4).
++  // pipeline tests an element for null where it would test the member's type. On Scala.js a type test against a trait
++  // looks the trait up among the class's ancestors, which V8 cannot keep monomorphic (B-RS4).
+   val (syncRequestFilters, waitingRequestFilters) =
+     Forms.split[ContainerRequestFilter, AsyncContainerRequestFilter](requestFilters, "request filter")
+   val (syncConverters, waitingConverters) =
+@@ -150,10 +150,10 @@
+       Trace.line(ex.name, s"exception ${Names.of(e)}: ${if i == mappers.length then "no mapper" else "mapped"}, ${r.status}${if written then "; the body written before is dropped" else ""}")
+     r
+ 
+-/** The pipeline of 7.1 as the loop of 8.2. A synchronous stage is called and the loop goes on; a stage's future that is
+-  * complete is continued at once; one that is not ends the turn, and the request goes on from the floor's `execute` in
+-  * a later turn on its own execution (8.1). The synchronous path tests one element of the plan's arrays for null per
+-  * member, not the member's type, and allocates nothing for the mechanism (B-RS4).
++/** The pipeline of 7.1 with the waiting of 8.2. A synchronous stage is called and the pipeline goes on; a stage's future
++  * that is complete is continued at once; one that is not ends the turn, and the request goes on from the floor's
++  * `execute` in a later turn on its own execution (8.1). The synchronous path tests one element of the plan's arrays for
++  * null per member, not the member's type, and allocates nothing for the mechanism (B-RS4).
+   *
+   * `viaFloor = false` is the counter-example of exp4-counterexample: it continues in the callback of whoever completed
+   * the future, as `onComplete` with a parasitic context does.
+@@ -180,94 +180,74 @@
+     ex.index = 0
+     run(ex)
+ 
+-  /** Runs stages until the request waits or is done. */
++  /** Runs the pipeline from where the exchange is until the request waits or is done. An exception is mapped (7.6), and
++    * the pipeline goes on from where `failed` put the exchange.
++    */
+   private def run(ex: Exchange): Unit =
+-    var go = true
+-    while go do
+-      go =
+-        try step(ex)
++    var again = true
++    while again do
++      again =
++        try
++          pipeline(ex)
++          false
+         catch
+           case NonFatal(e) =>
+             failed(ex, e)
+             true
+ 
+-  /** One stage; false when the turn ends here. */
+-  private def step(ex: Exchange): Boolean = (ex.stage: @switch) match
+-    case RequestFilters  => requestFilters(ex)
+-    case Instance        => instance(ex)
+-    case Params          => params(ex)
+-    case Entity          => entity(ex)
+-    case Call            => call(ex)
+-    case Result          =>
+-      ex.response = Results.toResponse(ex, ex.result)
+-      ex.stage = ResponseFilters
+-      ex.index = 0
+-      true
+-    case ResponseFilters => responseFilters(ex)
+-    case Write           => write(ex)
+-    case Complete        =>
+-      complete(ex)
+-      false
+-    case _               => false
+-
+-  private def requestFilters(ex: Exchange): Boolean =
+-    val plan = ex.plan
+-    val sync = plan.syncRequestFilters
+-    while ex.index < sync.length && ex.aborted == null do
+-      val f = sync(ex.index)
+-      if f != null then f.filter(ex)
+-      else
+-        val waiting = plan.waitingRequestFilters(ex.index).filter(ex)
+-        if !waiting.isCompleted then return suspend(ex, waiting, "request filter " + Names.of(plan.requestFilters(ex.index)))
+-        waiting.value.get.get
+-      ex.index += 1
+-    if ex.aborted != null then
+-      ex.response = ex.aborted
+-      ex.stage = ResponseFilters
+-    else ex.stage = Instance
+-    ex.index = 0
+-    true
+-
+-  private def instance(ex: Exchange): Boolean =
+-    ex.instance = ex.plan.method.make(ex)
+-    ex.stage = Params
+-    ex.index = 0
+-    true
+-
+-  private def params(ex: Exchange): Boolean =
+-    val plan   = ex.plan
+-    val params = plan.params
+-    while ex.index < params.length do
+-      val raw = ex.request.pathParams(params(ex.index).name)
+-      val c   = plan.syncConverters(ex.index)
+-      if c != null then ex.args(ex.index) = c.fromString(ex, raw)
+-      else
+-        val waiting = plan.waitingConverters(ex.index).fromString(ex, raw)
+-        if !waiting.isCompleted then return suspend(ex, waiting, "converter of " + params(ex.index).name)
+-        ex.args(ex.index) = waiting.value.get.get
+-      ex.index += 1
+-    ex.stage = Entity
+-    true
+-
+-  private def entity(ex: Exchange): Boolean =
++  /** The stages of 7.1 in order, in one method: each is entered when the exchange is at it, so that a later turn enters
++    * here where the request waited (8.2). A wait records the stage and the position, and returns. B-RS4: on V8, a loop
++    * that dispatched to a method per stage cost the synchronous path more than a tenth of its throughput; stages that
++    * follow each other in one method cost what the code without the mechanism costs.
++    */
++  private def pipeline(ex: Exchange): Unit =
+     val plan = ex.plan
+-    if plan.reader != null then
+-      if !plan.readerWaits then ex.args(plan.params.length) = readNow(ex, 0)
+-      else
+-        val waiting = readWaiting(ex, 0)
+-        if !waiting.isCompleted then return suspend(ex, waiting, "the entity")
+-        ex.args(plan.params.length) = waiting.value.get.get
+-    ex.stage = Call
+-    true
+-
+-  private def call(ex: Exchange): Boolean =
+-    val m = ex.plan.method
+-    if m.suspended then
+-      ex.args(ex.plan.params.length) = new Suspension(this, ex)
+-      m.invoke(ex.instance.nn, ex.args)
+-      if trace then Trace.line(ex.name, "waits for AsyncResponse.resume")
+-      false
+-    else
++    if ex.stage == RequestFilters then
++      val sync = plan.syncRequestFilters
++      while ex.index < sync.length && ex.aborted == null do
++        val f = sync(ex.index)
++        if f != null then f.filter(ex)
++        else
++          val waiting = plan.waitingRequestFilters(ex.index).filter(ex)
++          if !waiting.isCompleted then return suspend(ex, waiting, "request filter " + Names.of(plan.requestFilters(ex.index)))
++          waiting.value.get.get
++        ex.index += 1
++      ex.index = 0
++      if ex.aborted != null then
++        ex.response = ex.aborted
++        ex.stage = ResponseFilters
++      else ex.stage = Instance
++    if ex.stage == Instance then
++      ex.instance = plan.method.make(ex)
++      ex.stage = Params
++    if ex.stage == Params then
++      val params = plan.params
++      while ex.index < params.length do
++        val raw = ex.request.pathParams(params(ex.index).name)
++        val c   = plan.syncConverters(ex.index)
++        if c != null then ex.args(ex.index) = c.fromString(ex, raw)
++        else
++          val waiting = plan.waitingConverters(ex.index).fromString(ex, raw)
++          if !waiting.isCompleted then return suspend(ex, waiting, "converter of " + params(ex.index).name)
++          ex.args(ex.index) = waiting.value.get.get
++        ex.index += 1
++      ex.index = 0
++      ex.stage = Entity
++    if ex.stage == Entity then
++      if plan.reader != null then
++        if !plan.readerWaits then ex.args(plan.params.length) = readNow(ex, 0)
++        else
++          val waiting = readWaiting(ex, 0)
++          if !waiting.isCompleted then return suspend(ex, waiting, "the entity")
++          ex.args(plan.params.length) = waiting.value.get.get
++      ex.stage = Call
++    if ex.stage == Call then
++      val m = plan.method
++      if m.suspended then
++        ex.args(plan.params.length) = new Suspension(this, ex)
++        m.invoke(ex.instance.nn, ex.args)
++        if trace then Trace.line(ex.name, "waits for AsyncResponse.resume")
++        return
+       val r = m.invoke(ex.instance.nn, ex.args)
+       // Whether the method returns a Future is known at deployment (9.4); the synchronous path does not test the result.
+       if !m.returnsFuture then ex.result = r
+@@ -276,39 +256,36 @@
+         if !waiting.isCompleted then return suspend(ex, waiting, "the result")
+         ex.result = waiting.value.get.get
+       ex.stage = Result
+-      true
+-
+-  private def responseFilters(ex: Exchange): Boolean =
+-    val plan = ex.plan
+-    val sync = plan.syncResponseFilters
+-    while ex.index < sync.length do
+-      val f = sync(ex.index)
+-      if f != null then f.filter(ex, ex.response.nn)
+-      else
+-        val waiting = plan.waitingResponseFilters(ex.index).filter(ex, ex.response.nn)
+-        if !waiting.isCompleted then return suspend(ex, waiting, "response filter " + Names.of(plan.responseFilters(ex.index)))
+-        waiting.value.get.get
+-      ex.index += 1
+-    ex.stage = Write
+-    true
+-
+-  private def write(ex: Exchange): Boolean =
+-    if ex.response.nn.entity != null then
+-      if ex.plan.lastWaitingWriter < 0 then writeNow(ex, 0)
+-      else
+-        val waiting = writeWaiting(ex, 0)
+-        if !waiting.isCompleted then return suspend(ex, waiting, "the writer chain")
+-        waiting.value.get.get
+-    ex.stage = Complete
+-    true
+-
+-  /** 7.1 stage 11: the instance is released when the response is complete, for a `Future` result too (8.3). */
+-  private def complete(ex: Exchange): Unit =
+-    ex.stage = Done
+-    if ex.instance != null then
+-      if trace then Trace.line(ex.name, "resource instance released")
+-      ex.instance = null
+-    floor.finish(ex)
++    if ex.stage == Result then
++      ex.response = Results.toResponse(ex, ex.result)
++      ex.stage = ResponseFilters
++    if ex.stage == ResponseFilters then
++      val sync = plan.syncResponseFilters
++      while ex.index < sync.length do
++        val f = sync(ex.index)
++        if f != null then f.filter(ex, ex.response.nn)
++        else
++          val waiting = plan.waitingResponseFilters(ex.index).filter(ex, ex.response.nn)
++          if !waiting.isCompleted then return suspend(ex, waiting, "response filter " + Names.of(plan.responseFilters(ex.index)))
++          waiting.value.get.get
++        ex.index += 1
++      ex.index = 0
++      ex.stage = Write
++    if ex.stage == Write then
++      if ex.response.nn.entity != null then
++        if plan.lastWaitingWriter < 0 then writeNow(ex, 0)
++        else
++          val waiting = writeWaiting(ex, 0)
++          if !waiting.isCompleted then return suspend(ex, waiting, "the writer chain")
++          waiting.value.get.get
++      ex.stage = Complete
++    if ex.stage == Complete then
++      // 7.1 stage 11: the instance is released when the response is complete, for a `Future` result too (8.3).
++      ex.stage = Done
++      if ex.instance != null then
++        if trace then Trace.line(ex.name, "resource instance released")
++        ex.instance = null
++      floor.finish(ex)
+ 
+   private def failed(ex: Exchange, e: Throwable): Unit =
+     if ex.stage >= Complete then
+@@ -329,12 +306,11 @@
+   /** The stage's future is not complete: the turn ends. When it completes, the request goes on in a later turn that
+     * the floor's `execute` starts on the request's execution, never in the callback of whoever completed the future.
+     */
+-  private def suspend(ex: Exchange, waiting: Future[Any], what: String): Boolean =
++  private def suspend(ex: Exchange, waiting: Future[Any], what: String): Unit =
+     if trace then Trace.line(ex.name, "waits: " + what)
+     waiting.onComplete { r =>
+       if viaFloor then floor.execute(ex, () => resume(ex, r, what)) else resume(ex, r, what)
+     }(using ExecutionContext.parasitic)
+-    false
+ 
+   private[exp4] def resume(ex: Exchange, r: Try[Any], what: String): Unit =
+     r match

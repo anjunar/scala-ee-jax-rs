@@ -1,0 +1,32 @@
+# the same with a runtime that continues where the future completes (onComplete, parasitic): B's code runs outside its turns and in A's
+B arrives: GET /tx-rows/2
+B.1 [B] request filter Tx: begin B pending
+B.1 [B] waits: request filter Tx
+the database answers 'begin B'
+B@- [-] continues after request filter Tx
+B@- [-] resource instance created
+B@- [-] converter RowLoader: row 2 pending
+B@- [-] waits: converter of id
+A arrives: GET /shared/1
+A.1 [A] request filter Auth
+A.1 [A] resource instance created
+A.1 [A] converter RowLoader: row 1 from the cache
+A.1 [A] resource method row(1: one) uses the shared connection
+A.1 [A] the shared connection delivers 'row 2'
+B@A.1 [A] continues after converter of id
+B@A.1 [A] resource method row(2: two)
+B@A.1 [A] writer interceptor TxEnd: proceeds
+B@A.1 [A] body writer text/plain
+B@A.1 [A] writer interceptor TxEnd: commit B pending
+B@A.1 [A] waits: the writer chain
+A.1 [A] body writer text/plain
+A.1 [A] resource instance released
+A.1 [A] response 200 text/plain 'row 1: one'
+A.1 [A] request context destroyed: bean of A destroyed
+the database answers 'commit B'
+B@- [-] continues after the writer chain
+B@- [-] resource instance released
+B@- [-] response 200 text/plain 'row 2: two'
+B.2 [B] request context destroyed: bean of B destroyed
+turns: B 2, A 1; request beans made: B, A; destroyed: A, B
+lines whose code saw another request's bean or none: 13; bound between turns: nothing

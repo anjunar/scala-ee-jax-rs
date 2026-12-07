@@ -1,0 +1,5 @@
+# Step 3 and 3.8: specificity n/m > n/* > */* before q
+0001 GET /rank accept=*/* -> 200 Rank.html text/html
+0002 GET /rank accept=text/html;q=0.5, application/* -> 200 Rank.html text/html
+0003 GET /rank accept=application/json -> 200 Rank.appStar application/json
+the tree answers as the reference: 3 of 3

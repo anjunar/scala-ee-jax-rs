@@ -1,0 +1,80 @@
+L1 arrives: GET /posts/1
+L1.1 [L1] request filter: /posts/1, X-Request L1
+L1.1 [L1] resource instance BlogPosts#1 created with Clock#1
+L1.1 [L1] resource method read(1) on BlogPosts#1, tick 1, work of L1
+L1.1 [L1] response filter: 200 for /posts/1
+L1.1 [L1] resource instance BlogPosts#1 destroyed
+L1.1 [L1] Clock#1 destroyed
+L1.1 [L1] response 200 [Content-Type: text/plain] First post
+L1.1 [L1] request context destroyed
+L2 arrives: GET /posts/1
+L2.1 [L2] request filter: /posts/1, X-Request L2
+L2.1 [L2] resource instance BlogPosts#2 created with Clock#2
+L2.1 [L2] resource method read(1) on BlogPosts#2, tick 1, work of L2
+L2.1 [L2] response filter: 200 for /posts/1
+L2.1 [L2] resource instance BlogPosts#2 destroyed
+L2.1 [L2] Clock#2 destroyed
+L2.1 [L2] response 200 [Content-Type: text/plain] First post
+L2.1 [L2] request context destroyed
+L3 arrives: GET /posts/1 [X-Block: yes]
+L3.1 [L3] request filter: /posts/1, X-Request L3
+L3.1 [L3] request filter aborts with 403
+L3.1 [L3] response filter: 403 for /posts/1
+L3.1 [L3] response 403
+L3.1 [L3] request context destroyed
+L4 arrives: GET /posts/9
+L4.1 [L4] request filter: /posts/9, X-Request L4
+L4.1 [L4] resource instance BlogPosts#3 created with Clock#3
+L4.1 [L4] resource method read(9) on BlogPosts#3, tick 1, work of L4
+L4.1 [L4] mapper NotFoundProblems: instance /posts/9
+L4.1 [L4] response filter: 404 for /posts/9
+L4.1 [L4] resource instance BlogPosts#3 destroyed
+L4.1 [L4] Clock#3 destroyed
+L4.1 [L4] response 404 [Content-Type: application/json] {"title":"not found","detail":"no post 9","instance":"/posts/9"}
+L4.1 [L4] request context destroyed
+L5 arrives: GET /posts/8
+L5.1 [L5] request filter: /posts/8, X-Request L5
+L5.1 [L5] resource instance BlogPosts#4 created with Clock#4
+L5.1 [L5] resource method read(8) on BlogPosts#4, tick 1, work of L5
+L5.1 [L5] mapper NotFoundProblems: instance /posts/8
+L5.1 [L5] response filter: 404 for /posts/8
+L5.1 [L5] resource instance BlogPosts#4 destroyed
+L5.1 [L5] Clock#4 destroyed
+L5.1 [L5] response 404 [Content-Type: application/json] {"title":"not found","detail":"no post 8","instance":"/posts/8"}
+L5.1 [L5] request context destroyed
+L6 arrives: PUT /posts/2?title=Renamed
+L6.1 [L6] request filter: /posts/2, X-Request L6
+L6.1 [L6] resource instance BlogPosts#5 created with Clock#5
+L6.1 [L6] interceptor Audit: rename(2, Renamed), work of L6
+L6.1 [L6] resource method rename(2, Renamed) on BlogPosts#5
+L6.1 [L6] response filter: 200 for /posts/2
+L6.1 [L6] resource instance BlogPosts#5 destroyed
+L6.1 [L6] Clock#5 destroyed
+L6.1 [L6] response 200 [Content-Type: text/plain] post 2 is called Renamed
+L6.1 [L6] request context destroyed
+L7 arrives: GET /posts/2
+L7.1 [L7] request filter: /posts/2, X-Request L7
+L7.1 [L7] resource instance BlogPosts#6 created with Clock#6
+L7.1 [L7] resource method read(2) on BlogPosts#6, tick 1, work of L7
+L7.1 [L7] response filter: 200 for /posts/2
+L7.1 [L7] resource instance BlogPosts#6 destroyed
+L7.1 [L7] Clock#6 destroyed
+L7.1 [L7] response 200 [Content-Type: text/plain] Renamed
+L7.1 [L7] request context destroyed
+L8 arrives: GET /stats
+L8.1 [L8] request filter: /stats, X-Request L8
+L8.1 [L8] resource instance Stats#1 created with Clock#7
+L8.1 [L8] response filter: 200 for /stats
+L8.1 [L8] response 200 [Content-Type: text/plain] Stats#1 answered 1 times
+L8.1 [L8] request context destroyed
+L9 arrives: GET /stats
+L9.1 [L9] request filter: /stats, X-Request L9
+L9.1 [L9] response filter: 200 for /stats
+L9.1 [L9] response 200 [Content-Type: text/plain] Stats#1 answered 2 times
+L9.1 [L9] request context destroyed
+turns: L1 1, L2 1, L3 1, L4 1, L5 1, L6 1, L7 1, L8 1, L9 1; request beans made: L1, L2, L3, L4, L5, L6, L7, L8, L9; destroyed: L1, L2, L3, L4, L5, L6, L7, L8, L9
+lines whose code saw another request's bean or none: 0
+the container closes:
+- [-] resource instance Stats#1 destroyed
+- [-] Clock#7 destroyed
+request beans made: 9, destroyed: 9

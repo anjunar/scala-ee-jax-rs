@@ -1,0 +1,11 @@
+run 1, java -XX:-UseJVMCICompiler -XX:-DoEscapeAnalysis -XX:-OptimizeStringConcat (C2, no allocation removed)
+B-RS4 on HotSpot: the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 190 ns, with 201 ns: ratio 1.06 (rounds 1.05 to 1.07); allocated per request 2744 bytes without, 2744 with (+0)
+    mixed   without 191 ns, with 202 ns: ratio 1.06 (rounds 1.05 to 1.07); allocated per request 2744 bytes without, 2744 with (+0)
+  the same plan, providers that do nothing
+    alone   without 21 ns, with 31 ns: ratio 1.48 (rounds 1.47 to 1.52); allocated per request 280 bytes without, 280 with (+0)
+    mixed   without 21 ns, with 32 ns: ratio 1.53 (rounds 1.51 to 1.56); allocated per request 280 bytes without, 280 with (+0)
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 0.95 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 154099147437)

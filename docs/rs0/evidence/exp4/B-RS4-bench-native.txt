@@ -1,0 +1,33 @@
+run 1, native image
+B-RS4 on a native image: the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 424 ns, with 419 ns: ratio 0.99 (rounds 0.98 to 0.99); allocated per request 2664 bytes without, 2664 with (+0)
+    mixed   without 426 ns, with 418 ns: ratio 0.98 (rounds 0.97 to 1.00); allocated per request 2664 bytes without, 2664 with (+0)
+  the same plan, providers that do nothing
+    alone   without 23 ns, with 24 ns: ratio 1.04 (rounds 1.03 to 1.04); allocated per request 240 bytes without, 240 with (+0)
+    mixed   without 23 ns, with 23 ns: ratio 1.04 (rounds 1.04 to 1.04); allocated per request 240 bytes without, 240 with (+0)
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 1.01 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 130270285437)
+run 2, native image
+B-RS4 on a native image: the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 467 ns, with 463 ns: ratio 0.99 (rounds 0.97 to 1.03); allocated per request 2664 bytes without, 2664 with (+0)
+    mixed   without 459 ns, with 460 ns: ratio 0.99 (rounds 0.97 to 1.03); allocated per request 2664 bytes without, 2664 with (+0)
+  the same plan, providers that do nothing
+    alone   without 26 ns, with 27 ns: ratio 1.03 (rounds 1.02 to 1.05); allocated per request 240 bytes without, 240 with (+0)
+    mixed   without 23 ns, with 24 ns: ratio 1.04 (rounds 1.03 to 1.05); allocated per request 240 bytes without, 240 with (+0)
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 1.01 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 110047091437)
+run 3, native image
+B-RS4 on a native image: the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 601 ns, with 606 ns: ratio 1.00 (rounds 0.73 to 1.21); allocated per request 2664 bytes without, 2664 with (+0)
+    mixed   without 625 ns, with 615 ns: ratio 1.00 (rounds 0.96 to 1.03); allocated per request 2664 bytes without, 2664 with (+0)
+  the same plan, providers that do nothing
+    alone   without 31 ns, with 32 ns: ratio 1.05 (rounds 1.02 to 1.35); allocated per request 240 bytes without, 240 with (+0)
+    mixed   without 40 ns, with 40 ns: ratio 1.05 (rounds 0.97 to 1.32); allocated per request 240 bytes without, 240 with (+0)
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 1.00 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 91893921437)

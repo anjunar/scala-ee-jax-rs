@@ -1,0 +1,11 @@
+# Spec 3.5 and 3.5.1: WidgetsResource with @Produces on the class, a method that overrides it, and @Consumes
+deployment: tie under wildcards GET widgets: WidgetsResource.getAsXML, WidgetsResource.getAsHtml; no Content-Type, Accept */*
+0001 GET /widgets accept=text/html; q=1, application/widgets+xml; q=0.8 -> 200 WidgetsResource.getAsHtml text/html
+0002 GET /widgets accept=application/widgets+xml -> 200 WidgetsResource.getAsXML application/widgets+xml
+0003 GET /widgets accept=text/html -> 200 WidgetsResource.getAsHtml text/html
+0004 GET /widgets -> 200 WidgetsResource.getAsXML application/widgets+xml | tie in step 3: WidgetsResource.getAsXML, WidgetsResource.getAsHtml
+0005 GET /widgets accept=application/xml -> 406
+0006 POST /widgets ct=application/widgets+xml -> 200 WidgetsResource.addWidget application/widgets+xml
+0007 POST /widgets ct=application/xml -> 415
+0008 PUT /widgets -> 405 allow=GET,HEAD,OPTIONS,POST
+the tree answers as the reference: 8 of 8

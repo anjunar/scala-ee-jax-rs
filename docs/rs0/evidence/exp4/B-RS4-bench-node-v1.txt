@@ -1,0 +1,33 @@
+run 1, JavaScript, fullLinkJS
+B-RS4 on Node.js (JavaScript): the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 195 ns, with 240 ns: ratio 1.23 (rounds 1.22 to 1.24); allocation not measured on this platform
+    mixed   without 195 ns, with 272 ns: ratio 1.40 (rounds 1.39 to 1.41); allocation not measured on this platform
+  the same plan, providers that do nothing
+    alone   without 47 ns, with 71 ns: ratio 1.52 (rounds 1.50 to 1.54); allocation not measured on this platform
+    mixed   without 46 ns, with 104 ns: ratio 2.23 (rounds 2.20 to 2.25); allocation not measured on this platform
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 0.72 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): REACHED
+  (checksum 95883819437)
+run 2, JavaScript, fullLinkJS
+B-RS4 on Node.js (JavaScript): the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 199 ns, with 251 ns: ratio 1.26 (rounds 1.24 to 1.26); allocation not measured on this platform
+    mixed   without 199 ns, with 265 ns: ratio 1.33 (rounds 1.33 to 1.34); allocation not measured on this platform
+  the same plan, providers that do nothing
+    alone   without 50 ns, with 83 ns: ratio 1.65 (rounds 1.64 to 1.67); allocation not measured on this platform
+    mixed   without 49 ns, with 93 ns: ratio 1.90 (rounds 1.87 to 1.90); allocation not measured on this platform
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 0.75 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): REACHED
+  (checksum 93241863437)
+run 3, JavaScript, fullLinkJS
+B-RS4 on Node.js (JavaScript): the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 204 ns, with 252 ns: ratio 1.23 (rounds 1.22 to 1.24); allocation not measured on this platform
+    mixed   without 204 ns, with 267 ns: ratio 1.31 (rounds 1.30 to 1.31); allocation not measured on this platform
+  the same plan, providers that do nothing
+    alone   without 49 ns, with 84 ns: ratio 1.70 (rounds 1.67 to 1.72); allocation not measured on this platform
+    mixed   without 49 ns, with 95 ns: ratio 1.92 (rounds 1.90 to 1.94); allocation not measured on this platform
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 0.77 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): REACHED
+  (checksum 91868927437)

@@ -1,0 +1,5 @@
+# A longer class template wins step 1 even where the shorter one has the HTTP method
+0001 DELETE /blog/posts/post -> 405 allow=GET,HEAD,OPTIONS
+0002 GET /blog/posts/post -> 200 Post.get application/octet-stream
+0003 GET /blog/posts/7 -> 200 Posts.byId {id=7} application/octet-stream
+the tree answers as the reference: 3 of 3

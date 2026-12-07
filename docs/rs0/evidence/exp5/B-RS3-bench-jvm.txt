@@ -1,0 +1,18 @@
+run 1
+B-RS3 on the JVM: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree       706 ns with 5 methods, 742 ns with 486: ratio 1.05 (rounds 1.04 to 1.06; budget 1.5)
+  reference  933 ns with 5 methods, 3932 ns with 486: ratio 4.21
+  the application's 486 requests, one per method, among 486: tree 1109 ns, reference 4862 ns per match
+  (checksum 3860180000)
+run 2
+B-RS3 on the JVM: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree       707 ns with 5 methods, 744 ns with 486: ratio 1.05 (rounds 1.03 to 1.06; budget 1.5)
+  reference  937 ns with 5 methods, 4030 ns with 486: ratio 4.28
+  the application's 486 requests, one per method, among 486: tree 1110 ns, reference 4922 ns per match
+  (checksum 3823133200)
+run 3
+B-RS3 on the JVM: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree       723 ns with 5 methods, 759 ns with 486: ratio 1.05 (rounds 1.04 to 1.06; budget 1.5)
+  reference  943 ns with 5 methods, 4369 ns with 486: ratio 4.62
+  the application's 486 requests, one per method, among 486: tree 1134 ns, reference 5249 ns per match
+  (checksum 3768513200)

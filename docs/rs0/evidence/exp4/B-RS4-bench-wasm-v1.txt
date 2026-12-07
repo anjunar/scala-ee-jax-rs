@@ -1,0 +1,11 @@
+run 1, WebAssembly, fullLinkJS
+B-RS4 on Node.js (WebAssembly): the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 255 ns, with 268 ns: ratio 1.04 (rounds 1.01 to 1.19); allocation not measured on this platform
+    mixed   without 272 ns, with 296 ns: ratio 1.09 (rounds 1.07 to 1.10); allocation not measured on this platform
+  the same plan, providers that do nothing
+    alone   without 69 ns, with 101 ns: ratio 1.46 (rounds 1.41 to 1.47); allocation not measured on this platform
+    mixed   without 69 ns, with 99 ns: ratio 1.44 (rounds 1.37 to 1.46); allocation not measured on this platform
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 0.92 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 78089605437)

@@ -1,0 +1,5 @@
+# R2: step 1 drops a class without sub-resource methods whose final group is neither empty nor "/"
+0001 GET /abc/b -> 200 AnyB.get {x=abc} application/octet-stream
+0002 GET /abc -> 200 Abc.get application/octet-stream
+0003 GET /zz/b -> 200 AnyB.get {x=zz} application/octet-stream
+the tree answers as the reference: 3 of 3

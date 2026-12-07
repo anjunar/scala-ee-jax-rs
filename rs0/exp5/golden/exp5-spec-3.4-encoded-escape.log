@@ -1,0 +1,3 @@
+# Spec 3.4: the equivalent @Path("widget%20list/{id}")
+0001 GET /widget%20list/1 -> 200 Widget.get {id=1} application/octet-stream
+the tree answers as the reference: 1 of 1

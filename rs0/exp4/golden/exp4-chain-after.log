@@ -1,0 +1,22 @@
+# 8.2: synchronous members after the chain's last waiting one need nothing; its proceed() from a callback is a later turn
+A arrives: GET /after/3
+A.1 [A] resource instance created
+A.1 [A] converter of id: 3
+A.1 [A] resource method ping(3)
+A.1 [A] writer interceptor TxEnd2: flush A pending
+A.1 [A] waits: the writer chain
+the database answers 'flush A'
+A.2 [A] continues the writer chain after TxEnd2
+A.2 [A] writer interceptor Gzip: proceeds
+A.2 [A] writer interceptor Etag: proceeds
+A.2 [A] body writer text/plain
+A.2 [A] writer interceptor Etag: sets the ETag
+A.2 [A] writer interceptor Gzip: compresses the body
+A.2 [A] writer interceptor TxEnd2: commit A pending
+the database answers 'commit A'
+A.3 [A] continues after the writer chain
+A.3 [A] resource instance released
+A.3 [A] response 200 text/plain {ETag: "6", Content-Encoding: gzip} 'pong 3'
+A.3 [A] request context destroyed: bean of A destroyed
+turns: A 3; request beans made: A; destroyed: A
+lines whose code saw another request's bean or none: 0; bound between turns: nothing

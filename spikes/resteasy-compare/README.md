@@ -1,0 +1,21 @@
+# resteasy-compare
+
+RS0's comparison with RESTEasy (`docs/ARCHITECTURE.md` 18.1 and 18.3): experiment 5's requests against RESTEasy 7.0.5
+through its mock dispatcher, without a server. JVM only and never published; the findings are in `docs/rs0/exp5.md`.
+
+* `src/generated/` is written by `node exp5/gen.mjs` in `rs0/`: one Java class per resource class of the corpus, whose
+  methods return `Stub.ok(label, uriInfo)`; the root classes of each scenario (`rc/Scenarios.java`); the requests
+  (`requests.tsv`).
+* `rc.Compare` gives every scenario a dispatcher of its own and writes the answers in the form of exp5's log:
+  `<label> -> <status> [method] [{name=value,…}] [media type] [allow=…] | <RESTEasy's warnings>`.
+* The build resolves from the local Coursier cache only: `.jvmopts` sets `-Dcoursier.mode=offline`, and the shell sets
+  `COURSIER_MODE=offline` before sbt starts its server for this build. A missing artifact fails the resolution; nothing
+  is downloaded.
+
+Run, in this directory, in PowerShell:
+
+    $env:COURSIER_MODE = "offline"
+    sbt -batch "run <absolute path>/src/generated/requests.tsv <absolute path>/target/resteasy.log"
+    sbt -batch shutdown
+
+Then, in `rs0/`: `node exp5/compare.mjs`.

@@ -1,0 +1,12 @@
+bean extension com.anjunar.scalaee.rs.rs0.exp3.RestExtension [RestExtension, Extension, Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.BlogPosts [BlogPosts, Object, Any] intercepted by its subclass
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.Clock [Clock, Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.NotFoundProblems [NotFoundProblems, ExceptionMapper[NotFound], Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.RequestLog [RequestLog, ContainerResponseFilter, ContainerRequestFilter, Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.RequestWork [RequestWork, Work, Object, Any] @RequestScoped trait proxy [com.anjunar.scalaee.rs.rs0.exp3.Work]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.Stats [Stats, Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.Store [Store, Object, Any]
+bean synthetic bean com.anjunar.scalaee.rs.rs0.exp3.RestExtension.synthetic[0] [CurrentRequest, Any] @RequestScoped trait proxy [com.anjunar.scalaee.rs.rs0.exp3.CurrentRequest]
+bean synthetic bean com.anjunar.scalaee.rs.rs0.exp3.RestExtension.synthetic[1] [UriInfo, Any] @RequestScoped trait proxy [com.anjunar.scalaee.rs.rs0.exp3.UriInfo]
+bean synthetic bean com.anjunar.scalaee.rs.rs0.exp3.RestExtension.synthetic[2] [HttpHeaders, Any] @RequestScoped trait proxy [com.anjunar.scalaee.rs.rs0.exp3.HttpHeaders]
+summary level=application beans=11 errors=0 warnings=0

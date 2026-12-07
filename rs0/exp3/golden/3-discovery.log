@@ -1,0 +1,22 @@
+the stereotypes alone (addStereotype, no addAnnotatedType):
+  BlogPosts: not a bean
+  NotFoundProblems: not a bean
+  RequestLog: not a bean
+  Stats: a bean, scope @Singleton, stereotypes Path
+  invokers: 1
+the stereotypes, and every @Path and @Provider class added (addAnnotatedType):
+  BlogPosts: a bean, scope @Dependent, stereotypes Path
+  NotFoundProblems: a bean, scope @Singleton, stereotypes Provider
+  RequestLog: a bean, scope @Singleton, stereotypes Provider
+  Stats: a bean, scope @Singleton, stereotypes Path
+  invokers: 5
+  CurrentRequest: a synthetic bean of RestExtension, scope @RequestScoped
+  UriInfo: a synthetic bean of RestExtension, scope @RequestScoped
+  HttpHeaders: a synthetic bean of RestExtension, scope @RequestScoped
+  POST /posts/gate -> BlogPosts.open(header 'X-Request': String): String; called by CDI's invoker
+  GET /posts/{id} -> BlogPosts.read(path 'id': String): String; called by CDI's invoker
+  PUT /posts/{id} -> BlogPosts.rename(path 'id': String, query 'title': String): String; called by CDI's invoker
+  GET /posts/slow/{how} -> BlogPosts.slow(path 'how': String, header 'X-Request': String): Future[String]; called by CDI's invoker
+  GET /stats -> Stats.count(): String; called by CDI's invoker
+  providers: NotFoundProblems priority 5000, RequestLog priority 1000
+  model problems: none; deployment problems: none

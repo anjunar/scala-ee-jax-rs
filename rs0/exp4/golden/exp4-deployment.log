@@ -1,0 +1,14 @@
+# 9.4: the deployment report names, for each resource method, the stages that may wait
+deployment: GET /ping/{id}: synchronous
+deployment: GET /load/{id}: may wait at converter of id (RowLoader)
+deployment: GET /reports: may wait at the result, a Future
+deployment: GET /missing/{id}: may wait at the result, a Future
+deployment: GET /suspended: may wait at the result, by AsyncResponse
+deployment: GET /filters/{id}: may wait at request filter Tx, response filter Flush
+deployment: GET /gate/{id}: may wait at request filter Gate
+deployment: GET /rows/{id}: may wait at request filter Tx, converter of id (RowLoader), writer interceptor TxEnd
+deployment: GET /tx-rows/{id}: may wait at request filter Tx, converter of id (RowLoader), writer interceptor TxEnd
+deployment: GET /shared/{id}: may wait at converter of id (RowLoader)
+deployment: GET /after/{id}: may wait at writer interceptor TxEnd2
+deployment: GET /before/{id}: may wait at writer interceptor TxEnd2
+deployment: POST /docs: may wait at body reader DocReader

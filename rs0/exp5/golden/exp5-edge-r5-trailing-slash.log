@@ -1,0 +1,8 @@
+# R5 and 3.7.3: a trailing "/" of a template is dropped; one of a request goes into the final group
+0001 GET /w/ -> 200 W.list application/octet-stream
+0002 GET /w/1/ -> 200 W.one {id=1} application/octet-stream
+0003 GET /v -> 200 V.get application/octet-stream
+0004 GET /v/ -> 200 V.get application/octet-stream
+0005 GET /u/1 -> 200 U.one {id=1} application/octet-stream
+0006 GET /u/1/ -> 200 U.one {id=1} application/octet-stream
+the tree answers as the reference: 6 of 6

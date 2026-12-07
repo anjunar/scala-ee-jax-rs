@@ -1,0 +1,33 @@
+run 1, java (Oracle GraalVM's default: the Graal compiler as the JIT)
+B-RS4 on HotSpot: the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 181 ns, with 189 ns: ratio 1.02 (rounds 1.01 to 1.08); allocated per request 2688 bytes without, 2712 with (+24)
+    mixed   without 227 ns, with 237 ns: ratio 1.03 (rounds 1.02 to 1.23); allocated per request 2688 bytes without, 2712 with (+24)
+  the same plan, providers that do nothing
+    alone   without 19 ns, with 21 ns: ratio 1.12 (rounds 1.11 to 1.74); allocated per request 104 bytes without, 248 with (+144)
+    mixed   without 24 ns, with 27 ns: ratio 1.12 (rounds 1.11 to 1.31); allocated per request 104 bytes without, 248 with (+144)
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 0.97 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 173915427437)
+run 2, java (Oracle GraalVM's default: the Graal compiler as the JIT)
+B-RS4 on HotSpot: the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 182 ns, with 185 ns: ratio 1.02 (rounds 1.01 to 1.05); allocated per request 2688 bytes without, 2712 with (+24)
+    mixed   without 182 ns, with 185 ns: ratio 1.02 (rounds 1.01 to 1.03); allocated per request 2688 bytes without, 2688 with (+0)
+  the same plan, providers that do nothing
+    alone   without 19 ns, with 21 ns: ratio 1.12 (rounds 1.09 to 1.75); allocated per request 104 bytes without, 248 with (+144)
+    mixed   without 19 ns, with 21 ns: ratio 1.11 (rounds 1.09 to 1.11); allocated per request 104 bytes without, 248 with (+144)
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 0.98 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 195473515437)
+run 3, java (Oracle GraalVM's default: the Graal compiler as the JIT)
+B-RS4 on HotSpot: the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 213 ns, with 222 ns: ratio 0.99 (rounds 0.96 to 1.08); allocated per request 2688 bytes without, 2712 with (+24)
+    mixed   without 240 ns, with 239 ns: ratio 0.99 (rounds 0.96 to 1.12); allocated per request 2688 bytes without, 2712 with (+24)
+  the same plan, providers that do nothing
+    alone   without 24 ns, with 27 ns: ratio 1.11 (rounds 0.91 to 1.79); allocated per request 104 bytes without, 248 with (+144)
+    mixed   without 24 ns, with 26 ns: ratio 1.11 (rounds 1.10 to 1.13); allocated per request 104 bytes without, 248 with (+144)
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 1.01 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 163361765437)

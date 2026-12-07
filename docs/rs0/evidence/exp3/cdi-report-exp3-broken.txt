@@ -1,0 +1,22 @@
+C199 error com.anjunar.scalaee.rs.rs0.exp3.broken.Misnamed: added by an extension in ProcessBean: com.anjunar.scalaee.rs.rs0.exp3.RestProblem: Misnamed.one: the template's variable 'id' has no parameter
+  at exp3-broken/src/main/scala/com/anjunar/scalaee/rs/rs0/exp3/broken/Broken.scala:17:7
+C199 error com.anjunar.scalaee.rs.rs0.exp3.broken.Misnamed: added by an extension in ProcessBean: com.anjunar.scalaee.rs.rs0.exp3.RestProblem: Misnamed.one: the path parameter 'key' has no variable in /broken/{id}
+  at exp3-broken/src/main/scala/com/anjunar/scalaee/rs/rs0/exp3/broken/Broken.scala:17:7
+C199 error com.anjunar.scalaee.rs.rs0.exp3.broken.Misnamed: added by an extension in ProcessBean: com.anjunar.scalaee.rs.rs0.exp3.RestProblem: Misnamed.one: the query parameter 'at' is a Coordinates, which no converter supplies
+  at exp3-broken/src/main/scala/com/anjunar/scalaee/rs/rs0/exp3/broken/Broken.scala:17:7
+C125 error com.anjunar.scalaee.rs.rs0.exp3.broken.Sealed: its business methods get have interceptors, but Scala EE Reflection has no proxy for it: no intercepted subclass (com.anjunar.scalaee.rs.rs0.exp3.broken.Sealed has no intercepted subclass (S4): it is final: no generated class can extend it) and no proxy over its traits (com.anjunar.scalaee.rs.rs0.exp3.broken.Sealed implements no proxyable trait or Java interface: a proxy needs one (11.5); inject the class directly, or let it expose a trait); make the class extendable with a public bean constructor, or let it implement a trait (9.1)
+  at exp3-broken/src/main/scala/com/anjunar/scalaee/rs/rs0/exp3/broken/Broken.scala:22:13
+bean extension com.anjunar.scalaee.rs.rs0.exp3.RestExtension [RestExtension, Extension, Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.BlogPosts [BlogPosts, Object, Any] intercepted by its subclass
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.Clock [Clock, Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.NotFoundProblems [NotFoundProblems, ExceptionMapper[NotFound], Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.RequestLog [RequestLog, ContainerResponseFilter, ContainerRequestFilter, Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.RequestWork [RequestWork, Work, Object, Any] @RequestScoped trait proxy [com.anjunar.scalaee.rs.rs0.exp3.Work]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.Stats [Stats, Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.Store [Store, Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.broken.Misnamed [Misnamed, Object, Any]
+bean managed bean com.anjunar.scalaee.rs.rs0.exp3.broken.Sealed [Sealed, Object, Any]
+bean synthetic bean com.anjunar.scalaee.rs.rs0.exp3.RestExtension.synthetic[0] [CurrentRequest, Any] @RequestScoped trait proxy [com.anjunar.scalaee.rs.rs0.exp3.CurrentRequest]
+bean synthetic bean com.anjunar.scalaee.rs.rs0.exp3.RestExtension.synthetic[1] [UriInfo, Any] @RequestScoped trait proxy [com.anjunar.scalaee.rs.rs0.exp3.UriInfo]
+bean synthetic bean com.anjunar.scalaee.rs.rs0.exp3.RestExtension.synthetic[2] [HttpHeaders, Any] @RequestScoped trait proxy [com.anjunar.scalaee.rs.rs0.exp3.HttpHeaders]
+summary level=application beans=13 errors=4 warnings=0

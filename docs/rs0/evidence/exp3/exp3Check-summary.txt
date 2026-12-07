@@ -1,0 +1,26 @@
+exp3Check, 2026-12-07, on a fresh sbt server without SCALA_EE_UPDATE_GOLDEN (the golden files written by the first run, then read by hand)
+
+== At build time: cdiValidate and cdiReport (target/rs0/exp3/validate-summary.txt)
+exp3: cdiValidate passed on the JVM and Scala.js; reports identical; diagnostics: 0
+exp3-broken on jvm: cdiValidate failed, as it must
+exp3-broken on js: cdiValidate failed, as it must
+exp3-broken on jvm: 4 diagnostics, identical to validate.txt
+exp3-broken on js: 4 diagnostics, identical to validate.txt
+
+== At run time, exp3-broken (target/rs0/exp3/broken/summary.txt)
+RS0 experiment 3, the broken deployment at run time: the bootstrap's problems on two targets, compared with exp3-broken/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+jvm: 3 scenarios (0 with per-platform golden files), 14 lines, identical to the golden files
+js-javascript: 3 scenarios (0 with per-platform golden files), 14 lines, identical to the golden files
+raw output identical to the JVM's: js-javascript (the [per-platform] scenarios differ by design)
+result: PASS
+
+== At run time, exp3 (target/rs0/exp3/summary.txt)
+RS0 experiment 3 (docs/ARCHITECTURE.md 18.1): the server on Scala EE CDI on four targets, its log per scenario compared with exp3/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+jvm: 4 scenarios (0 with per-platform golden files), 221 lines, identical to the golden files
+js-javascript: 4 scenarios (0 with per-platform golden files), 221 lines, identical to the golden files
+js-wasm: 4 scenarios (0 with per-platform golden files), 221 lines, identical to the golden files
+native-image: 4 scenarios (0 with per-platform golden files), 221 lines, identical to the golden files
+raw output identical to the JVM's: js-javascript, js-wasm, native-image (the [per-platform] scenarios differ by design)
+result: PASS

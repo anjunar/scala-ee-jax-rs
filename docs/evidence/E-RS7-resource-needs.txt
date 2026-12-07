@@ -1,0 +1,222 @@
+E-RS7 — the application's resource classes sorted by what each needs
+Root: ../anjunar/anjunar-stack
+Read: 2433 main *.scala files; resource classes (a class or object with a class-level @Path): 117; resource methods and locators: 486
+Traits with a class-level @Path (client interfaces, left out): 6 with 7 methods: OllamaChatApi, OpenAiChatApi, GoogleAccountsApi, GoogleBusinessProfileApi, GoogleLocationsApi, GoogleOAuthApi
+Script: docs/evidence/E-RS7-resource-needs.mjs. A need is assigned from annotations and written types only; nothing is compiled.
+
+== The needs, with the phase of ARCHITECTURE.md 18.2 that first gives each ==
+model           RS1  methods 486  classes 117  matching, the model, a result as JSON or 204 (every method)
+path-simple     RS1  methods  32  classes  23  a path parameter of a built-in type (String, Int, Long, UUID, Boolean)
+path-described  RS1  methods 220  classes  72  a path parameter of a described class through a ParamConverterProvider (an entity loaded by id, or an enum)
+query           RS1  methods   7  classes   5  @QueryParam
+query-default   RS1  methods   1  classes   1  @QueryParam with @DefaultValue
+header          RS1  methods   0  classes   0  @HeaderParam
+cookie          RS1  methods   0  classes   0  @CookieParam
+matrix          RS1  methods   0  classes   0  @MatrixParam
+bean            RS1  methods  68  classes  50  @BeanParam, bound through the constructor
+response        RS1  methods  12  classes   8  a Response result
+policy          RS1  methods 475  classes 112  a policy annotation read from the model (@AdminOnly, @Public, @MembersOnly)
+head            RS1  methods   3  classes   3  an explicit @HEAD
+form            RS2  methods   1  classes   1  @FormParam or form-urlencoded, the built-in form provider
+json-tree       RS2  methods  20  classes  10  JsonObject or JsonArray as entity or result (the JSON tree as entity)
+custom-media    RS2  methods  19  classes  10  a media type other than JSON for a result (images, audio, video, PDF, markdown, calendar): a writer of the application or a byte writer
+bytes-in        RS3  methods  10  classes   8  a body that is not JSON (uploads: images, audio, PDF, octet-stream), read as a stream or as bytes
+mapper-read     RS5  methods  33  classes  23  an entity read by the mapper (a command, a document)
+mapper-write    RS5  methods 374  classes 104  a result written by the mapper with the method's view (@EntityGraph today)
+prepared        RS5  methods 102  classes  68  PreparedChange[T]: a binder from the path id and the body, with a loader
+
+== Classes by the last phase they need (a class moves once every method of it is served) ==
+RS1: 3 classes, 5 methods
+RS2: 7 classes, 19 methods
+RS3: 2 classes, 2 methods
+RS5: 105 classes, 460 methods
+
+== Methods by the last phase they need ==
+RS1: 58
+RS2: 40
+RS3: 2
+RS5: 386
+
+== Methods whose class and method templates overlap with another method of the same class at the same depth (candidates for experiment 5) ==
+  BlogPostController: GET /blog/posts/post/slug/{slug} (readBySlug)  ~  GET /blog/posts/post/{id}/editor (editor)
+  CalendarBookingsController: GET /calendar/bookings/slots (slots)  ~  GET /calendar/bookings/{id} (read)
+  CalendarBookingsController: GET /calendar/bookings/slots (slots)  ~  PUT /calendar/bookings/{id} (update)
+  CalendarBookingsController: POST /calendar/bookings/event-types/{id} (book)  ~  POST /calendar/bookings/{id}/cancel (cancel)
+  CalendarBookingsController: GET /calendar/bookings/token/{token} (byToken)  ~  POST /calendar/bookings/{id}/cancel (cancel)
+  CommissionsController: POST /commissions/products/{id} (order)  ~  POST /commissions/{id}/cancel (cancel)
+  CommissionsController: POST /commissions/products/{id} (order)  ~  POST /commissions/{id}/start (start)
+  CommissionsController: POST /commissions/products/{id} (order)  ~  POST /commissions/{id}/deliver (deliver)
+  CommissionsController: GET /commissions/mine (mine)  ~  GET /commissions/{id} (read)
+  CommissionsController: GET /commissions/mine (mine)  ~  PUT /commissions/{id} (update)
+  ContentPagesController: GET /content/pages/home (home)  ~  GET /content/pages/{id} (read)
+  ContentPagesController: GET /content/pages/home (home)  ~  PUT /content/pages/{id} (update)
+  ContentPagesController: GET /content/pages/home (home)  ~  DELETE /content/pages/{id} (delete)
+  StructuredFaqController: GET /content/structured/faq/slot/{id} (public)  ~  POST /content/structured/faq/{id}/items (add)
+  StructuredFaqController: POST /content/structured/faq/{id}/items (add)  ~  PUT /content/structured/faq/items/{id} (updateItem)
+  StructuredFaqController: POST /content/structured/faq/{id}/items (add)  ~  DELETE /content/structured/faq/items/{id} (remove)
+  StructuredFeaturesController: GET /content/structured/features/slot/{id} (public)  ~  POST /content/structured/features/{id}/items (add)
+  StructuredFeaturesController: POST /content/structured/features/{id}/items (add)  ~  PUT /content/structured/features/items/{id} (updateItem)
+  StructuredFeaturesController: POST /content/structured/features/{id}/items (add)  ~  DELETE /content/structured/features/items/{id} (remove)
+  StructuredGalleryController: GET /content/structured/gallery/slot/{id} (public)  ~  POST /content/structured/gallery/{id}/items (add)
+  StructuredGalleryController: POST /content/structured/gallery/{id}/items (add)  ~  PUT /content/structured/gallery/items/{id} (updateItem)
+  StructuredGalleryController: POST /content/structured/gallery/{id}/items (add)  ~  DELETE /content/structured/gallery/items/{id} (remove)
+  StructuredPagesController: GET /content/structured/pages/home (home)  ~  GET /content/structured/pages/{id} (read)
+  StructuredPagesController: GET /content/structured/pages/home (home)  ~  PUT /content/structured/pages/{id} (update)
+  StructuredPagesController: GET /content/structured/pages/home (home)  ~  DELETE /content/structured/pages/{id} (delete)
+  StructuredPagesController: GET /content/structured/pages/slug/{slug} (slug)  ~  POST /content/structured/pages/{id}/draft (draft)
+  StructuredPagesController: GET /content/structured/pages/slug/{slug} (slug)  ~  POST /content/structured/pages/{id}/publish (publish)
+  StructuredPagesController: GET /content/structured/pages/slug/{slug} (slug)  ~  POST /content/structured/pages/{id}/reset (reset)
+  StructuredPagesController: GET /content/structured/pages/subject/{kind} (subject)  ~  POST /content/structured/pages/{id}/draft (draft)
+  StructuredPagesController: GET /content/structured/pages/subject/{kind} (subject)  ~  POST /content/structured/pages/{id}/publish (publish)
+  StructuredPagesController: GET /content/structured/pages/subject/{kind} (subject)  ~  POST /content/structured/pages/{id}/reset (reset)
+  StructuredYouTubeController: GET /content/structured/youtube/slot/{id} (public)  ~  POST /content/structured/youtube/{id}/items (add)
+  StructuredYouTubeController: POST /content/structured/youtube/{id}/items (add)  ~  PUT /content/structured/youtube/items/{id} (updateItem)
+  StructuredYouTubeController: POST /content/structured/youtube/{id}/items (add)  ~  DELETE /content/structured/youtube/items/{id} (remove)
+  CourseGrantsController: POST /course-grants/free/{id} (claimFree)  ~  POST /course-grants/{id}/revoke (revoke)
+  CoursesController: GET /courses/slug/{slug} (bySlug)  ~  GET /courses/{id}/thumbnail (thumbnail)
+  CoursesController: GET /courses/slug/{slug} (bySlug)  ~  GET /courses/{id}/learn (learn)
+  CoursesController: GET /courses/mine (mine)  ~  GET /courses/{id} (editor)
+  CoursesController: GET /courses/mine (mine)  ~  PUT /courses/{id} (update)
+  ModuleOffersController: GET /dashboard/offers/editor (editor)  ~  PUT /dashboard/offers/{id} (update)
+  GroupSeatsController: POST /group/seats/products/{id} (book)  ~  POST /group/seats/{id}/cancel (cancel)
+  GroupSeatsController: POST /group/seats/products/{id} (book)  ~  POST /group/seats/{id}/release (release)
+  GroupSeatsController: GET /group/seats/mine (mine)  ~  GET /group/seats/{id} (read)
+  GroupTermsController: GET /group/terms/offers (offers)  ~  PUT /group/terms/{id} (update)
+  GroupWaitingController: POST /group/waiting/products/{id} (join)  ~  POST /group/waiting/{id}/leave (remove)
+  StructuredInquiryFormController: GET /content/structured/inquiry-form/slot/{id} (public)  ~  POST /content/structured/inquiry-form/{id}/fields (add)
+  StructuredInquiryFormController: POST /content/structured/inquiry-form/{id}/fields (add)  ~  PUT /content/structured/inquiry-form/fields/{id} (updateItem)
+  StructuredInquiryFormController: POST /content/structured/inquiry-form/{id}/fields (add)  ~  DELETE /content/structured/inquiry-form/fields/{id} (remove)
+  MediaController: POST /core/media/fetch (fetch)  ~  GET /core/media/{id} (content)
+  MixcloudController: PUT /mixcloud/{id} (update)  ~  GET /mixcloud/radio (radio)
+  CheckoutController: GET /payments/checkouts/admin (adminList)  ~  GET /payments/checkouts/{id} (status)
+  CheckoutController: GET /payments/checkouts/availability (availability)  ~  GET /payments/checkouts/{id} (status)
+  ProfileController: PUT /profile/{id} (update)  ~  GET /profile/biography (biography)
+  ProfileController: GET /profile/biography/editor (biographyEditor)  ~  PUT /profile/biography/{id} (updateBiography)
+  TicketsController: GET /support/admin (adminList)  ~  GET /support/{id} (detail)
+  TicketsController: GET /support/admin (adminList)  ~  PUT /support/{id} (update)
+  TicketsController: GET /support/admin/{id} (adminDetail)  ~  POST /support/{id}/comments (comment)
+  TicketsController: POST /support/{id}/comments (comment)  ~  GET /support/media/{id} (media)
+  58 pairs
+
+== Every class with what it needs (needs of all its methods; phase = the last one) ==
+-- RS1 --
+  GoogleLoginController (2) /google/login  [bean, policy, response]  features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleLoginController.scala
+  LogoutController (1) /security/logout  []  features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/LogoutController.scala
+  TwitchLoginController (2) /security/twitch  [bean, policy, response]  features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/TwitchLoginController.scala
+-- RS2 --
+  AnalyticsReportsController (2) /analytics/reports  [bean, json-tree, policy]  features/monitoring/rest/src/main/scala/com/anjunar/stack/monitoring/analytics/rest/AnalyticsReportsController.scala
+  AvvController (5) /core/avv  [bean, custom-media, json-tree, path-simple, policy]  features/user/rest/src/main/scala/com/anjunar/stack/user/rest/AvvController.scala
+  TakeoverController (6) /core/users/takeover  [bean, json-tree, path-simple, policy, response]  features/user/rest/src/main/scala/com/anjunar/stack/user/rest/TakeoverController.scala
+  LoginLandingController (1) /security/login/destination  [bean, json-tree, policy]  features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/LoginLandingController.scala
+  PasswordLoginController (1) /security/login  [json-tree]  features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/PasswordLoginController.scala
+  WebAuthnLoginController (2) /security/login  [json-tree]  features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/WebAuthnLoginController.scala
+  WebAuthnRegisterController (2) /security/register  [json-tree, response]  features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/WebAuthnRegisterController.scala
+-- RS3 --
+  ContentSecurityPolicyReportController (1) /security/csp-report  [bytes-in, policy]  application/backend/src/main/scala/com/anjunar/stack/backend/ContentSecurityPolicyReportController.scala
+  AnalyticsEventsController (1) /analytics  [bytes-in, policy]  features/monitoring/rest/src/main/scala/com/anjunar/stack/monitoring/analytics/rest/AnalyticsEventsController.scala
+-- RS5 --
+  ApplicationController (1)   [mapper-write, policy]  application/backend/src/main/scala/com/anjunar/stack/backend/ApplicationController.scala
+  AdventureCanonController (5) /adventure/canon  [bytes-in, mapper-read, mapper-write, path-simple, policy]  features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/AdventureCanonController.scala
+  AdventureCreditsController (2) /adventure/credits  [mapper-write, policy]  features/adventure/rest/src/main/scala/com/anjunar/stack/adventure/rest/AdventureCreditsController.scala
+  AudioController (8) /audio/files  [bean, bytes-in, custom-media, head, mapper-write, path-described, policy, prepared]  features/audio/rest/src/main/scala/com/anjunar/stack/audio/rest/AudioController.scala
+  BlogCommentController (10) /blog/posts/post  [mapper-write, path-described, policy, prepared]  features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala
+  BlogCommentsController (1) /blog/posts/post  [bean, mapper-write, path-described, policy]  features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentsController.scala
+  BlogContentSyncController (4) /blog/content-sync  [mapper-write, policy, query]  features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogContentSyncController.scala
+  BlogModerationController (2) /blog/moderation  [bean, mapper-write, path-described, policy]  features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogModerationController.scala
+  BlogPostController (6) /blog/posts/post  [mapper-write, path-described, path-simple, policy, prepared]  features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostController.scala
+  BlogPostsController (3) /blog/posts  [bean, mapper-read, mapper-write, policy]  features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostsController.scala
+  BlogTagsController (5) /blog/tags  [bean, mapper-read, mapper-write, path-described, path-simple, policy]  features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogTagsController.scala
+  StructuredBlogPostsController (3) /content/structured/blog-posts  [mapper-write, path-described, policy, prepared]  features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/StructuredBlogPostsController.scala
+  CalendarAvailabilityController (3) /calendar/availability  [mapper-write, policy, prepared]  features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarAvailabilityController.scala
+  CalendarBookingsController (9) /calendar/bookings  [bean, custom-media, mapper-read, mapper-write, path-described, path-simple, policy, prepared]  features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarBookingsController.scala
+  CalendarConnectionsController (2) /calendar/connections  [mapper-read, mapper-write, policy]  features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarConnectionsController.scala
+  CalendarEventTypesController (6) /calendar/event-types  [bean, mapper-write, path-described, path-simple, policy, prepared]  features/calendar/rest/src/main/scala/com/anjunar/stack/calendar/rest/CalendarEventTypesController.scala
+  CommissionsController (8) /commissions  [bean, mapper-read, mapper-write, path-described, policy, prepared]  features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionsController.scala
+  CommissionTermsController (3) /commissions/terms  [mapper-write, path-described, policy, prepared]  features/commission/rest/src/main/scala/com/anjunar/stack/commission/rest/CommissionTermsController.scala
+  ContentPagesController (8) /content/pages  [bean, mapper-write, path-described, path-simple, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/ContentPagesController.scala
+  MarketingContentController (1) /content/marketing  [mapper-write, policy]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/MarketingContentController.scala
+  StructuredCallToActionController (3) /content/structured/cta  [mapper-write, path-described, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredCallToActionController.scala
+  StructuredFaqController (7) /content/structured/faq  [mapper-write, path-described, path-simple, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFaqController.scala
+  StructuredFeaturesController (7) /content/structured/features  [mapper-write, path-described, path-simple, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredFeaturesController.scala
+  StructuredGalleryController (7) /content/structured/gallery  [mapper-write, path-described, path-simple, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredGalleryController.scala
+  StructuredHeroController (4) /content/structured/hero  [mapper-write, path-described, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredHeroController.scala
+  StructuredPagesController (14) /content/structured/pages  [bean, mapper-write, path-described, path-simple, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredPagesController.scala
+  StructuredQuoteController (3) /content/structured/quote  [mapper-write, path-described, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredQuoteController.scala
+  StructuredRevisionsController (2) /content/structured/revisions  [mapper-write, path-described, path-simple, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredRevisionsController.scala
+  StructuredRichTextController (4) /content/structured/rich-text  [mapper-write, path-described, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredRichTextController.scala
+  StructuredSectionsController (5) /content/structured/sections  [mapper-write, path-described, path-simple, policy, query]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSectionsController.scala
+  StructuredSelfCheckController (3) /content/structured/self-check  [mapper-write, path-described, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSelfCheckController.scala
+  StructuredSubjectSectionController (4) /content/structured/subject  [mapper-write, path-described, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredSubjectSectionController.scala
+  StructuredTextImageController (3) /content/structured/text-image  [mapper-write, path-described, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredTextImageController.scala
+  StructuredYouTubeController (7) /content/structured/youtube  [mapper-write, path-described, path-simple, policy, prepared]  features/content/rest/src/main/scala/com/anjunar/stack/content/rest/StructuredYouTubeController.scala
+  CourseGrantsController (4) /course-grants  [bean, mapper-read, mapper-write, path-described, policy]  features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CourseGrantsController.scala
+  CoursesController (8) /courses  [bean, custom-media, mapper-write, path-described, path-simple, policy, prepared]  features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/CoursesController.scala
+  StructuredCoursesCatalogueController (3) /content/structured/courses-catalogue  [mapper-write, path-described, policy, prepared]  features/courses/rest/src/main/scala/com/anjunar/stack/courses/rest/StructuredCoursesCatalogueController.scala
+  DashboardController (2) /dashboard  [mapper-write, path-simple, policy]  features/dashboard/rest/src/main/scala/com/anjunar/stack/dashboard/rest/DashboardController.scala
+  ModuleOffersController (3) /dashboard/offers  [mapper-write, policy, prepared, query]  features/dashboard/rest/src/main/scala/com/anjunar/stack/dashboard/rest/ModuleOffersController.scala
+  EbookController (9) /ebook/files  [bean, bytes-in, custom-media, head, mapper-write, path-described, policy, prepared]  features/ebook/rest/src/main/scala/com/anjunar/stack/ebook/rest/EbookController.scala
+  GalleryController (5) /gallery  [bean, mapper-write, path-described, policy, prepared]  features/gallery/rest/src/main/scala/com/anjunar/stack/gallery/rest/GalleryController.scala
+  StructuredGalleryCollectionController (3) /content/structured/gallery-collection  [mapper-write, path-described, policy, prepared]  features/gallery/rest/src/main/scala/com/anjunar/stack/gallery/rest/StructuredGalleryCollectionController.scala
+  StructuredGoogleReviewsController (3) /content/structured/google-reviews  [mapper-write, path-described, policy, prepared]  features/google/rest/src/main/scala/com/anjunar/stack/content/google/rest/StructuredGoogleReviewsController.scala
+  GoogleApplicationController (2) /google/application  [mapper-write, policy, prepared]  features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleApplicationController.scala
+  GoogleOAuthController (5) /google/oauth  [bean, mapper-write, policy, query, response]  features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleOAuthController.scala
+  GoogleReviewsController (4) /google/reviews  [mapper-write, policy, prepared]  features/google/rest/src/main/scala/com/anjunar/stack/google/rest/GoogleReviewsController.scala
+  GroupSeatsController (7) /group/seats  [bean, mapper-read, mapper-write, path-described, policy, prepared]  features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupSeatsController.scala
+  GroupTermsController (6) /group/terms  [bean, mapper-read, mapper-write, path-described, policy, prepared]  features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupTermsController.scala
+  GroupWaitingController (4) /group/waiting  [bean, mapper-read, mapper-write, path-described, policy]  features/group/rest/src/main/scala/com/anjunar/stack/group/rest/GroupWaitingController.scala
+  StructuredGroupOfferController (3) /content/structured/group-offer  [mapper-write, path-described, policy, prepared]  features/group/rest/src/main/scala/com/anjunar/stack/group/rest/StructuredGroupOfferController.scala
+  StructuredInquiryFormController (7) /content/structured/inquiry-form  [mapper-write, path-described, path-simple, policy, prepared]  features/inquiry/rest/src/main/scala/com/anjunar/stack/content/inquiry/rest/StructuredInquiryFormController.scala
+  InquiriesController (5) /inquiries  [bean, mapper-read, mapper-write, path-described, policy, prepared]  features/inquiry/rest/src/main/scala/com/anjunar/stack/inquiry/rest/InquiriesController.scala
+  MailMessagesController (2) /mail/messages  [bean, mapper-write, path-described, policy]  features/mail/rest/src/main/scala/com/anjunar/stack/mail/rest/MailMessagesController.scala
+  MailTemplatesController (6) /mail/templates  [bean, mapper-write, path-described, policy, prepared]  features/mail/rest/src/main/scala/com/anjunar/stack/mail/rest/MailTemplatesController.scala
+  McpLinkController (8) /mcp/link  [bean, form, mapper-read, mapper-write, path-described, path-simple, policy, response]  features/mcp/rest/src/main/scala/com/anjunar/stack/mcp/rest/McpLinkController.scala
+  MediaController (6) /core/media  [bytes-in, custom-media, mapper-read, mapper-write, path-described, policy, prepared]  features/media/rest/src/main/scala/com/anjunar/stack/media/rest/MediaController.scala
+  MonitoringController (3) /core/monitoring  [bean, json-tree, mapper-write, policy]  features/monitoring/rest/src/main/scala/com/anjunar/stack/monitoring/rest/MonitoringController.scala
+  StructuredMixcloudController (3) /content/structured/mixcloud  [mapper-write, path-described, policy, prepared]  features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredMixcloudController.scala
+  StructuredMusicCatalogueController (3) /content/structured/music-catalogue  [mapper-write, path-described, policy, prepared]  features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredMusicCatalogueController.scala
+  StructuredReleasesController (3) /content/structured/releases  [mapper-write, path-described, policy, prepared]  features/music/rest/src/main/scala/com/anjunar/stack/content/music/rest/StructuredReleasesController.scala
+  MixcloudController (5) /mixcloud  [bean, custom-media, mapper-write, policy, prepared, query]  features/music/rest/src/main/scala/com/anjunar/stack/mixcloud/rest/MixcloudController.scala
+  AudioController (1) /music/audio  [bytes-in, mapper-write, policy]  features/music/rest/src/main/scala/com/anjunar/stack/music/rest/AudioController.scala
+  ReleasesController (5) /music/releases  [bean, mapper-write, path-described, policy, prepared]  features/music/rest/src/main/scala/com/anjunar/stack/music/rest/ReleasesController.scala
+  NewsletterCampaignsController (7) /newsletter/campaigns  [bean, mapper-read, mapper-write, path-described, policy, prepared]  features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterCampaignsController.scala
+  NewsletterOptionsController (1) /newsletter/options  [mapper-write, policy]  features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterOptionsController.scala
+  NewsletterPublicController (4) /newsletter  [mapper-read, mapper-write, policy]  features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterPublicController.scala
+  NewsletterSequencesController (11) /newsletter/sequences  [bean, mapper-write, path-described, path-simple, policy, prepared]  features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSequencesController.scala
+  NewsletterStatementsController (3) /newsletter/statements  [bean, mapper-write, policy, prepared]  features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterStatementsController.scala
+  NewsletterStatisticsController (1) /newsletter/statistics  [mapper-write, policy]  features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterStatisticsController.scala
+  NewsletterSubscriptionsController (2) /newsletter/subscriptions  [bean, mapper-write, path-described, policy]  features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/NewsletterSubscriptionsController.scala
+  StructuredNewsletterSignupController (3) /content/structured/newsletter-signup  [mapper-write, path-described, policy, prepared]  features/newsletter/rest/src/main/scala/com/anjunar/stack/newsletter/rest/StructuredNewsletterSignupController.scala
+  StructuredOffersController (4) /content/structured/offers  [mapper-write, path-described, policy, prepared]  features/offerings/rest/src/main/scala/com/anjunar/stack/content/offerings/rest/StructuredOffersController.scala
+  OfferingsController (6) /offerings  [bean, mapper-write, path-described, path-simple, policy, prepared]  features/offerings/rest/src/main/scala/com/anjunar/stack/offerings/rest/OfferingsController.scala
+  CheckoutController (9) /payments/checkouts  [bean, mapper-read, mapper-write, path-described, policy]  features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/CheckoutController.scala
+  PayPalSettingsController (2) /payments/paypal/settings  [mapper-read, mapper-write, policy]  features/payments/rest/src/main/scala/com/anjunar/stack/payments/rest/PayPalSettingsController.scala
+  ProfileController (5) /profile  [mapper-write, policy, prepared]  features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/ProfileController.scala
+  ProfilePictureController (3) /profile/pictures  [mapper-write, path-simple, policy, prepared]  features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/ProfilePictureController.scala
+  StructuredProfileBiographyController (3) /content/structured/profile-biography  [mapper-write, path-described, policy, prepared]  features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/StructuredProfileBiographyController.scala
+  StructuredProfileContactController (3) /content/structured/profile-contact  [mapper-write, path-described, policy, prepared]  features/profile/rest/src/main/scala/com/anjunar/stack/profile/rest/StructuredProfileContactController.scala
+  StructuredScheduleBookingController (3) /content/structured/schedule-booking  [mapper-write, path-described, policy, prepared]  features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleBookingController.scala
+  StructuredScheduleCalendarController (3) /content/structured/schedule-calendar  [mapper-write, path-described, policy, prepared]  features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleCalendarController.scala
+  StructuredScheduleController (3) /content/structured/schedule  [mapper-write, path-described, policy, prepared]  features/schedule/rest/src/main/scala/com/anjunar/stack/content/schedule/rest/StructuredScheduleController.scala
+  BookingRequestsController (5) /schedule/booking-requests  [bean, mapper-write, path-described, policy, prepared]  features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/BookingRequestsController.scala
+  ScheduleEventsController (6) /schedule/events  [bean, mapper-write, path-described, policy, prepared]  features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleEventsController.scala
+  ScheduleSeriesController (5) /schedule/series  [bean, mapper-write, path-described, policy, prepared]  features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/ScheduleSeriesController.scala
+  TwitchScheduleSyncController (1) /schedule/twitch-sync  [mapper-write, policy]  features/schedule/rest/src/main/scala/com/anjunar/stack/schedule/rest/TwitchScheduleSyncController.scala
+  ShopLibraryController (1) /shop/library  [mapper-write, policy]  features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopLibraryController.scala
+  ShopProductsController (7) /shop/products  [bean, mapper-write, path-described, policy, prepared]  features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopProductsController.scala
+  ShopResourcesController (1) /shop/resources  [bean, mapper-write, policy]  features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopResourcesController.scala
+  ShopsController (5) /shop/shops  [bean, mapper-write, path-described, policy, prepared]  features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/ShopsController.scala
+  StructuredShopProductsController (3) /content/structured/shop-products  [mapper-write, path-described, policy, prepared]  features/shop/rest/src/main/scala/com/anjunar/stack/shop/rest/StructuredShopProductsController.scala
+  RequirementsController (5) /support/requirements  [bean, custom-media, mapper-write, path-described, policy, prepared, query-default]  features/support/rest/src/main/scala/com/anjunar/stack/support/rest/RequirementsController.scala
+  TicketsController (9) /support  [bean, custom-media, mapper-read, mapper-write, path-described, path-simple, policy]  features/support/rest/src/main/scala/com/anjunar/stack/support/rest/TicketsController.scala
+  ManagedPropertyController (3) /core/properties/property  [bean, mapper-write, path-described, policy, prepared]  features/user/rest/src/main/scala/com/anjunar/stack/user/rest/ManagedPropertyController.scala
+  MarketingController (1) /core/marketing  [mapper-write, policy]  features/user/rest/src/main/scala/com/anjunar/stack/user/rest/MarketingController.scala
+  SettingsController (4) /core/settings  [mapper-write, policy, prepared]  features/user/rest/src/main/scala/com/anjunar/stack/user/rest/SettingsController.scala
+  UserAdministrationController (6) /core/users/administration  [bean, mapper-write, path-described, policy]  features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserAdministrationController.scala
+  UserController (3) /core/users/user  [mapper-write, path-described, policy, prepared]  features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UserController.scala
+  UsersController (1) /core/users  [bean, mapper-write, policy]  features/user/rest/src/main/scala/com/anjunar/stack/user/rest/UsersController.scala
+  ConfirmController (3) /security/confirm  [json-tree, mapper-read, mapper-write, policy]  features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/ConfirmController.scala
+  PasswordRegisterController (2) /security/register  [mapper-read, mapper-write]  features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/PasswordRegisterController.scala
+  PasswordResetController (2) /security/password-reset  [mapper-read, policy, response]  features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/PasswordResetController.scala
+  SignInMethodsController (5) /security/methods  [json-tree, mapper-read, mapper-write, policy, response]  features/user/rest/src/main/scala/com/anjunar/stack/user/security/rest/SignInMethodsController.scala
+  VideoPlaybackController (7) /core/videos  [bean, custom-media, head, mapper-write, path-described, policy]  features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoPlaybackController.scala
+  VideoUploadsController (8) /core/videos  [bean, bytes-in, mapper-read, mapper-write, path-described, policy, prepared]  features/video/rest/src/main/scala/com/anjunar/stack/media/video/rest/VideoUploadsController.scala

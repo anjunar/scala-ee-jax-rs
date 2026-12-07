@@ -1,0 +1,15 @@
+POST /posts [Content-Type: application/json] {"title":"Fourth","text":"New","tags":["new"],"author":{"id":"u2"},"version":9}
+  -> 201 [Location: /posts/4] [Content-Type: application/json] {"id":"4","title":"Fourth","text":"New","tags":["new"],"author":{"id":"u2","name":"Grace"}}
+  events: prepare before the binder; resolve User u2 at /author; prepared: 0 problems, 1 notes, 0 changes; note /version not-accepted: version is not selected by the view; prepare before the writer
+GET /posts/4
+  -> 200 [Content-Type: application/json] {"id":"4","title":"Fourth","text":"New","tags":["new"],"author":{"id":"u2","name":"Grace"},"version":1}
+  events: load BlogPost 4; prepare before the writer
+POST /posts [Content-Type: application/json] {"title":"Fifth","author":{"id":"u9"}}
+  -> 400 [Content-Type: application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","errors":[{"path":["author"],"code":"reference-refused","message":"the reference was refused","parameters":{"reason":"no such user"}}]}
+  events: prepare before the binder; resolve User u9 at /author; prepared: 1 problems, 0 notes, 0 changes
+POST /posts/preview [Content-Type: application/json] {"title":"Draft","tags":["x"],"version":3}
+  -> 200 [Content-Type: application/json] {"id":"","title":"Draft","text":"","tags":["x"],"author":null}
+  events: prepare before the reader; prepare before the writer
+POST /posts/preview [Content-Type: application/json] {"title":7}
+  -> 400 [Content-Type: application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","errors":[{"path":["title"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}}]}
+  events: prepare before the reader

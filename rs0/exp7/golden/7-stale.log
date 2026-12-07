@@ -1,0 +1,6 @@
+PUT /posts/2/raced [Content-Type: application/json] {"title":"Mine"}
+  -> 409 [Content-Type: application/problem+json] {"type":"/problems/conflict","title":"Conflict","status":409,"detail":"/title changed since phase 1"}
+  events: load BlogPost 2; prepare before the binder; prepared: 0 problems, 0 notes, 1 changes; planned /title plain: "Second" -> "Mine"
+GET /posts/2
+  -> 200 [Content-Type: application/json] {"id":"2","title":"Changed meanwhile","text":"More","tags":["scala"],"author":{"id":"u2","name":"Grace"},"version":4}
+  events: load BlogPost 2; prepare before the writer

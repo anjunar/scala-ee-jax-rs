@@ -1,0 +1,4 @@
+# R1: the secondary key, capturing groups, between two method templates with as many literal characters
+0001 GET /t/xyz -> 200 T.two {a=y,b=z} application/octet-stream
+0002 GET /t/xy -> 200 T.one {c=y} application/octet-stream
+the tree answers as the reference: 2 of 2

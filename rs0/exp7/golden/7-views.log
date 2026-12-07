@@ -1,0 +1,12 @@
+GET /posts/1
+  -> 200 [Content-Type: application/json] {"id":"1","title":"First","text":"Hello","tags":["scala","rest"],"author":{"id":"u1","name":"Ada"},"version":1}
+  events: load BlogPost 1; prepare before the writer
+GET /posts/1/summary
+  -> 200 [Content-Type: application/json] {"id":"1","title":"First"}
+  events: load BlogPost 1; prepare before the writer
+GET /posts
+  -> 200 [Content-Type: application/json] [{"id":"1","title":"First"},{"id":"2","title":"Second"},{"id":"3","title":"Third"}]
+  events: prepare before the writer
+GET /posts/9
+  -> 404 [Content-Type: application/problem+json] {"type":"about:blank","title":"Not Found","status":404,"detail":"no BlogPost 9"}
+  events: load BlogPost 9

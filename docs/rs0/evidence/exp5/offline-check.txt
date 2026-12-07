@@ -1,0 +1,12 @@
+RS0 experiment 5c: RESTEasy 7.0.5 resolved from the local Coursier cache only, 2026-12-07
+
+Build: spikes/resteasy-compare with sbt 2.1.2; .jvmopts sets -Dcoursier.mode=offline, and the shell set
+COURSIER_MODE=offline before sbt started its server for that build. Dependency: org.jboss.resteasy:resteasy-core:7.0.5.Final.
+
+Before: a marker file at 05:48:54 +0100; files under %LOCALAPPDATA%\Coursier\cache: 37290.
+Then: sbt -batch "run <requests.tsv> <resteasy.log>" compiled 167 Java sources and ran rc.Compare (35 scenarios,
+2103 requests, 5 warnings); sbt -batch shutdown.
+After: files under %LOCALAPPDATA%\Coursier\cache: 37290; files newer than the marker (find -newer): 0.
+Under ~/.ivy2, ~/.m2 and ~/.sbt: no file newer than the marker but sbt's own server and lock files.
+
+Nothing was downloaded.

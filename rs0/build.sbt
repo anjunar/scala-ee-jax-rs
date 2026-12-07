@@ -7,7 +7,7 @@
 //   core          RS0's annotations, what both sides share, and the client: the fluent API, proxies over annotated
 //                 traits, the engine on the JDK's client (scalajvm) and the engine on fetch (scalajs). Needs the JSON
 //                 layer, not the mapper.
-//   server        a server reduced to what experiments 1 and 2 use.
+//   server        a server reduced to what experiments 1, 2 and 7 use.
 //   client-mapper the client's half of the glue to the mapper.
 //   exp1          experiments 1 and 2 as one program on the in-memory seam; HotSpot, native image, Node.js linked to
 //                 JavaScript, and exp1-wasm, the same program linked to WebAssembly (exp1Check).
@@ -16,8 +16,19 @@
 //                 fetch (exp8Check).
 //   size-*        the browser programs whose bundles B-RS8 measures (sizeReport).
 //   bench         B-RS9: the client's own time for a call through a proxy (benchReport).
+//   matching      experiment 5: matching by 3.7 as data, a reference that follows the text and a tree; shared code.
+//   exp5          experiment 5: the corpus of exp5/gen.mjs through both, on HotSpot and Node.js (exp5Check), and B-RS3.
+//   exp4          experiment 4: stages that wait on the server, with its own small runtime and floors; HotSpot, native
+//                 image, Node.js linked to JavaScript, and exp4-wasm, the same program linked to WebAssembly with JSPI
+//                 (exp4Check); `bench` as its argument runs B-RS4.
+//   exp7          experiment 7: the mapper's glue on the server (a stand-in for scala-ee-jax-rs-json-mapper) with the
+//                 server's seams for it; HotSpot, native image, Node.js linked to JavaScript, and exp7-wasm (exp7Check).
+//   exp3          experiment 3: the server on Scala EE CDI as built, through an extension and a glue (a stand-in for
+//                 scala-ee-jax-rs-cdi) and a floor with CDI's request context; HotSpot, native image, Node.js linked to
+//                 JavaScript, and exp3-wasm; exp3-broken, a deployment whose cdiValidate must fail (exp3Check).
 //
-// Consumes Scala EE Reflection 1.0.0 and Scala EE Property 1.0.0-SNAPSHOT from the local Ivy repository.
+// Consumes Scala EE Reflection 1.0.0, Scala EE Property 1.0.0-SNAPSHOT and, for experiment 3, Scala EE CDI
+// 1.0.0-SNAPSHOT from the local Ivy repository.
 
 import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
 
@@ -162,6 +173,128 @@ lazy val exp8Wasm = project
     wasmLinking
   )
 
+// Experiment 5: matching by 3.7 as data, the reference and the tree (matching), and the program over the corpus that
+// exp5/gen.mjs writes (exp5). No Reflection: matching works on templates and media types. RESTEasy's side is
+// ../spikes/resteasy-compare.
+lazy val matching = projectMatrix
+  .in(file("matching"))
+  .withId("matching")
+  .settings(name := "rs0-matching", notPublished)
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+lazy val exp5 = projectMatrix
+  .in(file("exp5"))
+  .withId("exp5")
+  .dependsOn(matching, json)
+  .settings(name := "rs0-exp5", notPublished, Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp5.Main"))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = scriptLinking)
+
+lazy val exp5Check = taskKey[Unit]("Experiment 5: the corpus of matching through the reference and the tree on HotSpot and Node.js, compared with exp5/golden/.")
+
+// Experiment 4: stages that wait on the server (8.2), its own small runtime and floors; no Reflection. exp4-wasm links
+// the same program to WebAssembly with the JSPI primitive.
+lazy val exp4 = projectMatrix
+  .in(file("exp4"))
+  .withId("exp4")
+  .settings(name := "rs0-exp4", notPublished, Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp4.Main"))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = scriptLinking)
+
+lazy val exp4Wasm = project
+  .in(file("exp4-wasm"))
+  .dependsOn(exp4.js(scalaV))
+  .enablePlugins(ScalaJSPlugin)
+  .settings(name := "rs0-exp4-wasm", notPublished, Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp4.WasmMain"), wasmLinking)
+
+lazy val exp4Check = taskKey[Unit]("Experiment 4: the waiting stages on HotSpot, as a native image, on Node.js (JavaScript, WebAssembly), compared with exp4/golden/.")
+
+// Experiment 7: the mapper's glue on the server, against the mapper as built; exp7-wasm links the same program to
+// WebAssembly.
+lazy val exp7 = projectMatrix
+  .in(file("exp7"))
+  .withId("exp7")
+  .dependsOn(server)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name := "rs0-exp7",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp7.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = scriptLinking)
+
+lazy val exp7Wasm = project
+  .in(file("exp7-wasm"))
+  .dependsOn(exp7.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+  .settings(
+    name := "rs0-exp7-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp7.Main"),
+    wasmLinking
+  )
+
+lazy val exp7Check = taskKey[Unit]("Experiment 7: the mapper's glue on HotSpot, as a native image, on Node.js (JavaScript, WebAssembly), compared with exp7/golden/.")
+
+// Experiment 3: the server on Scala EE CDI, an application of CDI's (cdiApplication: test, package and run validate the
+// deployment first). The client proxies of the synthetic beans' traits are registered here (cdiProxyShapes). The
+// container also on the compile class path, as in Servlet's S5 rows: Scala.js links Compile's class path.
+lazy val cdiRuntimeInCompile =
+  libraryDependencies ~= (_.map(m => if (m.name == "scala-ee-cdi-runtime") m.withConfigurations(None) else m))
+
+lazy val exp3 = projectMatrix
+  .in(file("exp3"))
+  .withId("exp3")
+  .dependsOn(server)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    name                := "rs0-exp3",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    cdiApplication      := true,
+    cdiProxyShapes      := Seq("UriInfo", "HttpHeaders", "CurrentRequest").map(n => Seq(s"com.anjunar.scalaee.rs.rs0.exp3.$n")),
+    cdiRuntimeInCompile,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp3.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = scriptLinking)
+
+lazy val exp3Wasm = project
+  .in(file("exp3-wasm"))
+  .dependsOn(exp3.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+  .settings(ScalaEeCdiPlugin.signatureSkeletons)
+  .settings(
+    name                := "rs0-exp3-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp3.Main"),
+    wasmLinking
+  )
+
+// Wrong on purpose: not in the root aggregate, whose test or package would fail with it; exp3Check validates and runs it.
+lazy val exp3Broken = projectMatrix
+  .in(file("exp3-broken"))
+  .withId("exp3Broken")
+  .dependsOn(exp3)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    name                := "rs0-exp3-broken",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    cdiApplication      := true,
+    cdiRuntimeInCompile,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.rs0.exp3.broken.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = scriptLinking)
+
+lazy val exp3Check = taskKey[Unit]("Experiment 3: the server on CDI on HotSpot, as a native image, on Node.js (JavaScript, WebAssembly), compared with exp3/golden/; cdiValidate of exp3 passes and of exp3-broken fails on the JVM and Scala.js.")
+
 // B-RS8: five browser programs, each a step more of the client, linked with fullLinkJS.
 def sizeProject(id: String, deps: ClasspathDep[ProjectReference]*): Project =
   Project("size" + id.capitalize, file("size") / id)
@@ -203,7 +336,7 @@ lazy val exp8Check = taskKey[Unit]("Experiment 8: the client against exp8/server
 
 lazy val root = project
   .in(file("."))
-  .aggregate((json.projectRefs ++ mapper.projectRefs ++ core.projectRefs ++ server.projectRefs ++ clientMapper.projectRefs ++ exp1.projectRefs ++ exp8.projectRefs ++ Seq[ProjectReference](exp1Wasm, exp8Wasm))*)
+  .aggregate((json.projectRefs ++ mapper.projectRefs ++ core.projectRefs ++ server.projectRefs ++ clientMapper.projectRefs ++ exp1.projectRefs ++ exp8.projectRefs ++ matching.projectRefs ++ exp5.projectRefs ++ exp4.projectRefs ++ exp7.projectRefs ++ exp3.projectRefs ++ Seq[ProjectReference](exp1Wasm, exp8Wasm, exp4Wasm, exp7Wasm, exp3Wasm))*)
   .settings(
     name := "rs0",
     notPublished,
@@ -224,6 +357,140 @@ lazy val root = project
         streams.value.log,
         title = "RS0 experiments 1 and 2 (docs/ARCHITECTURE.md 18.1): one program on four targets, its log per scenario compared with exp1/golden/"
       )
+    },
+    exp5Check := Def.uncached {
+      val conv  = fileConverter.value
+      val base  = (ThisBuild / baseDirectory).value
+      val jvmCp = (exp5.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _     = (exp5.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir = (exp5.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.rs.rs0.exp5.Main",
+        Seq("js-javascript" -> jsDir / "main.js"),
+        false,
+        base / "exp5" / "golden",
+        base / "target" / "rs0" / "exp5",
+        streams.value.log,
+        title = "RS0 experiment 5 (docs/ARCHITECTURE.md 18.1): the corpus of matching through the reference and the tree on two targets, compared with exp5/golden/"
+      )
+    },
+    exp4Check := Def.uncached {
+      val conv    = fileConverter.value
+      val base    = (ThisBuild / baseDirectory).value
+      val jvmCp   = (exp4.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (exp4.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir   = (exp4.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (exp4Wasm / Compile / fastLinkJS).value
+      val wasmDir = (exp4Wasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.rs.rs0.exp4.Main",
+        Seq("js-javascript" -> jsDir / "main.js", "js-wasm" -> wasmDir / "main.mjs"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        base / "exp4" / "golden",
+        base / "target" / "rs0" / "exp4",
+        streams.value.log,
+        title = "RS0 experiment 4 (docs/ARCHITECTURE.md 18.1): stages that wait, on four targets, compared with exp4/golden/"
+      )
+    },
+    exp7Check := Def.uncached {
+      val conv    = fileConverter.value
+      val base    = (ThisBuild / baseDirectory).value
+      val jvmCp   = (exp7.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (exp7.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir   = (exp7.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (exp7Wasm / Compile / fastLinkJS).value
+      val wasmDir = (exp7Wasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.rs.rs0.exp7.Main",
+        Seq("js-javascript" -> jsDir / "main.js", "js-wasm" -> wasmDir / "main.mjs"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        base / "exp7" / "golden",
+        base / "target" / "rs0" / "exp7",
+        streams.value.log,
+        title = "RS0 experiment 7 (docs/ARCHITECTURE.md 18.1): the mapper's glue on four targets, its log per scenario compared with exp7/golden/"
+      )
+    },
+    exp3Check := Def.uncached {
+      val log    = streams.value.log
+      val conv   = fileConverter.value
+      val base   = (ThisBuild / baseDirectory).value
+      val out    = base / "target" / "rs0" / "exp3"
+      val update = sys.env.get("SCALA_EE_UPDATE_GOLDEN").exists(_.nonEmpty)
+      // At build time (12.4, 12.5): exp3's deployment validates on both platforms; exp3-broken's fails on both.
+      val validJvm        = (exp3.jvm(scalaV) / cdiValidate).value
+      val validJs         = (exp3.js(scalaV) / cdiValidate).value
+      val reportJvm       = (exp3.jvm(scalaV) / cdiReport).value
+      val reportJs        = (exp3.js(scalaV) / cdiReport).value
+      val brokenJvm       = (exp3Broken.jvm(scalaV) / cdiValidate).result.value
+      val brokenJs        = (exp3Broken.js(scalaV) / cdiValidate).result.value
+      val brokenReportJvm = (exp3Broken.jvm(scalaV) / cdiReport).value
+      val brokenReportJs  = (exp3Broken.js(scalaV) / cdiReport).value
+      // At run time: the program on four targets, the broken one on two.
+      val jvmCp       = (exp3.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _           = (exp3.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir       = (exp3.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _           = (exp3Wasm / Compile / fastLinkJS).value
+      val wasmDir     = (exp3Wasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val brokenCp    = (exp3Broken.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _           = (exp3Broken.js(scalaV) / Compile / fastLinkJS).value
+      val brokenJsDir = (exp3Broken.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+
+      IO.createDirectory(out)
+      IO.writeLines(out / "cdi-validate-jvm.txt", validJvm)
+      IO.writeLines(out / "cdi-validate-js.txt", validJs)
+      IO.copyFile(reportJvm, out / "cdi-report-jvm.txt")
+      IO.copyFile(reportJs, out / "cdi-report-js.txt")
+      IO.copyFile(brokenReportJvm, out / "broken-cdi-report-jvm.txt")
+      IO.copyFile(brokenReportJs, out / "broken-cdi-report-js.txt")
+      val summary  = scala.collection.mutable.ArrayBuffer.empty[String]
+      val failures = scala.collection.mutable.ArrayBuffer.empty[String]
+      def diagnostics(f: File): Seq[String] = IO.readLines(f).filter(_.matches("C[0-9]{3} .*"))
+      val sameReport = IO.readLines(reportJvm) == IO.readLines(reportJs)
+      summary += s"exp3: cdiValidate passed on the JVM and Scala.js; reports ${if (sameReport) "identical" else "differ"}; diagnostics: ${diagnostics(reportJvm).size}"
+      if (!sameReport) failures += "the reports of exp3 differ between the JVM and Scala.js"
+      for ((label, result) <- Seq("jvm" -> brokenJvm, "js" -> brokenJs)) result match {
+        case Result.Value(_) => failures += s"cdiValidate of exp3-broken passed on $label"
+        case Result.Inc(_)   => summary += s"exp3-broken on $label: cdiValidate failed, as it must"
+      }
+      val golden = base / "exp3-broken" / "golden" / "validate.txt"
+      for ((label, report) <- Seq("jvm" -> brokenReportJvm, "js" -> brokenReportJs)) {
+        val lines = diagnostics(report)
+        IO.writeLines(out / s"broken-diagnostics-$label.txt", lines)
+        if (!golden.exists && update) {
+          IO.writeLines(golden, lines)
+          summary += s"exp3-broken on $label: golden file written (${lines.size} diagnostics)"
+        } else if (!golden.exists) failures += s"exp3-broken: no golden file $golden"
+        else if (IO.readLines(golden) != lines) failures += s"exp3-broken on $label: the diagnostics differ from ${golden.getName}"
+        else summary += s"exp3-broken on $label: ${lines.size} diagnostics, identical to ${golden.getName}"
+      }
+      val validateLines: Seq[String] = summary.toSeq ++ failures.toSeq.map(f => s"FAIL $f")
+      IO.writeLines(out / "validate-summary.txt", validateLines)
+      summary.foreach(l => log.info("[exp3] " + l))
+      failures.foreach(l => log.error("[exp3] " + l))
+      Conformance.run(
+        brokenCp,
+        "com.anjunar.scalaee.rs.rs0.exp3.broken.Main",
+        Seq("js-javascript" -> brokenJsDir / "main.js"),
+        false,
+        base / "exp3-broken" / "golden",
+        out / "broken",
+        log,
+        title = "RS0 experiment 3, the broken deployment at run time: the bootstrap's problems on two targets, compared with exp3-broken/golden/"
+      )
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.rs.rs0.exp3.Main",
+        Seq("js-javascript" -> jsDir / "main.js", "js-wasm" -> wasmDir / "main.mjs"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        base / "exp3" / "golden",
+        out,
+        log,
+        title = "RS0 experiment 3 (docs/ARCHITECTURE.md 18.1): the server on Scala EE CDI on four targets, its log per scenario compared with exp3/golden/"
+      )
+      if (failures.nonEmpty) sys.error(s"exp3Check: ${failures.size} failures; see ${out / "validate-summary.txt"}")
     },
     sizeReport := Def.uncached {
       val dirs = Seq(

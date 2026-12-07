@@ -1,0 +1,18 @@
+run 1
+B-RS3 on Node.js: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree       2669 ns with 5 methods, 2800 ns with 486: ratio 1.04 (rounds 1.01 to 1.18; budget 1.5)
+  reference  3805 ns with 5 methods, 8448 ns with 486: ratio 2.24
+  the application's 486 requests, one per method, among 486: tree 4192 ns, reference 10878 ns per match
+  (checksum 1065280400)
+run 2
+B-RS3 on Node.js: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree       3451 ns with 5 methods, 3210 ns with 486: ratio 1.05 (rounds 0.62 to 1.53; budget 1.5)
+  reference  4497 ns with 5 methods, 10693 ns with 486: ratio 2.26
+  the application's 486 requests, one per method, among 486: tree 5214 ns, reference 13801 ns per match
+  (checksum 836271600)
+run 3
+B-RS3 on Node.js: AdventureCanonController (5 methods, 10 requests) against the application (486 methods)
+  tree       2764 ns with 5 methods, 2856 ns with 486: ratio 1.02 (rounds 0.96 to 1.72; budget 1.5)
+  reference  3934 ns with 5 methods, 8805 ns with 486: ratio 2.25
+  the application's 486 requests, one per method, among 486: tree 4354 ns, reference 11424 ns per match
+  (checksum 991991600)

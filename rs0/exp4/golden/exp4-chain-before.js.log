@@ -1,0 +1,6 @@
+[per-platform]
+# 8.2: a synchronous member before the chain's last waiting one waits inside its proceed(): blocking where the platform blocks, a deployment problem where it cannot
+deployment problem: GET /before/{id}: writer interceptor Gzip is synchronous and comes before writer interceptor TxEnd2, which waits; this platform cannot wait inside proceed()
+the application does not start on this platform
+turns: none; request beans made: none; destroyed: none
+lines whose code saw another request's bean or none: 0; bound between turns: nothing

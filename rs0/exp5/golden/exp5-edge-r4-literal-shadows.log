@@ -1,0 +1,9 @@
+# R4: step 2 keeps the best template only, RESTEasy every template that matches
+deployment: shadowed GET c/{id} at c/new: 405 where C.byId would answer
+0001 GET /c/new -> 405 allow=OPTIONS,POST
+0002 POST /c/new -> 200 C.create application/octet-stream
+0003 GET /c/7 -> 200 C.byId {id=7} application/octet-stream
+0004 HEAD /c/new -> 405 allow=OPTIONS,POST
+0005 OPTIONS /c/new -> 200 automatic-options allow=OPTIONS,POST
+0006 OPTIONS /c/7 -> 200 automatic-options allow=GET,HEAD,OPTIONS
+the tree answers as the reference: 6 of 6

@@ -1,0 +1,5 @@
+# Two class templates with equal sort keys that both match
+0001 GET /x/x -> 200 P.get {a=x} application/octet-stream | tie in step 1: P, Q
+0002 GET /x/y -> 200 P.get {a=y} application/octet-stream
+0003 GET /y/x -> 200 Q.get {a=y} application/octet-stream
+the tree answers as the reference: 3 of 3

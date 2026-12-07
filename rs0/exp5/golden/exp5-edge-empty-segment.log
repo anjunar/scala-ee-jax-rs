@@ -1,0 +1,4 @@
+# An empty segment in the request
+0001 GET /w//1 -> 404
+0002 GET //w -> 404
+the tree answers as the reference: 2 of 2

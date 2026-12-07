@@ -1,0 +1,7 @@
+# 3.3.5: HEAD by GET and an automatic OPTIONS where no method declares them
+0001 HEAD /h -> 200 H.get text/plain | HEAD by GET
+0002 OPTIONS /h -> 200 automatic-options allow=GET,HEAD,OPTIONS,POST
+0003 DELETE /h -> 405 allow=GET,HEAD,OPTIONS,POST
+0004 HEAD /h2 -> 200 H2.head application/octet-stream
+0005 OPTIONS /h2 -> 200 H2.options application/octet-stream
+the tree answers as the reference: 5 of 5

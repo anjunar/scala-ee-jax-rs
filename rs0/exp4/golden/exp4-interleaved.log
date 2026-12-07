@@ -1,0 +1,32 @@
+# 8.1, 8.4: two requests interleaved, each with its own request bean in every turn; B's row is delivered by A's code
+B arrives: GET /tx-rows/2
+B.1 [B] request filter Tx: begin B pending
+B.1 [B] waits: request filter Tx
+the database answers 'begin B'
+B.2 [B] continues after request filter Tx
+B.2 [B] resource instance created
+B.2 [B] converter RowLoader: row 2 pending
+B.2 [B] waits: converter of id
+A arrives: GET /shared/1
+A.1 [A] request filter Auth
+A.1 [A] resource instance created
+A.1 [A] converter RowLoader: row 1 from the cache
+A.1 [A] resource method row(1: one) uses the shared connection
+A.1 [A] the shared connection delivers 'row 2'
+A.1 [A] body writer text/plain
+A.1 [A] resource instance released
+A.1 [A] response 200 text/plain 'row 1: one'
+A.1 [A] request context destroyed: bean of A destroyed
+B.3 [B] continues after converter of id
+B.3 [B] resource method row(2: two)
+B.3 [B] writer interceptor TxEnd: proceeds
+B.3 [B] body writer text/plain
+B.3 [B] writer interceptor TxEnd: commit B pending
+B.3 [B] waits: the writer chain
+the database answers 'commit B'
+B.4 [B] continues after the writer chain
+B.4 [B] resource instance released
+B.4 [B] response 200 text/plain 'row 2: two'
+B.4 [B] request context destroyed: bean of B destroyed
+turns: B 4, A 1; request beans made: B, A; destroyed: A, B
+lines whose code saw another request's bean or none: 0; bound between turns: nothing

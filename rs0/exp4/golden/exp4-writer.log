@@ -1,0 +1,49 @@
+# 7.3, 8.2: the waiting writer interceptor commits after the body; a failed commit becomes the error response, which passes 9 and 10 once
+A arrives: GET /rows/1
+A.1 [A] request filter Auth
+A.1 [A] request filter Tx: begin A pending
+A.1 [A] waits: request filter Tx
+the database answers 'begin A'
+A.2 [A] continues after request filter Tx
+A.2 [A] resource instance created
+A.2 [A] converter RowLoader: row 1 pending
+A.2 [A] waits: converter of id
+the database answers 'row 1'
+A.3 [A] continues after converter of id
+A.3 [A] resource method row(1: one)
+A.3 [A] writer interceptor TxEnd: proceeds
+A.3 [A] body writer text/plain
+A.3 [A] writer interceptor TxEnd: commit A pending
+A.3 [A] waits: the writer chain
+the database answers 'commit A'
+A.4 [A] continues after the writer chain
+A.4 [A] resource instance released
+A.4 [A] response 200 text/plain 'row 1: one'
+A.4 [A] request context destroyed: bean of A destroyed
+B arrives: GET /rows/1
+B.1 [B] request filter Auth
+B.1 [B] request filter Tx: begin B pending
+B.1 [B] waits: request filter Tx
+the database answers 'begin B'
+B.2 [B] continues after request filter Tx
+B.2 [B] resource instance created
+B.2 [B] converter RowLoader: row 1 from the cache
+B.2 [B] resource method row(1: one)
+B.2 [B] writer interceptor TxEnd: proceeds
+B.2 [B] body writer text/plain
+B.2 [B] writer interceptor TxEnd: commit B pending
+B.2 [B] waits: the writer chain
+the database fails 'commit B' with CommitFailedException
+B.3 [B] continues after the writer chain, which failed
+B.3 [B] exception CommitFailedException: mapped, 500; the body written before is dropped
+B.3 [B] writer interceptor TxEnd: proceeds
+B.3 [B] body writer text/plain
+B.3 [B] writer interceptor TxEnd: rollback B pending
+B.3 [B] waits: the writer chain
+the database answers 'rollback B'
+B.4 [B] continues after the writer chain
+B.4 [B] resource instance released
+B.4 [B] response 500 text/plain 'commit failed'
+B.4 [B] request context destroyed: bean of B destroyed
+turns: A 4, B 4; request beans made: A, B; destroyed: A, B
+lines whose code saw another request's bean or none: 0; bound between turns: nothing

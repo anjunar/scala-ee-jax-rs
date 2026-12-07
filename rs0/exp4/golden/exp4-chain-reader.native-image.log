@@ -1,0 +1,18 @@
+[per-platform]
+# 8.2 on the reader chain: reader interceptors have no counterpart, so each comes before a reader that waits
+deployment: POST /docs: reader interceptor Gunzip waits inside its proceed() for body reader DocReader; this platform blocks
+A arrives: POST /docs 'hello'
+A.1 [A] resource instance created
+A.1 [A] reader interceptor Gunzip: proceeds
+A.1 [A] body reader DocReader: 'hello' refers to row 3, pending
+A.1 [A] proceed() of Gunzip waits for the rest of the chain
+the database answers 'row 3'
+A.1 [A] proceed() of Gunzip returns
+A.1 [A] reader interceptor Gunzip: has the entity
+A.1 [A] resource method create(hello, row three)
+A.1 [A] body writer text/plain
+A.1 [A] resource instance released
+A.1 [A] response 200 text/plain 'created: hello with row three'
+A.1 [A] request context destroyed: bean of A destroyed
+turns: A 1; request beans made: A; destroyed: A
+lines whose code saw another request's bean or none: 0; bound between turns: nothing

@@ -1,0 +1,239 @@
+RS0 experiment 5: rs0's matcher (target/rs0/exp5/jvm.log) beside RESTEasy 7.0.5 (../spikes/resteasy-compare/target/resteasy.log)
+alike: 2038 of 2103 requests; different: 65, of which 51 at a path where rs0's deployment reports a shadowed template
+  exp5-spec-3.5-media: 1 of 8 different
+  exp5-spec-3.5.1-without-qs: 1 of 2 different
+  exp5-edge-r1-reluctant: 1 of 3 different
+  exp5-edge-r1-groups-classes: 1 of 2 different
+  exp5-edge-r2-step1-filter: 1 of 3 different
+  exp5-edge-r4-literal-shadows: 3 of 6 different
+  exp5-edge-r4-media-before-template: 1 of 3 different
+  exp5-edge-r5-normalization: 4 of 5 different
+  exp5-edge-r5-non-ascii: 1 of 2 different
+  exp5-edge-step3-accept: 2 of 5 different
+  exp5-edge-ambiguous: 1 of 1 different
+  exp5-app: 48 of 1994 different
+
+=== exp5-spec-3.5-media: 7 of 8 alike
+  deployment, rs0: tie under wildcards GET widgets: WidgetsResource.getAsXML, WidgetsResource.getAsHtml; no Content-Type, Accept */*
+  0004 GET /widgets
+    rs0       200 WidgetsResource.getAsXML application/widgets+xml | tie in step 3: WidgetsResource.getAsXML, WidgetsResource.getAsHtml
+    RESTEasy  200 WidgetsResource.getAsHtml text/html | RESTEASY002142: Matching methods: WidgetsResource.m1, WidgetsResource.m0
+=== exp5-spec-3.5.1-without-qs: 1 of 2 alike
+  0002 GET /widgets2 accept=application/json, application/xml
+    rs0       200 WidgetsResource2.getWidget application/json
+    RESTEasy  200 WidgetsResource2.getWidget application/xml
+=== exp5-edge-r1-reluctant: 2 of 3 alike
+  0001 GET /files/a.b.c
+    rs0       200 Files.byName {ext=b.c,name=a} application/octet-stream
+    RESTEasy  200 Files.byName {ext=c,name=a.b} application/octet-stream
+=== exp5-edge-r1-groups-classes: 1 of 2 alike
+  0001 GET /xyz
+    rs0       200 C2.get {a=y,b=z} application/octet-stream
+    RESTEasy  200 C1.get {c=yz} application/octet-stream
+=== exp5-edge-r2-step1-filter: 2 of 3 alike
+  0001 GET /abc/b
+    rs0       200 AnyB.get {x=abc} application/octet-stream
+    RESTEasy  404
+=== exp5-edge-r4-literal-shadows: 3 of 6 alike
+  deployment, rs0: shadowed GET c/{id} at c/new: 405 where C.byId would answer
+  0001 GET /c/new
+    rs0       405 allow=OPTIONS,POST
+    RESTEasy  200 C.byId {id=new} application/octet-stream
+  0004 HEAD /c/new
+    rs0       405 allow=OPTIONS,POST
+    RESTEasy  200 C.byId {id=new} application/octet-stream
+  0005 OPTIONS /c/new
+    rs0       200 automatic-options allow=OPTIONS,POST
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,POST
+=== exp5-edge-r4-media-before-template: 2 of 3 alike
+  0002 GET /resource/other accept=text/plain, application/xml;q=0.9
+    rs0       200 Resource.other application/xml
+    RESTEasy  200 Resource.get {type=other} text/plain
+=== exp5-edge-r5-normalization: 1 of 5 alike
+  0001 GET /n/%7Ea
+    rs0       200 N.tilde application/octet-stream
+    RESTEasy  200 N.byId {id=~a} application/octet-stream
+  0002 GET /n/%7ea
+    rs0       200 N.tilde application/octet-stream
+    RESTEasy  200 N.byId {id=~a} application/octet-stream
+  0004 GET /n/./x
+    rs0       200 N.byId {id=x} application/octet-stream
+    RESTEasy  404
+  0005 GET /n/a/../x
+    rs0       200 N.byId {id=x} application/octet-stream
+    RESTEasy  404
+=== exp5-edge-r5-non-ascii: 1 of 2 alike
+  0002 GET /caf%c3%a9
+    rs0       200 Cafe.get application/octet-stream
+    RESTEasy  404
+=== exp5-edge-step3-accept: 3 of 5 alike
+  deployment, rs0: tie under wildcards GET acc: Acc.html, Acc.json; no Content-Type, Accept */*
+  0004 GET /acc accept=*/*
+    rs0       200 Acc.html text/html | tie in step 3: Acc.html, Acc.json
+    RESTEasy  200 Acc.json application/json | RESTEASY002142: Matching methods: Acc.m1, Acc.m0
+  0005 GET /acc accept=text/html, application/json
+    rs0       200 Acc.html text/html | tie in step 3: Acc.html, Acc.json
+    RESTEasy  200 Acc.json application/json | RESTEASY002142: Matching methods: Acc.m1, Acc.m0
+=== exp5-edge-ambiguous: 0 of 1 alike
+  deployment, rs0: ambiguous GET amb/x: Amb.first, Amb.second; Content-Type any, Accept application/json
+  0001 GET /amb/x
+    rs0       200 Amb.first application/json | tie in step 3: Amb.first, Amb.second
+    RESTEasy  200 Amb.second application/json | RESTEASY002142: Matching methods: Amb.m1, Amb.m0
+=== exp5-app: 1946 of 1994 alike
+  deployment, rs0: tie under wildcards POST core/media: MediaController.upload, MediaController.store; no Content-Type, Accept */*
+  deployment, rs0: shadowed PUT calendar/bookings/{id} at calendar/bookings/slots: 405 where CalendarBookingsController.update would answer
+  deployment, rs0: shadowed PUT commissions/{id} at commissions/mine: 405 where CommissionsController.update would answer
+  deployment, rs0: shadowed PUT,DELETE content/pages/{id} at content/pages/home: 405 where ContentPagesController.update, ContentPagesController.delete would answer
+  deployment, rs0: shadowed PUT,DELETE content/structured/pages/{id} at content/structured/pages/home: 405 where StructuredPagesController.update, StructuredPagesController.delete would answer
+  deployment, rs0: shadowed PUT courses/{id} at courses/mine: 405 where CoursesController.update would answer
+  deployment, rs0: shadowed PUT dashboard/offers/{id} at dashboard/offers/editor: 405 where ModuleOffersController.update would answer
+  deployment, rs0: shadowed PUT group/terms/{id} at group/terms/offers: 405 where GroupTermsController.update would answer
+  deployment, rs0: shadowed GET core/media/{id} at core/media/fetch: 405 where MediaController.content would answer
+  deployment, rs0: shadowed PUT mixcloud/{id} at mixcloud/radio: 405 where MixcloudController.update would answer
+  deployment, rs0: shadowed PUT profile/{id} at profile/biography: 405 where ProfileController.update would answer
+  deployment, rs0: shadowed PUT profile/biography/{id} at profile/biography/editor: 405 where ProfileController.updateBiography would answer
+  deployment, rs0: shadowed PUT support/{id} at support/admin: 405 where TicketsController.update would answer
+  0606 POST /calendar/bookings/slots
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  0607 PUT /calendar/bookings/slots
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 CalendarBookingsController.update {id=slots} application/json
+  0608 DELETE /calendar/bookings/slots
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  0640 POST /commissions/mine
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  0641 PUT /commissions/mine
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 CommissionsController.update {id=mine} application/json
+  0642 DELETE /commissions/mine
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  0668 POST /content/pages/home
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+  0669 PUT /content/pages/home
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 ContentPagesController.update {id=home} application/json
+  0670 DELETE /content/pages/home
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 ContentPagesController.delete {id=home} application/octet-stream
+  0751 POST /content/structured/pages/home
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=DELETE,GET,HEAD,OPTIONS,PUT
+  0752 PUT /content/structured/pages/home
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 StructuredPagesController.update {id=home} application/json
+  0753 DELETE /content/structured/pages/home
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 StructuredPagesController.delete {id=home} application/octet-stream
+  0873 POST /courses/mine
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  0874 PUT /courses/mine
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 CoursesController.update {id=mine} application/json
+  0875 DELETE /courses/mine
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  0899 POST /dashboard/offers/editor
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  0900 PUT /dashboard/offers/editor
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 ModuleOffersController.update {id=editor} application/json
+  0901 DELETE /dashboard/offers/editor
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1000 POST /group/terms/offers
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1001 PUT /group/terms/offers
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 GroupTermsController.update {id=offers} application/json
+  1002 DELETE /group/terms/offers
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1103 GET /core/media/fetch
+    rs0       405 allow=OPTIONS,POST
+    RESTEasy  200 MediaController.content {id=fetch} image/jpeg
+  1104 PUT /core/media/fetch
+    rs0       405 allow=OPTIONS,POST
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,POST
+  1105 DELETE /core/media/fetch
+    rs0       405 allow=OPTIONS,POST
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,POST
+  1166 POST /mixcloud/radio
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1167 PUT /mixcloud/radio
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 MixcloudController.update {id=radio} application/json
+  1168 DELETE /mixcloud/radio
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1302 POST /profile/biography
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1303 PUT /profile/biography
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 ProfileController.update {id=biography} application/json
+  1304 DELETE /profile/biography
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1305 POST /profile/biography/editor
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1306 PUT /profile/biography/editor
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 ProfileController.updateBiography {id=editor} application/json
+  1307 DELETE /profile/biography/editor
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1416 POST /support/admin
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1417 PUT /support/admin
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  200 TicketsController.update {id=admin} application/json
+  1418 DELETE /support/admin
+    rs0       405 allow=GET,HEAD,OPTIONS
+    RESTEasy  405 allow=GET,HEAD,OPTIONS,PUT
+  1640 OPTIONS /calendar/bookings/slots
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+  1653 OPTIONS /commissions/mine
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+  1663 OPTIONS /content/pages/home
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+  1693 OPTIONS /content/structured/pages/home
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=DELETE,GET,HEAD,OPTIONS,PUT
+  1736 OPTIONS /courses/mine
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+  1745 OPTIONS /dashboard/offers/editor
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+  1781 OPTIONS /group/terms/offers
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+  1817 OPTIONS /core/media/fetch
+    rs0       200 automatic-options allow=OPTIONS,POST
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,POST
+  1838 OPTIONS /mixcloud/radio
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+  1888 OPTIONS /profile/biography
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+  1889 OPTIONS /profile/biography/editor
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,PUT
+  1932 OPTIONS /support/admin
+    rs0       200 automatic-options allow=GET,HEAD,OPTIONS
+    RESTEasy  200 automatic-options allow=GET,HEAD,OPTIONS,PUT

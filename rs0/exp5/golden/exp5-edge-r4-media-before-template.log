@@ -1,0 +1,5 @@
+# R4 and RESTEASY-1763: the template before the media types
+0001 GET /resource/other accept=application/xml;q=0.9 -> 200 Resource.other application/xml
+0002 GET /resource/other accept=text/plain, application/xml;q=0.9 -> 200 Resource.other application/xml
+0003 GET /resource/foo accept=text/plain -> 200 Resource.get {type=foo} text/plain
+the tree answers as the reference: 3 of 3

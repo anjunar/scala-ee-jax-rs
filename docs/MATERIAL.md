@@ -181,3 +181,193 @@ show (U6, U7, U12, U13), which is why experiment 8 runs in one.
 * Node.js's implementation of `fetch` and the JDK's `HttpClient`, in source: both are measured in experiment 8
   instead.
 * RESTEasy's implementation of MicroProfile Rest Client.
+
+---
+
+# Part 2, the server
+
+Written on 2026-12-07 for RS0's second part, after the owner's word to go on with the server (E-RS4). It does for the
+server what part 1 did for the client: every (k) statement of the architecture about the server becomes a reading or
+a correction (A-RS10), the specification's requirements on a server are listed as kept, changed or dropped, RESTEasy is
+read where the architecture relies on it, and the application's resource classes are sorted by what each needs.
+Section numbers without a document's name are those of the architecture's draft 0.3. Ids continue part 1's: M for a
+(k) statement, S for a requirement of the specification, R for a reading of RESTEasy, A for the application, C for a
+correction.
+
+## 9. What was read
+
+| Source | Version | Where it came from | How |
+|---|---|---|---|
+| Jakarta REST specification | 4.0, the published HTML edition (as in part 1) | Read in a browser on 2026-12-07 | In full: chapters 2 (applications), 3 (resources, 3.1 to 3.8), 4 (providers), 6 (filters and interceptors), 7 (validation), 8.1 to 8.3 (asynchronous processing on the server), 10 (context), 11 (environment), 12 (runtime delegate), 1.1.1 (the end of `@Context`), appendices A (annotations), B (headers), C (figure 1, the server's pipeline) and D (change log). Not chapter 9 (server-sent events, Q-RS9) |
+| Jakarta REST API | `jakarta.ws.rs-api` 4.0.0, sources jar, local Coursier cache | As in part 1 | `DefaultValue` (absent values), `WebApplicationException` (its constructors) |
+| RESTEasy | 7.0.5.Final, sources jars of `resteasy-core`, `resteasy-cdi`, `resteasy-client-api`, local Coursier cache (no download) | As E-RS2 | The registry package in full (`Expression`, `ClassExpression`, `MethodExpression`, `ClassNode`, `RootClassNode`, `RootNode`, `SegmentNode`); `ResteasyUriInfo` (the path that is matched); `ExceptionHandler.handleException`; `DefaultExceptionMapper`; `ServerResponseWriter.getDefaultContentType`; `CdiConstructorInjector`; `ResteasyClientBuilder.disableTrustManager`. The jar listing of `resteasy-core` for the mock dispatcher |
+| The application | `anjunar-stack` at `7ea314cd` (2026-12-06), read only | E-RS7, a script over its sources | Every class with a class-level `@Path`: 117 resource classes with 486 resource methods, and 6 traits with `@Path` that are client interfaces. E-RS1 counted 123 and 504 at `38b80ce8`, traits included |
+
+## 10. The (k) statements about the server
+
+Verdicts as in section 2.
+
+| # | Where | Statement | Verdict | Evidence |
+|---|---|---|---|---|
+| M14 | 2.1 | Jakarta REST has `CompletionStage` results and `AsyncResponse`, nothing for providers that wait | Confirmed. Chapter 8 gives the resource method two asynchronous forms and nothing else; every provider interface of chapters 4 and 6 returns its result or `void` | Spec 8.2, 6.1, 4.2 |
+| M15 | 4.1 | Jersey divides itself into a common, a server and a client part | Not read: it is not a statement of the specification and Jersey is not a source of this project. The sentence keeps its point without Jersey (C22) | — |
+| M16 | 5.3 | Annotation inheritance | Confirmed in part 1 (M1, M2, C11) | Spec 3.6 |
+| M17 | 6 | The matching algorithm is the specification's, "which RESTEasy follows by default" | **Corrected in both halves.** The algorithm of 6 is the specification's, with details 6 leaves out: a template is encoded and escaped, a variable without a pattern becomes the **reluctant** group `([^/]+?)`, a trailing `/` of the template is dropped and `(/.*)?` appended (3.7.3); in step 1 a class whose final group is neither empty nor `/` is dropped if it has no sub-resource methods or locators; step 2 sorts methods ahead of locators; step 3 sorts by the combined types `S(t,c)` and then `S(a,p)`, each with `q`, `qs` and the distance `d` (3.7.2). And RESTEasy does **not** follow the specification by default in four points (R1, R2, R4): its default group is greedy, its secondary sort key is missing, it skips step 1's filter, and it lets every matching template of a class compete in step 3 instead of the best one only, with the template's specificity as the last key instead of the first. Experiment 5 measures what that changes (C14) | Spec 3.7.2, 3.7.3; R1, R2, R4 |
+| M18 | 7 | The order of the stages is Jakarta REST's | Confirmed by figure 1: pre-matching request filters, matching, request filters, the method's invocation with the reader chain inside it (optional), response filters, the writer chain and the body writer | Spec appendix C, figure 1; 6.1 |
+| M19 | 7.1 | A response made by `abortWith` passes stages 9 and 10 | Confirmed: it is treated as if the resource method had produced it | Spec 6.2 |
+| M20 | 7.2 | A value that does not convert is 404 for path, query and matrix parameters and 400 for the others | Confirmed, with two additions: a `WebApplicationException` that a conversion throws is answered as it is, not as 404 or 400; and a form parameter counts as a header parameter (400) | Spec 3.2, 3.3.2 |
+| M21 | 7.3 | Selection of body readers and writers is the specification's | **Corrected in its order.** A reader is chosen among those that support the request's media type, by `isReadable`, then by priority; a request without `Content-Type` is read as `application/octet-stream` (while matching treats it as `*/*`). A writer is chosen with the **nearness of its generic type to the entity's class as the primary key** and the media type as the secondary, then `isWriteable`, then priority among equals; 7.3 puts the media type first (C18) | Spec 4.2.1, 4.2.2, 3.5 |
+| M22 | 7.4 | Request filters and reader interceptors by ascending priority, response filters and writer interceptors by descending | **Corrected** as in part 1 (M6, C1): writer interceptors ascend. Draft 0.3 changed 11.4 and left 7.4 as it was (C15) | Spec 6.6 |
+| M23 | 7.5 | A method without `@Produces` gets the type of the writer that accepts the entity | **Corrected.** A `Response` that names its type keeps it; otherwise the producible types are the method's `@Produces`, else the class's, else those of the writers that support the entity's class, else `*/*`. They are combined with `Accept`, sorted by specificity, `q` and `qs`, and the first concrete type is chosen; if only wildcards remain, `*/*` or `application/*` gives `application/octet-stream`, anything else 406 (C16) | Spec 3.8 |
+| M24 | 7.6 | The mapper whose exception class is nearest to the exception's | Confirmed; between mappers of the same class `@Priority` decides | Spec 3.3.4, 4.4 |
+| M25 | 7.6 | A `WebApplicationException` whose response has an entity is answered with that response; without one a mapper may answer, else its response is used | **Corrected in its source.** The specification of 4.0 says: a null response goes to a mapper, any other is used directly. The API never holds a null response (the constructor replaces it by a 500), so read literally a `WebApplicationException` would never reach a mapper. RESTEasy tests for an entity, and its code quotes the wording of JAX-RS 2, which said "does not contain an entity" (R7). The rule of 7.6 is RESTEasy's and stays: the application's `WebApplicationExceptionMapper` (E-RS1) relies on it (C17) | Spec 3.3.4; `WebApplicationException` in source; R7 |
+| M26 | 7.7 | `Request.evaluatePreconditions` implements `If-Match`, `If-None-Match`, `If-Modified-Since`, `If-Unmodified-Since` | Confirmed | Spec 10.2.4, appendix B |
+| M27 | 9.1 | A list replaces discovery | Confirmed: when `getClasses` or `getSingletons` returns anything, only that is the application | Spec 2.3.2 |
+| M28 | 14 | RESTEasy has a builder option that turns certificate checks off | Confirmed: `ResteasyClientBuilder.disableTrustManager()` | R11 |
+
+## 11. The specification's requirements on a server: kept, changed, dropped
+
+The client's requirements are section 3. Here the server's, by chapter.
+
+| # | Spec | Requirement | Here | Note |
+|---|---|---|---|---|
+| S24 | 2.1 | An `Application` subclass is the portable configuration; scanning is allowed | Changed | Discovery from Reflection's registry is the default, a list the alternative (9.1) |
+| S25 | 2.2 | An implementation may report two resources that make matching ambiguous | Kept, stronger | A deployment problem (6, 9.4) |
+| S26 | 2.3.1 | On Java SE `RuntimeDelegate.createEndpoint` and `SeBootstrap`; who supports one supports both | Changed | `SeBootstrap` only (9.5); `createEndpoint` exists for JAX-WS |
+| S27 | 2.3.2 | In a servlet container: a servlet named after the `Application` subclass, mapped to `@ApplicationPath` + `/*`, or named `jakarta.ws.rs.core.Application` and mapped in `web.xml`; an init parameter `jakarta.ws.rs.Application` | Changed | One `RestServlet`, registered by the adapter's initializer and mapped to `@ApplicationPath` + `/*` (9.5). No `web.xml` and no class named in a string (C21) |
+| S28 | 2.3.2 | Empty `getClasses` and `getSingletons` mean scanning; otherwise only those | Kept | `getSingletons` is dropped, as 4.0 deprecates it (K23) |
+| S29 | 3.1.1 | A new instance of a resource class per request; other lifecycles are the implementation's | Kept | 9.3; with CDI Q-RS8 |
+| S30 | 3.1.2 | A public constructor; with several, the one with the most parameters; its parameters may carry `@Context` and the parameter annotations | Changed | The primary constructor (9.3) |
+| S31 | 3.2 | Fields and bean properties with parameter annotations are set after construction | Dropped | 10.4; constructor parameters and bean parameters instead (7.2) |
+| S32 | 3.2 | Parameter types: a `ParamConverter`, primitives, a constructor with one `String`, a static `valueOf` or `fromString` (`valueOf` first, but `fromString` for an enum), and `List`, `Set`, `SortedSet` or an array of them | Changed | Scala's types (7.2): `Option`, `Seq`, `List`, `Vector`, `Set`; a companion's `valueOf`, `fromString` and `parse`. The order and the enum rule to be written into 7.2 (C19) |
+| S33 | 3.2, 3.3.2 | A conversion that fails is 404 for path, query and matrix parameters, 400 for header, cookie and form parameters; a `WebApplicationException` is answered as it is | Kept | M20 |
+| S34 | `DefaultValue` | An absent value is `null`, an empty collection, or a primitive's default | Changed | Required unless `Option`, a collection or `@DefaultValue`; 400 (ADR-RS11, Q-RS14). A recorded difference |
+| S35 | 3.2, 3.3.2 | `@Encoded` disables decoding of path, query, matrix and form values | Kept | `ResourceParameter.encoded` (5.1) |
+| S36 | 3.3.1 | Only public methods are resource methods; a warning for the others | Kept, stronger | A deployment problem (9.4) |
+| S37 | 3.3.2.1 | At most one entity parameter | Kept | A deployment problem; one beside `@FormParam` is this project's addition (9.4) |
+| S38 | 3.3.3 | `void` is 204; a `Response` as built (no status: 200 with an entity, 204 without; `null` is 204); `GenericEntity`; any other value 200, `null` 204; `CompletionStage<T>` as `T` | Changed | `Unit`, `Response`, `T`, `Option[T]`, `Future[U]`, `StreamingOutput` (7.5); `GenericEntity` is not needed because the declared type travels as Reflection's `Type`; `CompletionStage` is `Future` |
+| S39 | 3.3.3 | The writer is asked with the class of the instance and the generic type of the declared result | Kept | The declared `Type` (7.3) |
+| S40 | 3.3.4 | Exceptions: a `WebApplicationException` by its response or a mapper; any other by the nearest mapper; a mapper that throws gives 500 | Kept | M24, M25 |
+| S41 | 3.3.5 | `HEAD` without a method of its own runs `GET` and discards the entity; `OPTIONS` without one is answered from the metadata | Kept | 6, step 3 |
+| S42 | 3.4 | A template is encoded (`widget list` is `widget%20list`); a variable may have a pattern, which may span segments | Kept | A pattern outside Scala.js's dialect is a deployment problem there (A-RS5) |
+| S43 | 3.4.1 | Sub-resource methods; sub-resource locators that return an object or a class | Methods kept; locators later | Q-RS9. The application has none (E-RS1, F2) |
+| S44 | 3.5 | `@Consumes` and `@Produces` on a method override those of the class; without them `*/*`; `qs` on `@Produces`; a request without `Content-Type` or `Accept` matches as `*/*` | Kept | 6 |
+| S45 | 3.5.2 | `multipart/form-data` as `EntityPart` through `@FormParam` | Later | Q-RS9 |
+| S46 | 3.6 | Annotation inheritance | Kept | M16 |
+| S47 | 3.7.1 | The request URI is normalized by RFC 3986, 6.2.2 (case, percent-encoding, path segments) before matching, and `UriInfo` shows the normalized URI | Kept | Whether RESTEasy does is experiment 5's (R6) |
+| S48 | 3.7.2, 3.7.3 | Matching in three steps | Kept **[P]** | M17; the differences from RESTEasy are recorded |
+| S49 | 3.8 | The media type of a response | Kept | M23 |
+| S50 | 4.1.1 | One instance of a provider per application | Kept | 9.3 |
+| S51 | 4.1.2 | `@Provider` for discovery; `Feature` and `DynamicFeature` also through `ServiceLoader` unless `jakarta.ws.rs.loadServices` is false | Changed | Reflection's registry; nothing from `META-INF/services` (9.1) |
+| S52 | 4.1.3 | A provider's constructor: public, the most parameters, `@Context` allowed | Changed | A constructor without parameters or an instance; with CDI a bean (9.3) |
+| S53 | 4.1.4, 6.6 | `@Priority`, `Priorities.USER` by default; the application's providers before the built-in ones | Kept | K21 |
+| S54 | 4.2.1, 4.2.2 | Reader and writer selection; 415 without a reader, 500 without a writer | Kept | M21 |
+| S55 | 4.2.3 | `@Consumes` and `@Produces` on a provider; without them `*/*` | Kept | |
+| S56 | 4.2.4 | The standard providers | Changed | 7.3's list; part 1's S6 for the client |
+| S57 | 4.2.4 | A body of length zero: an "empty" value, or `NoContentException` for `text/plain` primitives, which the server answers with 400 | Kept | |
+| S58 | 4.2.5, 4.2.6 | Transfer and content encoding | Changed | The floor's: chunking by the HTTP core, compression by its `EncodingHandler`, not an interceptor (7.3) |
+| S59 | 4.3 | `ContextResolver` | Dropped | N-RS3; 1.1.1 announces its end (S90) |
+| S60 | 4.4 | A default mapper for `Throwable` is required: 500, or the response of a `WebApplicationException`; one mapper per request | Kept in effect | No mapper object: the runtime answers 500 without an entity (7.6), which a mapper of the application's may replace |
+| S61 | 6.1, 6.2 | Five chains on the server: pre-matching request, request, response, read, write; `@PreMatching` only on global request filters | Kept | 7.1 |
+| S62 | 6.3 | Interceptors wrap the reader and the writer and call `proceed`; the last values of the context are used | Kept | |
+| S63 | 6.4 | One instance per application, called concurrently | Kept | |
+| S64 | 6.5.1, 6.5.2 | Global binding; name binding by `@NameBinding` meta-annotations, all of a provider's binding annotations present on the method or its class; an `Application` subclass carrying a binding annotation binds globally | Kept | The last point to be added to 7.4 |
+| S65 | 6.5.3 | `DynamicFeature` once per resource method, best at deployment | Kept | 5.5 |
+| S66 | 6.7.1 | At most one mapper per request; a mapped response passes the response filters and the writer interceptors: those bound to the method if one was matched, else the global ones only | Kept | 7.1 |
+| S67 | 7 | Bean Validation on parameters, fields, the class and the result; `@Valid`; four phases; `ConstraintViolationException` 400, or 500 for a result | Changed | The family has no method validation (Val. 3.4): an entity is validated as an object by a module (12.5); a violation is 400 with the problem document |
+| S68 | 8.2.1 | `@Suspended AsyncResponse`; a timeout without a handler gives `ServiceUnavailableException` (503); `CompletionCallback`; `ConnectionCallback` optional | Kept | The 503 to be written into 7.5 (C26) |
+| S69 | 8.2.2 | A `CompletionStage` result | Changed | `Future` (7.5) |
+| S70 | 8.3, 11.2.3 | EJB resource classes | Dropped | N-RS3 |
+| S71 | 9 | Server-sent events | Later | Q-RS9 |
+| S72 | 10.1 | Context values injected into objects that outlive a request select the request's context, "a thread-local proxy" being the common way | Changed | No thread-local: `@Context` on parameters; elsewhere request-scoped CDI beans (8.4, Q-RS7) |
+| S73 | 10.2 | Context types: `Application`, `UriInfo`, `HttpHeaders`, `Request`, `SecurityContext`, `Providers`, `ResourceContext`, `Configuration` | Kept but `ResourceContext` | `ResourceContext` initializes sub-resources (Q-RS9) |
+| S74 | 11.1 | In a servlet container `ServletConfig`, `ServletContext`, `HttpServletRequest` and `HttpServletResponse` are injectable; a committed response is not written again; form parameters come from the servlet's request parameters when a servlet filter has consumed the body | Kept for the request; the rest open | The servlet request is the exchange's attribute (12.2). The other three types and the filter case are RS4's |
+| S75 | 11.2.1 | `asyncSupported` on the servlet; `<context-param>` and `<init-param>` as application properties | Kept, without `web.xml` | 9.5 |
+| S76 | 11.2.2 | CDI beans as resource classes, providers and `Application`; providers and `Application` application-scoped or singletons | Kept | 12.3 |
+| S77 | 11.2.5 to 11.2.7 | JSON-P, JSON-B and JAXB providers where the platform has them | Dropped | N-RS2; the family's JSON tree and mapper instead (4.1) |
+| S78 | 11.2.8 | Injection into fields before `@PostConstruct`; constructor injection optional; `@Inject` must not be required for fields with Jakarta REST annotations | Changed | The constructor is the only injection point (9.3, 10.4): the opposite of the specification's portable form. A recorded difference (C25) |
+| S79 | 12 | `RuntimeDelegate`, found by `ServiceLoader`, a properties file or a system property | Dropped | The value types are complete classes of the API (3.3, K22) |
+| S80 | B | `Allow` in a 405 and in an automatic `OPTIONS` answer; `Content-Length` when the writer knows it; `Date` | Kept | `Date` is the floor's |
+| S81 | 1.1.1 | Future versions drop `@Context` and `ContextResolver` in favour of CDI | — | Supports Q-RS7's recommendation (C24) |
+
+## 12. RESTEasy 7.0.5, read beyond E-RS2
+
+| # | Read in | Finding |
+|---|---|---|
+| R1 | `core/registry/Expression` | A template becomes a regular expression: literal parts quoted, a variable without a pattern the **greedy** group `([^/]+)`, one with a pattern its own group. Sort keys: literal characters, then `numCapturingGroups`, then groups with a pattern of their own, each descending. **`numCapturingGroups` is never assigned and is always 0**, so the specification's secondary key does not exist. A greedy group differs from the specification's reluctant one where a segment holds two variables: `{name}.{ext}` on `a.b.c` gives `a.b` and `c` here, `a` and `b.c` by 3.7.3 |
+| R2 | `ClassExpression`, `ClassNode`, `RootClassNode` | A class template loses a leading and a trailing `/` and gets `(/.+)?` (`(.*)` for an empty one). Candidates are collected along a tree of literal segments, sorted by R1's keys, and **the first that matches wins**. Step 1's filter (3.7.2, 1(d)ii) is not applied, so between a literal class template without sub-resource methods and a template with a variable and as many literal characters, the order of registration decides. Classes with the same expression share one node: their methods are matched together, as the specification's `C'` |
+| R3 | `RootNode`, `MethodExpression` | A resource method's template matches the rest of the path exactly; a locator's gets `(/.+)?` or `(.*)`. On equal keys a resource method comes before a locator, as in step 2. A **match cache is on by default** (`resteasy.match.cache.enabled`, 2048 entries), for templates without variables and requests whose `Content-Type` has no parameters; K9 called it optional |
+| R4 | `SegmentNode.match` | **Every template of the chosen class that matches the path is a candidate**, not only the best one (3.7.2, 2(h)). The HTTP method, `@Consumes` and `@Produces` filter that whole set; the survivors are sorted by the consumed type (wildcards, `q`, `qs`, `d`, and the number of differing parameters), then the produced type, and **the template's specificity is the last key**. So `GET /c/new` reaches `@GET @Path("{id}")` when the class also has `@POST @Path("new")`, where the specification answers 405. A 405 lists the methods of all candidates, plus `HEAD` where there is `GET`, and `OPTIONS`; `HEAD` falls back to `GET`; `OPTIONS` is answered with the list as `text/plain` and in `Allow` (and `Accept-Patch` where there is `PATCH`). Two survivors that compare equal give a warning, or a failure with `resteasy.fail.fast.on.multiple.resources.matching` |
+| R5 | `specimpl/ResteasyUriInfo` | The path that is matched is the **encoded** path with matrix parameters removed and, when it has none, without a trailing `/`. This class does not normalize by RFC 3986; whether anything before it does is experiment 5's |
+| R6 | `ServerResponseWriter.getDefaultContentType` | The media type of a response by 3.8: the type matching chose; the method's `@Produces`, else the class's, else the writers' (`*/*` for a writer without `@Produces`); `application/octet-stream` when only `*/*` or `application/*` remains; 406 otherwise |
+| R7 | `ExceptionHandler.handleException`, `DefaultExceptionMapper` | A mapper registered for the exception's exact class is tried first. A `ClientErrorException` goes to a mapper, else to RESTEasy's own answer; a `WebApplicationException` whose response has an entity is answered with it, otherwise a mapper, otherwise its response (the code's comment quotes JAX-RS 2's wording); RESTEasy's `Failure`s and `ApplicationException` (which wraps what `Method.invoke` throws) have their own paths. Last comes the default mapper: the response of a `WebApplicationException`, else **500 with the exception's message as entity** in 7.0.5, which 7.0.6 removed (K26) |
+| R8 | `resteasy-cdi/CdiConstructorInjector` | A resource class or provider that is a bean is obtained per use by `getBeans(type)`, `resolve` and `getReference`, with a new creational context each time; for a normal scope that is a client proxy |
+| R9 | `resteasy-core` jar listing | The mock dispatcher (`MockDispatcherFactory`, `MockHttpRequest`, `MockHttpResponse`, K14) is in `resteasy-core` itself: experiment 5 can ask RESTEasy without a server |
+| R10 | the local Coursier cache | RESTEasy 7.0.5's jars (`core`, `core-spi`, `cdi`, `client`, `client-api`, `undertow`, `undertow-cdi`) and Undertow's (`undertow-core` 2.4.3, `undertow-servlet` of undertow-ee 2.0.2) are there, from the application's and Servlet's S0 builds: the comparison runs from the cache, with sbt's offline mode, and downloads nothing |
+| R11 | `resteasy-client-api/ResteasyClientBuilder` | `disableTrustManager()` turns certificate checks off (M28) |
+
+## 13. The application's resource classes, by what each needs
+
+From E-RS7 (`docs/evidence/E-RS7-resource-needs.txt`, its script beside it), at `7ea314cd`. A need is read from
+annotations and written types, and assigned the first phase of 18.2 that gives it.
+
+| # | Need | Phase | Methods | Classes |
+|---|---|---|---|---|
+| A1 | Matching, the model, a result as JSON or 204 | RS1 | 486 | 117 |
+| A2 | A policy annotation read from the model (`@AdminOnly`, `@Public`, `@MembersOnly`) | RS1 | 475 | 112 |
+| A3 | A path parameter of a described class through a `ParamConverterProvider` (an entity loaded by its id, or an enum) | RS1 | 220 | 72 |
+| A4 | `@BeanParam`, bound through the constructor | RS1 | 68 | 50 |
+| A5 | A path parameter of a built-in type | RS1 | 32 | 23 |
+| A6 | A `Response` result | RS1 | 12 | 8 |
+| A7 | `@QueryParam`; and one with `@DefaultValue` | RS1 | 7; 1 | 5; 1 |
+| A8 | An explicit `@HEAD` | RS1 | 3 | 3 |
+| A9 | The JSON tree as entity or result | RS2 | 20 | 10 |
+| A10 | A result in a media type other than JSON (images, audio, video, PDF, markdown, calendar) | RS2 | 19 | 10 |
+| A11 | A form | RS2 | 1 | 1 |
+| A12 | A body that is not JSON (uploads, reports of the browser) | RS3 | 10 | 8 |
+| A13 | A result written by the mapper with the method's view (`@EntityGraph` today) | RS5 | 374 | 104 |
+| A14 | `PreparedChange[T]` from the path id and the body | RS5 | 102 | 68 |
+| A15 | An entity read by the mapper | RS5 | 33 | 23 |
+
+No resource method of the application uses `@HeaderParam`, `@CookieParam` or `@MatrixParam` any more; E-RS1's 18
+header parameters were in the client traits. **By the last phase a class needs, 3 classes are served by RS1, 7 more by
+RS2, 2 more by RS3, and the other 105, with 460 of the 486 methods, by RS5**: nearly every class writes its result
+through the mapper. So no feature of the application can move before the mapper's glue is there, which is what 18.2
+plans (the pilot is RS7), and experiment 7 is the one whose result decides most of the application's way.
+
+E-RS7 also lists 58 pairs of methods in one class whose templates have the same depth and differ in a literal against
+a variable segment (`GET /courses/mine` and `PUT /courses/{id}`). Under the specification the literal wins whatever the
+HTTP method; under RESTEasy the HTTP method is filtered first (R4). They are experiment 5's corpus from the
+application, with the class and method templates of all 486 methods (`rs0/exp5/corpus/app.json`).
+
+## 14. Corrections for draft 0.4
+
+| # | Where | Change | From |
+|---|---|---|---|
+| C14 | 6 | The algorithm with 3.7.3's details and 3.7.2's step-1 filter; "which RESTEasy follows by default" replaced by the four points where it does not, each a recorded difference once experiment 5 has measured it | M17, R1, R2, R4 |
+| C15 | 7.4 | Writer interceptors run by ascending priority (C1 reached 11.4 only) | M22 |
+| C16 | 7.5 | The response's media type by 3.8 | M23 |
+| C17 | 7.6 | The rule for a `WebApplicationException` marked as RESTEasy's reading, with the specification's wording beside it and the application's mapper as the reason | M25 |
+| C18 | 7.3 | Readers: those for the request's type, then `isReadable`, then priority; no `Content-Type` is read as `application/octet-stream`. Writers: generic-type nearness first, then media type | M21 |
+| C19 | 7.2 | The converter's order with the specification's enum rule (`fromString` for an enum); `parse` marked as this project's; a `WebApplicationException` thrown by a converter answered as it is; a form parameter that does not convert is 400 | S32, M20 |
+| C20 | 7.1 | Stage 2's answers include an automatic `OPTIONS` and `HEAD` by `GET` (3.3.5); the mapped response's filters are the method's if one was matched, else the global ones (6.7.1) | S41, S66 |
+| C21 | 9.5 | What replaces the servlet pluggability of 2.3.2: no servlet named after a class, no `web.xml`, `@ApplicationPath` + `/*` | S27 |
+| C22 | 4.1 | The remark on Jersey without (k): it is not a source of this project | M15 |
+| C23 | 2.1, 6 | RESTEasy's match cache is on by default | R3 |
+| C24 | 7.2, 12.3, Q-RS7 | The specification announces the end of `@Context` and `ContextResolver` (1.1.1); Q-RS7's recommendation follows that direction | S81 |
+| C25 | 9.3, 10.4, 18.3 | Constructor-only injection is the opposite of 11.2.8's portable form; recorded among the differences | S78 |
+| C26 | 7.5, 8.3 | An `AsyncResponse` that times out without a handler gives 503 | S68 |
+| C27 | 7.4 | An `Application` subclass with a binding annotation binds those providers globally | S64 |
+| C28 | 13, 18.1, 18.3 | The comparison runs from the local cache (R10); the question of a download is not needed for it | R10 |
+| C29 | 18.3 | "Known already" grows by the matching points of R1, R2 and R4, and by RESTEasy 7.0.5's message in a 500 (R7) | R1 to R7 |
+| C30 | 2.2 | The counts at `7ea314cd` beside those of `38b80ce8`: 117 resource classes and 486 methods without the client traits; no header, cookie or matrix parameter on the server | A1 to A15 |
+
+## 15. Not read (part 2)
+
+* Chapter 9, server-sent events, and 3.5.2's multipart beyond its requirement: later (Q-RS9).
+* RESTEasy's `SynchronousDispatcher`, `ResourceMethodInvoker`, `MethodInjectorImpl`, `InjectorFactoryImpl`,
+  `ResteasyProviderFactoryImpl` and `ResteasyCdiExtension` beyond what E-RS2 read (K1 to K16). 18.1 asks for them in
+  full; what the server's design takes from them is in E-RS2 and above, and the rest is read where RS2 (providers) and
+  RS4 (CDI) compare with them. This is a gap of step 1, named here.
+* `resteasy-undertow` and Undertow: experiment 6 measures them instead of reading them.
+* RFC 3986 itself: 3.7.1 names its section 6.2.2, and experiment 5 tests the three normalizations by example.

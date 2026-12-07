@@ -1,0 +1,15 @@
+# 8.2: a plan without a waiting stage runs in one turn
+A arrives: GET /ping/7
+A.1 [A] request filter Auth
+A.1 [A] resource instance created
+A.1 [A] converter of id: 7
+A.1 [A] resource method ping(7)
+A.1 [A] response filter Stamp
+A.1 [A] writer interceptor TxEnd: proceeds
+A.1 [A] body writer text/plain
+A.1 [A] writer interceptor TxEnd: commits
+A.1 [A] resource instance released
+A.1 [A] response 200 text/plain {X-Stamp: A} 'pong 7'
+A.1 [A] request context destroyed: bean of A destroyed
+turns: A 1; request beans made: A; destroyed: A
+lines whose code saw another request's bean or none: 0; bound between turns: nothing

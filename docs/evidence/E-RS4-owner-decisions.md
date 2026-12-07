@@ -83,8 +83,33 @@ Read by this project:
 The decision records these answers accept: ADR-RS01 (Q-RS1), ADR-RS05 (Q-RS2), ADR-RS07 (Q-RS5, Q-RS6),
 ADR-RS09 (Q-RS3), ADR-RS12 (Q-RS17). Recorded in draft 0.2.
 
-## 3. State of the questions
+## 3. The server's six questions (2026-12-07, 05:51:23Z, project chat)
 
-Decided: Q-RS1 to Q-RS6, Q-RS12, Q-RS17. Open: Q-RS7 to Q-RS11, Q-RS13 to Q-RS16, Q-RS18. The client's first
-phase needs none of the open ones. Its second phase needs Q-RS13, Q-RS15 and Q-RS18; the server's first phase needs
-Q-RS7 to Q-RS9 and Q-RS13 to Q-RS15 (18.2).
+The coordinator asked him at 05:50:57Z, together with a question for another project (its words):
+
+> scala-ee-ui und jax-rs laufen wieder. Zwei Dinge warten noch auf dich:
+> - **scala-ee-servlet:** S4 ist fertig, mit Async, Listenern, Upgrade und Direct Style auf Wasm, alles grün. Darf ich
+>   lokal committen? Danach lasse ich auch UI1 von scala-ee-ui committen, falls du das willst.
+> - **scala-ee-jax-rs:** Gelten die sechs Server-Empfehlungen (Q-RS7, 8, 9, 13, 14, 15) wie vorgeschlagen?
+
+His answer, in reply to that message:
+
+> jupp, alles okay
+
+Read by this project as: the six recommendations stand, as they were put to him in this project's thread on
+2026-12-07 after the server's part of RS0 began:
+
+* Q-RS7: `@Context` only on a resource method's parameters; everywhere else the context types are injected by CDI.
+* Q-RS8: a resource class without a scope is a dependent instance per request.
+* Q-RS9: sub-resource locators, server-sent events and multipart come after 1.0.
+* Q-RS13: a parameter annotation may omit the name; it is then the parameter's.
+* Q-RS14: a parameter is required unless it is an `Option`, a collection or has `@DefaultValue`; a missing one is 400
+  with its name.
+* Q-RS15: `None` as a result is 204; a missing resource is `NotFoundException`.
+
+To be recorded in draft 0.4.
+
+## 4. State of the questions
+
+Decided: Q-RS1 to Q-RS9, Q-RS12 to Q-RS15, Q-RS17. Open: Q-RS10, Q-RS11, Q-RS16, Q-RS18. The server's first phase
+(RS1) needs none of the open ones (18.2).

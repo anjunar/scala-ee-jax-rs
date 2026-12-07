@@ -1,0 +1,33 @@
+run 1, java -XX:-UseJVMCICompiler (C2)
+B-RS4 on HotSpot: the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 187 ns, with 187 ns: ratio 1.01 (rounds 1.00 to 1.01); allocated per request 2720 bytes without, 2720 with (+0)
+    mixed   without 187 ns, with 186 ns: ratio 1.00 (rounds 0.99 to 1.01); allocated per request 2720 bytes without, 2720 with (+0)
+  the same plan, providers that do nothing
+    alone   without 21 ns, with 22 ns: ratio 1.02 (rounds 1.01 to 1.04); allocated per request 280 bytes without, 280 with (+0)
+    mixed   without 21 ns, with 22 ns: ratio 1.04 (rounds 1.04 to 1.07); allocated per request 280 bytes without, 280 with (+0)
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 0.99 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 174756227437)
+run 2, java -XX:-UseJVMCICompiler (C2)
+B-RS4 on HotSpot: the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 205 ns, with 192 ns: ratio 0.95 (rounds 0.89 to 0.96); allocated per request 2744 bytes without, 2720 with (-24)
+    mixed   without 205 ns, with 187 ns: ratio 0.90 (rounds 0.89 to 0.95); allocated per request 2744 bytes without, 2720 with (-24)
+  the same plan, providers that do nothing
+    alone   without 21 ns, with 22 ns: ratio 1.03 (rounds 1.02 to 1.04); allocated per request 280 bytes without, 280 with (+0)
+    mixed   without 21 ns, with 22 ns: ratio 1.06 (rounds 1.03 to 1.08); allocated per request 280 bytes without, 280 with (+0)
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 1.05 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 173199325437)
+run 3, java -XX:-UseJVMCICompiler (C2)
+B-RS4 on HotSpot: the synchronous path without the waiting mechanism (SyncRuntime) and with it (Runtime), in alternating batches of 1000 requests
+  the reference request: GET, a converted path parameter, two request filters, a response filter, a writer interceptor, a JSON body of 1035 bytes
+    alone   without 203 ns, with 197 ns: ratio 0.97 (rounds 0.83 to 1.05); allocated per request 2720 bytes without, 2720 with (+0)
+    mixed   without 213 ns, with 218 ns: ratio 1.01 (rounds 0.76 to 1.06); allocated per request 2720 bytes without, 2720 with (+0)
+  the same plan, providers that do nothing
+    alone   without 22 ns, with 23 ns: ratio 1.03 (rounds 1.00 to 1.04); allocated per request 280 bytes without, 280 with (+0)
+    mixed   without 24 ns, with 25 ns: ratio 1.04 (rounds 1.02 to 1.07); allocated per request 280 bytes without, 280 with (+0)
+  mixed: after requests whose plans hold the counterparts went through the same runtime, before every round
+  throughput of the reference request with the mechanism: 0.99 of that without, at the worse of the two; kill criterion of 18.1 (below 0.90): not reached
+  (checksum 151873225437)

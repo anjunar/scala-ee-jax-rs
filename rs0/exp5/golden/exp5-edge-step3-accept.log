@@ -1,0 +1,8 @@
+# Step 3: the produced type as the secondary key, with q
+deployment: tie under wildcards GET acc: Acc.html, Acc.json; no Content-Type, Accept */*
+0001 GET /acc accept=application/json;q=0.5, text/html;q=0.4 -> 200 Acc.json application/json
+0002 GET /acc accept=text/* -> 200 Acc.html text/html
+0003 GET /acc accept=application/*;q=0.9, text/html;q=0.1 -> 200 Acc.json application/json
+0004 GET /acc accept=*/* -> 200 Acc.html text/html | tie in step 3: Acc.html, Acc.json
+0005 GET /acc accept=text/html, application/json -> 200 Acc.html text/html | tie in step 3: Acc.html, Acc.json
+the tree answers as the reference: 5 of 5

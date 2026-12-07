@@ -1,0 +1,5 @@
+# A class template that is empty, as the application's ApplicationController has
+0001 GET / -> 200 Root.get application/octet-stream
+0002 GET /a -> 200 A.get application/octet-stream
+0003 GET /zzz -> 404
+the tree answers as the reference: 3 of 3
