@@ -5,7 +5,7 @@
 | Date | 2026-12-08 |
 | Branch | `master`, 1.1.0-SNAPSHOT. `1.0.x` holds 1.0 and is not touched here |
 | Asked by | The stack's plan of 2026-12-08 (`ANJUNAR-STACK-PLAN.md` section 3, from `ANJUNAR-STACK-AUDIT.md` 6.7), approved by the owner and passed on by the project's coordinator, with the documents' items F-AS1 and F-AS11. The owner's word of the same day: decide as much as possible without him, ask only where a decision is really hard. The ORM's design of its unit of work (`scala-ee-orm/docs/uow/design.md` 5), whose questions Q-UOW1 to Q-UOW4 were decided as recommended |
-| Architecture | `docs/ARCHITECTURE.md` draft 0.14, the changes C142 to C152 of section 8; draft 0.15, the change C153 of section 9 |
+| Architecture | `docs/ARCHITECTURE.md` draft 0.14, the changes C142 to C152 of section 8; draft 0.15, the change C153 of section 9; draft 0.16, the change C154 of section 10 |
 
 The stack's plan names its items A-RS1 to A-RS7. `docs/ARCHITECTURE.md` uses the same ids for its assumptions (17.2),
 so there they are written "the stack's A-RS*n*".
@@ -262,3 +262,30 @@ Without it the ORM's servlet filter and its REST provider could not find each ot
 | Id | Section | Change |
 |---|---|---|
 | C153 | Status, 9.5, 12.2, 12.7, 17.4, App. C | A request's properties are the servlet request's attributes behind the REST servlet (`ExchangeKey.Attributes`, `RequestAttributes`); a property set to `null` is removed (F-ORS-1) |
+
+## 10. After the report: the mapper's reader of its problems (XR-RS3)
+
+The JSON mapper built two open points of XR-RS3 in its 1.1 (its `74dd034`, draft 0.26, published to the local Ivy
+repository as 1.1.0-SNAPSHOT): `Problems.fromJson` and `Problem.fromJson`, the inverse of `Problems.toJson`, and the
+refusal of a view whose root is neither the call's class nor a base class of it in the forms that take a `Type` (C45).
+Its 16.5 was revised in its draft 0.25. So all of XR-RS3 that was asked is met; `Json.parse` from bytes was never a
+request.
+
+* **`master` on the mapper's 1.1.** `jsonV` is `1.1.0-SNAPSHOT` for `scala-ee-json`, `scala-ee-json-mapper` and
+  `scala-ee-json-mapper-validation`; they need nothing else of 1.1 (Reflection 1.0.1, Property and Validation 1.0.0).
+  So the mapper's 1.1.0 is released before this project's 1.1.0 (`docs/release.md` 3).
+* **`MappedProblems`** reads the form through the mapper's reader and keeps what HTTP wraps around it: RFC 9457's
+  `errors`, a bare array, a failed call's response. Its own parser of 1.0 is gone. Two readings change with it, both
+  the mapper's: an element without `code` and without `constraint` is no problem, where 1.0 read it with the code
+  `invalid`; and a whole number beyond a `Long` is a `BigInt`, an array or an object in the parameters its tree,
+  where 1.0 had a `BigDecimal` and the text.
+* **The view at deployment.** The module's own check of a `@UseView`'s root against the method's entity types (C45,
+  RS0's experiment 7) stays: it fails at deployment, the mapper's at the first call.
+* **The checks.** All of them again on the mapper's 1.1, all passing, `apiCheck` against 1.0.0 too. Three lines of the
+  golden files changed, the same on the four hosts: the problem documents of `rs5-create`, `pilot-posts` and
+  `pilot-post` carry the parameters that the mapper's 1.1 gives every problem (its A-J5: `expected`, `found`,
+  `value`; `position`), where 1.0 wrote `{}`. What `MappedProblems` reads back from them is unchanged.
+
+| Id | Section | Change |
+|---|---|---|
+| C154 | Status, "Builds on", 1, 12.4, 17.4, App. C | `master` on the JSON mapper's 1.1; `MappedProblems` through `Problems.fromJson` and `Problem.fromJson`; XR-RS3's open points met |

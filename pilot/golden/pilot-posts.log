@@ -20,4 +20,4 @@ POST /blog/posts/administration/actions [as ada] {"action":"shred","ids":["00000
   -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"no action 'shred'","instance":"/service/blog/posts/administration/actions"}
   events: rollback if active
 POST /blog/posts/administration/actions [as ada] {"action":"publish","ids":["not an id"]}
-  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/service/blog/posts/administration/actions","errors":[{"path":["ids",0],"code":"type-mismatch","message":"expected a canonical UUID, found a string","parameters":{}}]}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/service/blog/posts/administration/actions","errors":[{"path":["ids",0],"code":"type-mismatch","message":"expected a canonical UUID, found a string","parameters":{"expected":"uuid","found":"string","value":"not an id"}}]}

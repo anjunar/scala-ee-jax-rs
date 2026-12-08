@@ -215,7 +215,8 @@ parameter that parameter's own, so a create may read a narrower view than it ans
 `object` of its own, not in a `val` of a companion, because an annotation's argument must be a stable object Reflection
 can name. A mapper problem, a syntax error, a version conflict and a violation of validation are answered as problem
 documents of RFC 9457 whose member `errors` holds each problem at its place; on the client, the exception of the status
-carries the document, and `MappedProblems.of(exception)` gives the problems back by member (11.6, `mapper-tests`).
+carries the document, and `MappedProblems.of(exception)` gives the problems back by member (11.6, `mapper-tests`),
+read since 1.1 by the mapper's own `Problems.fromJson`.
 
 ## 7. Validation
 

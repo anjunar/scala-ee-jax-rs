@@ -42,7 +42,9 @@ lazy val scalaV      = "3.9.0"
 // The family's Reflection 1.0.1 since 2026-12-08 (docs/release.md section 3), its snapshot until Reflection's release
 // commit; the same version as the plug-in in project/plugins.sbt.
 lazy val reflectionV = "1.0.1"
-lazy val jsonV       = "1.0.0"
+// scala-ee-json and the mapper: 1.1 on `master` since 2026-12-08, for the mapper's reader of its problems (XR-RS3,
+// `Problems.fromJson`, the mapper's 74dd034), its snapshot until the family's release.
+lazy val jsonV       = "1.1.0-SNAPSHOT"
 lazy val annotationV = "1.0.0"
 
 ThisBuild / organization         := "com.anjunar"

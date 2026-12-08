@@ -65,7 +65,8 @@ Portal, the Portal user token (`SONATYPE_CENTRAL_USERNAME` and `SONATYPE_CENTRAL
    (`jsonV`), the annotations (`annotationV`), Validation (`validationV`), Servlet (`servletV`), CDI (`cdiV` and the
    plug-in `sbt-scala-ee-cdi` in `project/plugins.sbt`) and the JSON Mapper, each set to `1.0.0` instead of the
    snapshot. Servlet's parser fixes (its review's F-2 and F-4) and the mapper's fix of F-RS7-1 are in their 1.0.0,
-   and this project uses them (`docs/rs7/report.md` 2.4, 4.1).
+   and this project uses them (`docs/rs7/report.md` 2.4, 4.1). On `master` (1.1) `jsonV` names the mapper's 1.1, for
+   its reader of problems (XR-RS3, `docs/stack-1.1/report.md` 10): its 1.1.0 is released before this project's.
 3. **The checks green**: `serverCheck`, `clientCheck`, `servletCheck`, `cdiCheck`, `cdiValidateCheck`, `testkitCheck`,
    `mapperCheck` and `pilotCheck` on HotSpot, in a native image and on Node.js (JavaScript and WebAssembly), the
    client's in a headless browser too, `pilotCheck` with the copy that `sh pilot/copy.sh` makes; `apiCheck`.
