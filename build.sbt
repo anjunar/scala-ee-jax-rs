@@ -39,7 +39,9 @@ import com.jsuereth.sbtpgp.PgpKeys.gpgCommand
 import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
 
 lazy val scalaV      = "3.9.0"
-lazy val reflectionV = "1.0.0"
+// The family's Reflection 1.0.1 since 2026-12-08 (docs/release.md section 3), its snapshot until Reflection's release
+// commit; the same version as the plug-in in project/plugins.sbt.
+lazy val reflectionV = "1.0.1-SNAPSHOT"
 lazy val jsonV       = "1.0.0-SNAPSHOT"
 lazy val annotationV = "1.0.0-SNAPSHOT"
 

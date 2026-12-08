@@ -15,7 +15,7 @@ repository only, until the owner publishes the family to Maven Central together 
 
 ```scala
 // project/plugins.sbt
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.0")
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.1-SNAPSHOT")
 
 // build.sbt, a Scala.js or JVM project
 enablePlugins(ScalaEeReflectionPlugin)

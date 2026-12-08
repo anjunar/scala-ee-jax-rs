@@ -54,9 +54,12 @@ Portal, the Portal user token (`SONATYPE_CENTRAL_USERNAME` and `SONATYPE_CENTRAL
 ## 3. Before the release
 
 1. **Scala EE Reflection 1.0.1** (the owner's decision 3 of 2026-12-08). Reflection 1.0.1 is published together with
-   the family's 1.0.0. Shortly before that publication every member moves to it at once: here `reflectionV` in
-   `build.sbt` and the plug-in `sbt-scala-ee-reflection` in `project/plugins.sbt`, both `1.0.0` today, set to `1.0.1`;
-   then the checks of item 3 run again. Not before the family moves together.
+   the family's 1.0.0, and every member moves to it at once: here `reflectionV` in `build.sbt` and the plug-in
+   `sbt-scala-ee-reflection` in `project/plugins.sbt`; then the checks of item 3 run again. **Done on 2026-12-08
+   against the snapshot:** both name `1.0.1-SNAPSHOT` (Reflection `510ca35` in the local Ivy repository), the
+   checks of item 3 passed on it with the siblings republished on it (the client's in the headless browser too,
+   `pilotCheck` with the pilot copy), and `publishAllLocal` published the 22 rows again. Left for the release: once
+   Reflection's release commit sets 1.0.1, both drop `-SNAPSHOT` (no other change).
 2. **The siblings at 1.0.0 on Maven Central**, published by the owner with the rest of the family: Scala EE JSON
    (`jsonV`), the annotations (`annotationV`), Validation (`validationV`), Servlet (`servletV`), CDI (`cdiV` and the
    plug-in `sbt-scala-ee-cdi` in `project/plugins.sbt`) and the JSON Mapper, each set to `1.0.0` instead of the
