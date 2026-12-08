@@ -13,16 +13,22 @@ import com.anjunar.scalaee.servlet.Authentication
 /** RS4's server for servletCheck (docs/rs4/report.md): App's resources under `/api`, started with `SeBootstrap` on the
   * platform's engine on a free port. Prints `READY <port>` and serves until the end of standard input, which
   * servlet-tests/probe.mjs closes when it is done. The body limit is 64 KiB, so that 413 is cheap to reach.
+  *
+  * [[blocking]] is the platform's answer by default; the program linked to WebAssembly sets it, so that the
+  * deployment may block and `SeBootstrap` starts Node's engine with `ServerOptions.DirectStyle` (RS5, RS4's leftover).
   */
 object Main:
+  var blocking: Boolean = Blocking.possible
+
   private def d[T](using TypeToken[T]): ClassDescriptor[?] = Reflection.registry.resolve[T]
 
   def main(args: Array[String]): Unit =
-    val resources = Seq(d[Echo], d[Security], d[Wait], d[Streams], d[StreamsLater]) ++ (if Blocking.possible then Seq(d[Upload]) else Nil)
+    val resources = Seq(d[Echo], d[Security], d[Wait], d[Streams], d[StreamsLater]) ++ (if blocking then Seq(d[Upload]) else Nil)
     val deployment = RestApplication.builder
       .resources(resources*)
       .providers(d[NoSniff])
       .path("api")
+      .blocking(blocking)
       .deploy()
     if !deployment.isValid then
       System.err.println(deployment.problems.mkString("deployment problems: ", "; ", ""))

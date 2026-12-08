@@ -145,6 +145,26 @@ object Conformance {
     finally besideProcess.foreach(_.destroy())
   }
 
+  /** Builds `mainClass` as a native image with `--exact-reachability-metadata` and no metadata file, in `out`; returns
+    * the executable. RS5's addition, for servletCheck, whose server a probe starts rather than this object.
+    */
+  def nativeImage(jvmClasspath: Seq[File], mainClass: String, out: File, log: Logger, imageOptions: Seq[String] = Nil): File = {
+    IO.createDirectory(out)
+    val cp     = jvmClasspath.map(_.getAbsolutePath).mkString(java.io.File.pathSeparator)
+    val ni     = file(sys.props("java.home")) / "bin" / (if (scala.util.Properties.isWin) "native-image.cmd" else "native-image")
+    val exe    = out / "conformance-image"
+    val niArgs = out / "native-image.args"
+    IO.write(niArgs, (Seq("--exact-reachability-metadata", "--no-fallback") ++ imageOptions ++ Seq("-cp", cp, mainClass, "-o", exe.getAbsolutePath))
+      .map(a => "\"" + a.replace("\\", "\\\\") + "\"").mkString("\n"))
+    val t0 = System.nanoTime()
+    val buildOut = new StringBuilder
+    val code = Process(Seq(ni.getAbsolutePath, "@" + niArgs.getAbsolutePath), out).!(ProcessLogger(l => buildOut ++= l ++= "\n", l => buildOut ++= l ++= "\n"))
+    IO.write(out / "native-image-build.txt", buildOut.toString, UTF_8)
+    log.info(s"[conformance] native-image build: exit $code, ${(System.nanoTime() - t0) / 1000000} ms")
+    if (code != 0) sys.error(s"conformance: native-image failed; see ${out / "native-image-build.txt"}")
+    if (scala.util.Properties.isWin) file(exe.getAbsolutePath + ".exe") else exe
+  }
+
   private def runAll(jvmClasspath: Seq[File], mainClass: String, js: Seq[(String, File)], nativeImage: Boolean, golden: File, out: File, log: Logger,
                      title: String, extra: Seq[(String, Seq[String])], imageOptions: Seq[String]): Unit = {
     val update  = sys.env.get("SCALA_EE_UPDATE_GOLDEN").exists(_.nonEmpty)
@@ -156,18 +176,7 @@ object Conformance {
     runs += "jvm" -> exec("jvm", Seq(javaExe.getAbsolutePath, "@" + argFile.getAbsolutePath), out, log)
     for ((label, main) <- js) runs += label -> exec(label, Seq("node", main.getAbsolutePath), out, log)
     if (nativeImage) {
-      val ni  = file(sys.props("java.home")) / "bin" / (if (scala.util.Properties.isWin) "native-image.cmd" else "native-image")
-      val exe = out / "conformance-image"
-      val niArgs = out / "native-image.args"
-      IO.write(niArgs, (Seq("--exact-reachability-metadata", "--no-fallback") ++ imageOptions ++ Seq("-cp", cp, mainClass, "-o", exe.getAbsolutePath))
-        .map(a => "\"" + a.replace("\\", "\\\\") + "\"").mkString("\n"))
-      val t0 = System.nanoTime()
-      val buildOut = new StringBuilder
-      val code = Process(Seq(ni.getAbsolutePath, "@" + niArgs.getAbsolutePath), out).!(ProcessLogger(l => buildOut ++= l ++= "\n", l => buildOut ++= l ++= "\n"))
-      IO.write(out / "native-image-build.txt", buildOut.toString, UTF_8)
-      log.info(s"[conformance] native-image build: exit $code, ${(System.nanoTime() - t0) / 1000000} ms")
-      if (code != 0) sys.error(s"conformance: native-image failed; see ${out / "native-image-build.txt"}")
-      val binary = if (scala.util.Properties.isWin) file(exe.getAbsolutePath + ".exe") else exe
+      val binary = this.nativeImage(jvmClasspath, mainClass, out, log, imageOptions)
       runs += "native-image" -> exec("native-image", Seq(binary.getAbsolutePath), out, log)
     }
     for ((label, command) <- extra) runs += label -> exec(label, command, out, log)

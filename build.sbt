@@ -240,6 +240,20 @@ lazy val servletTests = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
   .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true, scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.CommonJSModule))))
 
+// RS5 (RS4's leftover): the same server linked to WebAssembly with JSPI, told it may block, so that SeBootstrap starts
+// Node's engine with ServerOptions.DirectStyle and the adapter's `block` and the upload run.
+lazy val servletTestsWasm = project
+  .in(file("servlet-tests-wasm"))
+  .dependsOn(servletTests.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-servlet-tests-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.servlet.WasmMain"),
+    wasmLinking
+  )
+
 
 // RS4 (12.3): the CDI module, on CDI's API from the local Ivy repository until the family is on Maven Central. The client
 // proxies of the request-scoped context beans are generated here, so that an application registers no shapes of its own.
@@ -427,7 +441,7 @@ lazy val bench = projectMatrix
 
 lazy val benchFiles = taskKey[Unit]("RS4: writes the bench server's JVM argument file and links its JavaScript, for rs0's exp6-bench (target/bench).")
 
-lazy val servletCheck = taskKey[Unit]("RS4: the REST servlet behind SeBootstrap on the JVM's engine and on Node's, probed over sockets, compared with servlet-tests/golden/.")
+lazy val servletCheck = taskKey[Unit]("RS4: the REST servlet behind SeBootstrap on the JVM's engine (HotSpot, a native image) and on Node's (JavaScript, WebAssembly with DirectStyle), probed over sockets, compared with servlet-tests/golden/.")
 
 lazy val serverCheck = taskKey[Unit]("The server's conformance program on HotSpot, as a native image and on Node.js (JavaScript, WebAssembly), compared with server-tests/golden/.")
 
@@ -437,7 +451,7 @@ lazy val product = Seq(api, common, client, server, json, jsonMapper, validation
 
 lazy val root = project
   .in(file("."))
-  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ cdiTests.projectRefs ++ testkitTests.projectRefs ++ mapperTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm, cdiTestsWasm, testkitTestsWasm, mapperTestsWasm))*)
+  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ cdiTests.projectRefs ++ testkitTests.projectRefs ++ mapperTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm, servletTestsWasm, cdiTestsWasm, testkitTestsWasm, mapperTestsWasm))*)
   .settings(
     // Not the server module's name: sbt 2 derives the output directory from it.
     name := "scala-ee-jax-rs-root",
@@ -449,15 +463,21 @@ lazy val root = project
       val jvmCp  = (servletTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
       val _      = (servletTests.js(scalaV) / Compile / fastLinkJS).value
       val jsDir  = (servletTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (servletTestsWasm / Compile / fastLinkJS).value
+      val wasmDir = (servletTestsWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
       val golden = base / "servlet-tests" / "golden"
       val out    = base / "target" / "conformance" / "servlet"
       IO.createDirectory(out)
       val javaExe = (file(sys.props("java.home")) / "bin" / "java").getAbsolutePath
       val probe = (base / "servlet-tests" / "probe.mjs").getAbsolutePath
+      val mainClass = "com.anjunar.scalaee.rs.tests.servlet.Main"
+      // RS5: the JVM's server as a native image without metadata, unless SCALA_EE_SKIP_NATIVE_IMAGE is set.
+      val image = if (sys.env.contains("SCALA_EE_SKIP_NATIVE_IMAGE")) None else Some(Conformance.nativeImage(jvmCp, mainClass, out, log))
       val hosts = Seq(
-        "jvm"           -> Seq(javaExe, "-cp", jvmCp.mkString(java.io.File.pathSeparator), "com.anjunar.scalaee.rs.tests.servlet.Main"),
-        "js-javascript" -> Seq("node", (jsDir / "main.js").getAbsolutePath)
-      )
+        "jvm"           -> Seq(javaExe, "-cp", jvmCp.mkString(java.io.File.pathSeparator), mainClass),
+        "js-javascript" -> Seq("node", (jsDir / "main.js").getAbsolutePath),
+        "js-wasm"       -> Seq("node", (wasmDir / "main.mjs").getAbsolutePath)
+      ) ++ image.map(exe => "native-image" -> Seq(exe.getAbsolutePath))
       val update = sys.env.contains("SCALA_EE_UPDATE_GOLDEN")
       val failed = hosts.flatMap { case (host, command) =>
         val err    = new StringBuilder
