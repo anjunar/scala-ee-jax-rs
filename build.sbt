@@ -296,9 +296,6 @@ lazy val clientCdi = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV))
   .jsPlatform(scalaVersions = Seq(scalaV))
 
-/** CDI's container on the compile class path: Scala.js links Compile's class path (XR-RS2, second point). */
-lazy val cdiRuntimeInCompile = libraryDependencies ~= (_.map(m => if (m.name == "scala-ee-cdi-runtime") m.withConfigurations(None) else m))
-
 // RS4's CDI conformance (cdiCheck): an application of CDI's through Servlet's test kit and its CDI integration, on HotSpot,
 // a native image without metadata and Node.js (JavaScript, WebAssembly), compared with cdi-tests/golden/. Not published.
 lazy val cdiTests = projectMatrix
@@ -311,7 +308,6 @@ lazy val cdiTests = projectMatrix
     notPublished,
     reflectionScope     := ReflectionScope.All,
     cdiApplication      := true,
-    cdiRuntimeInCompile,
     cdiProxyShapes      := Seq(Seq("com.anjunar.scalaee.rs.tests.cdi.Work")),
     libraryDependencies ++= Seq("com.anjunar" %% "scala-ee-servlet-cdi" % servletV, "com.anjunar" %% "scala-ee-servlet-testkit" % servletV),
     Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.cdi.Main")
@@ -441,6 +437,65 @@ lazy val bench = projectMatrix
   ))
 
 lazy val benchFiles = taskKey[Unit]("RS4: writes the bench server's JVM argument file and links its JavaScript, for rs0's exp6-bench (target/bench).")
+
+// RS6, CL2's comparison of proxies with RESTEasy's (18.3): the client's traits called on HotSpot against
+// spikes/resteasy-compare/client-record.mjs, as that spike's rc.client.ClientCompare calls RESTEasy's proxies over the
+// same interfaces. Not published, not in the aggregate.
+lazy val clientCompare = project
+  .in(file("spikes/client-compare"))
+  .dependsOn(jsonMapper.jvm(scalaV))
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-client-compare",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.compare.ClientCompare"),
+    run / fork          := true
+  )
+
+// RS6, B-RS9 on WebAssembly: bench's client program alone (Brs9), so that the servlet is not linked.
+lazy val benchWasm = project
+  .in(file("bench-wasm"))
+  .dependsOn(bench.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-bench-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.bench.Brs9"),
+    wasmLinking
+  )
+
+// RS6, B-RS6 and B-RS8 (15.2), RS0's size programs on the product: Scala.js programs a step apart, linked as a
+// production bundle (fullLinkJS with the optimized semantics and the minifier; Closure off, as by default since
+// Scala.js 1.21). bench/size/serverFirst and serverApp hold the application's resource classes as
+// server-tests/gen-app.mjs writes them. Not published, not in the aggregate; sizeReport links and weighs them.
+def sizeProject(id: String, deps: ClasspathDep[ProjectReference]*): Project =
+  Project("size" + id.capitalize, file("bench") / "size" / id)
+    .dependsOn(deps*)
+    .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+    .settings(
+      name := s"scala-ee-jax-rs-size-$id",
+      notPublished,
+      reflectionScope := ReflectionScope.Annotated,
+      scriptLinking,
+      Compile / fullLinkJS / scalaJSLinkerConfig ~= (_.withSemantics(_.optimized).withMinify(true)),
+      libraryDependencies += "com.anjunar" %% "scala-ee-reflection-api" % reflectionV
+    )
+
+lazy val sizeBaseline    = sizeProject("baseline")
+lazy val sizeJson        = sizeProject("json", client.js(scalaV), json.js(scalaV))
+lazy val sizeMapper      = sizeProject("mapper", jsonMapper.js(scalaV))
+lazy val sizeTrait       = sizeProject("trait", jsonMapper.js(scalaV))
+lazy val sizeMethod      = sizeProject("method", jsonMapper.js(scalaV))
+lazy val sizeServerNone  = sizeProject("serverNone", server.js(scalaV))
+lazy val sizeServerOne   = sizeProject("serverOne", server.js(scalaV))
+lazy val sizeServerFirst = sizeProject("serverFirst", server.js(scalaV))
+lazy val sizeServerApp   = sizeProject("serverApp", server.js(scalaV))
+lazy val sizeServerMapper     = sizeProject("serverMapper", jsonMapper.js(scalaV))
+lazy val sizeServerNoneMapper = sizeProject("serverNoneMapper", server.js(scalaV), jsonMapper.js(scalaV))
+
+lazy val sizeReport = taskKey[Unit]("RS6: B-RS6 and B-RS8, the programs of bench/size linked with fullLinkJS, raw and gzip, written to target/bench/size.txt.")
 
 lazy val servletCheck = taskKey[Unit]("RS4: the REST servlet behind SeBootstrap on the JVM's engine (HotSpot, a native image) and on Node's (JavaScript, WebAssembly with DirectStyle), probed over sockets, compared with servlet-tests/golden/; and server-tests replayed through the servlet on four hosts, its differences from the floor compared with servlet-tests/golden/replay.log.")
 
@@ -602,6 +657,68 @@ lazy val root = project
         streams.value.log,
         title = "Scala EE JAX-RS RS5: the mapper's glue, validation, the client's half, the invoker and links on the test kit, on four hosts, compared with mapper-tests/golden/"
       )
+    },
+    sizeReport := Def.uncached {
+      val linked = Seq(
+        "baseline"    -> (sizeBaseline / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "json"        -> (sizeJson / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "mapper"      -> (sizeMapper / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "trait"       -> (sizeTrait / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "method"      -> (sizeMethod / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "serverNone"  -> (sizeServerNone / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "serverOne"   -> (sizeServerOne / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "serverFirst" -> (sizeServerFirst / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "serverApp"   -> (sizeServerApp / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "serverMapper"     -> (sizeServerMapper / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "serverNoneMapper" -> (sizeServerNoneMapper / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      )
+      val _ = Seq(
+        (sizeBaseline / Compile / fullLinkJS).value, (sizeJson / Compile / fullLinkJS).value, (sizeMapper / Compile / fullLinkJS).value,
+        (sizeTrait / Compile / fullLinkJS).value, (sizeMethod / Compile / fullLinkJS).value, (sizeServerNone / Compile / fullLinkJS).value,
+        (sizeServerOne / Compile / fullLinkJS).value, (sizeServerFirst / Compile / fullLinkJS).value, (sizeServerApp / Compile / fullLinkJS).value,
+        (sizeServerMapper / Compile / fullLinkJS).value, (sizeServerNoneMapper / Compile / fullLinkJS).value
+      )
+      def gzip(f: File): Long = {
+        val bytes = new java.io.ByteArrayOutputStream
+        val z     = new java.util.zip.GZIPOutputStream(bytes)
+        z.write(IO.readBytes(f))
+        z.close()
+        bytes.size.toLong
+      }
+      val size = linked.map { case (id, dir) => id -> ((dir / "main.js").length, gzip(dir / "main.js")) }.toMap
+      // Written with a dot whatever the build's locale.
+      def kib(bytes: Double): String = "%.1f".formatLocal(java.util.Locale.ROOT, bytes / 1024.0)
+      def kib2(bytes: Double): String = "%.2f".formatLocal(java.util.Locale.ROOT, bytes / 1024.0)
+      def row(id: String, label: String, before: String): String = {
+        val (raw, gz) = size(id)
+        val step = if (before.isEmpty) "" else s" (+${kib(gz - size(before)._2)})"
+        f"$label%-46s ${kib(raw)}%9s KiB raw ${kib(gz)}%8s KiB gzip$step"
+      }
+      def gz(id: String): Long = size(id)._2
+      val lines = Seq(
+        "B-RS8: the client in a browser program, fullLinkJS, gzip (java.util.zip, default level)",
+        row("baseline", "baseline: a line and a Future", ""),
+        row("json", "the fluent API with the JSON tree", "baseline"),
+        row("mapper", "+ the mapper with permitAll, one entity", "json"),
+        row("trait", "+ one @RestClient trait with one method", "mapper"),
+        row("method", "+ a second method", "trait"),
+        "",
+        "B-RS6: the server's runtime in a Scala.js program, fullLinkJS, gzip",
+        row("baseline", "baseline: a line and a Future", ""),
+        row("serverNone", "the runtime, no resource class", "baseline"),
+        row("serverOne", "+ one class with one method", "serverNone"),
+        row("serverFirst", "117 classes, one method each", "serverNone"),
+        row("serverApp", "117 classes, 486 methods", "serverFirst"),
+        row("serverMapper", "the mapper alone, write and read", "baseline"),
+        row("serverNoneMapper", "the runtime beside the mapper", "serverMapper"),
+        s"per resource class with its first method ((first - none) / 117): ${kib2((gz("serverFirst") - gz("serverNone")) / 117.0)} KiB gzip",
+        s"per further resource method ((app - first) / 369): ${kib2((gz("serverApp") - gz("serverFirst")) / 369.0)} KiB gzip",
+        s"the runtime's own share beside the mapper (noneMapper - mapper): ${kib(gz("serverNoneMapper") - gz("serverMapper"))} KiB gzip",
+        s"the application's 117 classes and 486 methods (app - none): ${kib(gz("serverApp") - gz("serverNone"))} KiB gzip"
+      )
+      val out = (ThisBuild / baseDirectory).value / "target" / "bench" / "size.txt"
+      IO.write(out, lines.mkString("", "\n", "\n"))
+      lines.foreach(l => streams.value.log.info("[size] " + l))
     },
     benchFiles := Def.uncached {
       val conv  = fileConverter.value

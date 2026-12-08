@@ -50,6 +50,15 @@ trait EchoApi:
   @POST @Path("/echo") @Consumes("text/plain;charset=UTF-8, application/json") @Produces("application/json, text/plain")
   def listed(body: String): Future[Json]
 
+  @POST @Path("/echo") @Consumes("text/plain") @Produces("application/json")
+  def matrix(@MatrixParam color: String, @MatrixParam size: Seq[String], body: String): Future[Json]
+
+/** A cookie on a trait (11.3): one `Cookie` header where the program may set it; a problem in a browser. */
+@RestClient @Path("/service")
+trait CookieApi:
+  @GET @Path("/echo") @Produces("application/json")
+  def echo(@CookieParam session: String, @CookieParam theme: Option[String]): Future[Json]
+
 /** Every problem of 11.3 that does not depend on the platform. */
 @RestClient @Path("/service/wrong")
 trait WrongApi:
@@ -61,6 +70,9 @@ trait WrongApi:
   @GET def unconvertible(@QueryParam post: BlogPost): Future[String]
   @GET @Produces("application/xml") def unreadable(): Future[BlogPost]
   @POST def formAndEntity(@FormParam name: String, body: String): Future[Unit]
+  @GET def bean(@BeanParam post: BlogPost): Future[String]
+  @GET def context(@com.anjunar.scalaee.rs.core.Context uri: com.anjunar.scalaee.rs.core.UriInfo): Future[String]
+  @GET def suspended(@com.anjunar.scalaee.rs.container.Suspended response: com.anjunar.scalaee.rs.container.AsyncResponse): Future[Unit]
 
 /** A result that is not a `Future`: where the platform can wait. */
 @RestClient @Path("/service/posts")

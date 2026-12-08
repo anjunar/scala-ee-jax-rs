@@ -1,0 +1,8 @@
+processors 28, affinity 0xFFFF; java D:\Development\graalvm-25.3.4.1+1.1\bin\java.exe; node v26.4.0
+08:30:31 1 B-RS1, B-RS2, B-RS7: bench/b-rs.ps1
+08:39:46 2 B-RS3, B-RS5: server-tests/bench.mjs
+08:40:49 3 B-RS4: bench rs4-mixed, 3 processes per target
+08:45:13 4 B-RS9: brs9
+08:45:20 done
+A process that is not this project's, find (started 05:49), used about one logical processor throughout the run.
+HotSpot's lines of b-rs9.txt had their micro sign written in the console's code page; it is put back as µ.

@@ -1,0 +1,36 @@
+== HotSpot 1
+rs4-mixed on HotSpot: reference without 1046.4 ns; with over without, alone 1.00 (1.00 to 1.00), mixed 1.00 (1.00 to 1.01); bytes per request 7816 without, 7816 with, 7296 through the counterparts; rounds 9 of 2 x 500 ms
+
+== HotSpot 2
+rs4-mixed on HotSpot: reference without 1059.3 ns; with over without, alone 1.00 (0.99 to 1.00), mixed 1.00 (0.99 to 1.00); bytes per request 7816 without, 7816 with, 7296 through the counterparts; rounds 9 of 2 x 500 ms
+
+== HotSpot 3
+rs4-mixed on HotSpot: reference without 1062.7 ns; with over without, alone 1.00 (0.99 to 1.00), mixed 1.00 (1.00 to 1.00); bytes per request 7816 without, 7816 with, 7296 through the counterparts; rounds 9 of 2 x 500 ms
+
+== native image 1
+rs4-mixed on a native image: reference without 2090.5 ns; with over without, alone 1.00 (0.99 to 1.01), mixed 1.00 (0.99 to 1.01); bytes per request 8480 without, 8480 with, 7976 through the counterparts; rounds 9 of 2 x 500 ms
+
+== native image 2
+rs4-mixed on a native image: reference without 2039.2 ns; with over without, alone 1.00 (0.98 to 1.01), mixed 1.00 (0.99 to 1.00); bytes per request 8480 without, 8480 with, 7976 through the counterparts; rounds 9 of 2 x 500 ms
+
+== native image 3
+rs4-mixed on a native image: reference without 2095.6 ns; with over without, alone 1.00 (1.00 to 1.01), mixed 1.01 (0.99 to 1.01); bytes per request 8480 without, 8480 with, 7976 through the counterparts; rounds 9 of 2 x 500 ms
+
+== JavaScript 1
+rs4-mixed on Node.js: reference without 5717.4 ns; with over without, alone 1.00 (0.98 to 1.01), mixed 1.00 (0.99 to 1.01); bytes per request not counted; rounds 9 of 2 x 500 ms
+
+== JavaScript 2
+rs4-mixed on Node.js: reference without 5667.9 ns; with over without, alone 1.00 (0.99 to 1.00), mixed 1.00 (0.99 to 1.01); bytes per request not counted; rounds 9 of 2 x 500 ms
+
+== JavaScript 3
+rs4-mixed on Node.js: reference without 5619.2 ns; with over without, alone 1.00 (0.98 to 1.00), mixed 1.00 (0.99 to 1.01); bytes per request not counted; rounds 9 of 2 x 500 ms
+
+== WebAssembly 1
+rs4-mixed on Node.js: reference without 9490.3 ns; with over without, alone 1.00 (0.99 to 1.01), mixed 1.01 (0.98 to 1.01); bytes per request not counted; rounds 9 of 2 x 500 ms
+
+== WebAssembly 2
+rs4-mixed on Node.js: reference without 9543.1 ns; with over without, alone 1.00 (0.99 to 1.01), mixed 1.00 (0.98 to 1.00); bytes per request not counted; rounds 9 of 2 x 500 ms
+
+== WebAssembly 3
+rs4-mixed on Node.js: reference without 9436.8 ns; with over without, alone 1.00 (0.99 to 1.02), mixed 1.00 (0.98 to 1.02); bytes per request not counted; rounds 9 of 2 x 500 ms
+

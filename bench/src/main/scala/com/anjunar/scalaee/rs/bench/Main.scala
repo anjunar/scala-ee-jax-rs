@@ -47,8 +47,9 @@ object Main:
   def main(args: Array[String]): Unit =
     Platform.arguments(args) match
       case Seq("serve", kind @ ("rest" | "bare")) => serve(kind)
+      case Seq("brs9", rest*)                     => Brs9.run(rest)
       case other =>
-        System.err.println(s"usage: serve rest|bare (given: ${other.mkString(" ")})")
+        System.err.println(s"usage: serve rest|bare, or brs9 <label> (given: ${other.mkString(" ")})")
         Platform.exit(2)
 
   def deployment(kind: String, stop: () => Unit): DeploymentInfo =

@@ -1,0 +1,56 @@
+CL2's comparison of proxies (docs/rs6/report.md 2.2), 2026-12-08, on this machine (environment.txt).
+
+  cd spikes/resteasy-compare
+  node client-record.mjs 47820 target                        # the recording server, left running
+  sbt --server "clientCompare/run http://127.0.0.1:47820"     # from the repository's root: this project's proxies
+  $env:COURSIER_MODE = "offline"; sbt -batch "client/run http://127.0.0.1:47820" shutdown   # RESTEasy 7.0.5.Final's
+  node client-compare.mjs target/client-resteasy.log target/client-ours.log
+
+What RESTEasy's run printed besides the calls (its proxy builder refuses two traits this project's proxies take):
+  MoreApi without a default: RuntimeException: RESTEASY004590: You must define a @Consumes type on your client method or interface, or supply a default
+  CommaApi: IllegalArgumentException: RESTEASY003340: Failure parsing MediaType string: application/json, text/plain
+
+The comparison:
+  same     read: GET /service/posts/1
+  kept     read, a space and a slash
+             target: RESTEasy / ours: /service/posts/a%20b/c / /service/posts/a%20b%2Fc
+             why:      DR-32: a path parameter is one segment, every character outside RFC 3986's unreserved ones encoded; RESTEasy's proxies resolve the template with encodeSlashInPath only for @Encoded, and leave sub-delimiters, ":" and "@", so a "/" splits the value and a ";" starts matrix parameters
+  same     read, beyond ASCII: GET /service/posts/%C3%A4%E2%82%AC
+  kept     read, sub-delimiters
+             target: RESTEasy / ours: /service/posts/a+b:c@d!$&'()*,;= / /service/posts/a%2Bb%3Ac%40d%21%24%26%27%28%29%2A%2C%3B%3D
+             why:      DR-32: a path parameter is one segment, every character outside RFC 3986's unreserved ones encoded; RESTEasy's proxies resolve the template with encodeSlashInPath only for @Encoded, and leave sub-delimiters, ":" and "@", so a "/" splits the value and a ";" starts matrix parameters
+  same     list: GET /service/posts?limit=2&tag=scala
+  same     list, None: GET /service/posts?limit=1
+  same     update: PUT /service/posts/3
+  same     delete: DELETE /service/posts/1
+  same     raw: GET /service/posts/9
+  kept     echo
+             target: RESTEasy / ours: /service/echo?q=a&q=b+c / /service/echo?q=a&q=b%20c
+             why:      DR-33: a query value's space is %20 and "?" is encoded; RESTEasy writes "+" and leaves "?"; a server reads both alike
+  kept     echo, query characters
+             target: RESTEasy / ours: /service/echo?q=a%2Bb%26c%3Dd&q=%C3%A9%2F?%23&q= / /service/echo?q=a%2Bb%26c%3Dd&q=%C3%A9%2F%3F%23&q=
+             why:      DR-33: a query value's space is %20 and "?" is encoded; RESTEasy writes "+" and leaves "?"; a server reads both alike
+  same     slow: GET /service/slow?ms=5
+  kept     form
+             body: RESTEasy / ours: name=Ada+L&tag=x&tag=y&note=n%3D1 / name=Ada%20L&tag=x&tag=y&note=n%3D1
+             why:      DR-34: a form value's space is %20 where RESTEasy writes "+"; application/x-www-form-urlencoded reads both as a space
+  same     form, None and nothing: POST /service/echo
+  same     listed: POST /service/echo
+  same     two variables: GET /service/more/x%20y/7
+  same     no media types: GET /service/more/bare
+  same     an entity without @Consumes: POST /service/more/json
+  same     bytes: POST /service/more/bytes
+  same     repeated headers: GET /service/more/headers
+  kept     cookies
+             header cookie: RESTEasy / ours: session=s1 | theme=dark / session=s1; theme=dark
+             why:      DR-35: the cookies go in one Cookie header, joined by "; " (RFC 6265 5.4); RESTEasy sends one header per cookie
+  same     cookies, None: GET /service/more/cookies
+  same     matrix: GET /service/more/matrix;color=red;size=s;size=m%20l
+  same     matrix after a variable: GET /service/more/7/matrix;color=blue
+  same     patch: PATCH /service/more/patch
+  same     head: HEAD /service/more/head
+  same     options: OPTIONS /service/more/options
+  same     media types of the trait: POST /service/class
+  the engine's own headers, RESTEasy (Apache HttpClient): connection: Keep-Alive; content-length: <n>; host: 127.0.0.1:47820; user-agent: Apache-HttpClient/4.5.14 (Java/25.0.4.1)
+  the engine's own headers, ours (the JDK's HttpClient): content-length: <n>; host: 127.0.0.1:47820; user-agent: Java-http-client/25.0.4.1
+22 same, 6 kept differences, 0 unexplained, 0 stale

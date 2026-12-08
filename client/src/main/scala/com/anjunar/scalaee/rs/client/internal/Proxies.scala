@@ -21,7 +21,7 @@ object ClientTypes:
   val CancellationSym: SymbolId = sym[Cancellation]
 
 enum ArgumentKind:
-  case Path, Query, Header, Form, Entity, Cancel
+  case Path, Query, Matrix, Header, Cookie, Form, Entity, Cancel
 
 /** A parameter of a trait's method: where its value goes; for the entity, the annotations its writer is given: the
   * parameter's, then the method's, so that a method's `@UseView` applies to an entity that names none (11.6).
@@ -53,7 +53,9 @@ final class MethodPlan(
     val client                      = target.client
     val path                        = mutable.Map.empty[String, String]
     val query                       = mutable.ArrayBuffer.empty[(String, String)]
+    val matrix                      = mutable.ArrayBuffer.empty[(String, String)]
     val headers                     = mutable.ArrayBuffer.empty[(String, String)]
+    val cookies                     = mutable.ArrayBuffer.empty[(String, String)]
     val form                        = mutable.ArrayBuffer.empty[(String, String)]
     var entity: Entity | Null       = null
     var cancel: Cancellation | Null = null
@@ -65,7 +67,9 @@ final class MethodPlan(
       a.kind match
         case ArgumentKind.Path   => path(a.name) = Convert.toStrings(v).headOption.getOrElse("")
         case ArgumentKind.Query  => Convert.toStrings(v).foreach(s => query += a.name -> s)
+        case ArgumentKind.Matrix => Convert.toStrings(v).foreach(s => matrix += a.name -> s)
         case ArgumentKind.Header => Convert.toStrings(v).foreach(s => headers += a.name -> s)
+        case ArgumentKind.Cookie => Convert.toStrings(v).foreach(s => cookies += a.name -> Proxies.cookieValue(a.name, s))
         case ArgumentKind.Form =>
           hasForm = true
           Convert.toStrings(v).foreach(s => form += a.name -> s)
@@ -73,14 +77,30 @@ final class MethodPlan(
         case ArgumentKind.Cancel => cancel = v.asInstanceOf[Cancellation]
       i += 1
     if hasForm then entity = new Entity(Form(form.toVector), Proxies.FormType, MediaType.APPLICATION_FORM_TYPE)
-    val builder = client.target(target.uri.stripSuffix("/") + template.expand(path.toMap)).withQuery(target.query ++ query).request(accept*)
+    // Matrix parameters belong to the path's last segment (UriBuilder.matrixParam), each part percent-encoded.
+    val segments = template.expand(path.toMap) + matrix.map((n, v) => ";" + Uris.encode(n) + "=" + Uris.encode(v)).mkString
+    val builder  = client.target(target.uri.stripSuffix("/") + segments).withQuery(target.query ++ query).request(accept*)
     headers.foreach((n, v) => builder.header(n, v))
+    // One Cookie header with every pair (RFC 6265 5.4).
+    if cookies.nonEmpty then builder.header("Cookie", cookies.map((n, v) => n + "=" + v).mkString("; "))
     if cancel != null then builder.cancellation(cancel.nn)
     val future = builder.callFor(verb, entity, result, annotations)
     if waits then future else client.engine.await(future)
 
 object Proxies:
   val FormType: Type = summon[TypeToken[Form]].tpe
+
+  /** A cookie's value as RFC 6265 4.1.1 lets a `Cookie` header carry it: printable ASCII without a space, `"`, `,`, `;`
+    * or `\`, so that a value cannot add a cookie. Any other is refused, as a header value with a line break is (14).
+    */
+  def cookieValue(name: String, value: String): String =
+    var i = 0
+    while i < value.length do
+      val c = value.charAt(i)
+      if c < 0x21 || c > 0x7e || c == '"' || c == ',' || c == ';' || c == '\\' then
+        throw new IllegalArgumentException(s"the cookie '$name' has a value a Cookie header cannot carry: '$value'")
+      i += 1
+    value
 
   /** The plans of a trait, or its problems (11.3). */
   def plans(descriptor: ClassDescriptor[?], client: Client): Either[Vector[String], Map[String, MethodPlan]] =
@@ -115,14 +135,26 @@ object Proxies:
             def converted(kind: ArgumentKind, name: String): ArgumentPlan =
               if !Convert.supports(p.tpe) then problems += s"$where: the parameter '${p.name}' of type ${p.tpe.show} has no conversion to a string"
               new ArgumentPlan(kind, name, p.tpe)
+            // A parameter a client trait cannot fill: a problem, and an inert plan, since the trait gets no proxy.
+            def refused(what: String): ArgumentPlan =
+              problems += s"$where: the parameter '${p.name}' carries $what, which a client trait does not take"
+              new ArgumentPlan(ArgumentKind.Cancel, p.name, p.tpe)
             annotations.flatMap(_.instance).collectFirst {
-              case a: PathParam  => converted(ArgumentKind.Path, named(a.value))
-              case a: QueryParam => converted(ArgumentKind.Query, named(a.value))
-              case a: FormParam  => converted(ArgumentKind.Form, named(a.value))
+              case a: PathParam   => converted(ArgumentKind.Path, named(a.value))
+              case a: QueryParam  => converted(ArgumentKind.Query, named(a.value))
+              case a: MatrixParam => converted(ArgumentKind.Matrix, named(a.value))
+              case a: FormParam   => converted(ArgumentKind.Form, named(a.value))
               case a: HeaderParam =>
                 if client.engine.forbidsHeaders && Headers.isForbidden(named(a.value)) then
                   problems += s"$where: the header '${named(a.value)}' cannot be set in a browser"
                 converted(ArgumentKind.Header, named(a.value))
+              case a: CookieParam =>
+                if client.engine.forbidsHeaders && Headers.isForbidden("Cookie") then
+                  problems += s"$where: the cookie '${named(a.value)}' cannot be set in a browser, whose cookies are its own"
+                converted(ArgumentKind.Cookie, named(a.value))
+              case _: BeanParam          => refused("@BeanParam")
+              case _: core.Context       => refused("@Context")
+              case _: container.Suspended => refused("@Suspended")
             }.getOrElse {
               if Types.is(p.tpe, ClientTypes.CancellationSym) then new ArgumentPlan(ArgumentKind.Cancel, p.name, p.tpe)
               else

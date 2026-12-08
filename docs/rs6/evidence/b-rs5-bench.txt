@@ -1,0 +1,13 @@
+B-RS5: the deployment of the application's 117 resource classes and 486 resource methods (server-tests/app) by the runtime, ms
+7 processes per target and phase; cold = the phase's first run in the process, median (min to max); warm = median over the processes of each process's median of n runs
+phases: registry = Reflection's registry at its first access and the resource classes' descriptors through annotatedWith[Path], as RS0's;
+        deployment = RestApplication.builder(registry).resources(the 117 classes).deploy(): the model with 9.4's checks, the plans, section 6's checks and tree, the report
+java: java version "25.0.4.1" 2026-08-18 LTS; node: v26.4.0; Intel(R) Core(TM) i7-14700KF, 28 logical processors; win32 10.0.26200
+
+target        phase           cold ms   (min to max)        warm ms
+HotSpot       registry         16.88   (16.09 to 17.31)         -
+HotSpot       deployment      340.30   (335.17 to 351.66)     8.802
+native image  registry          0.12   (0.12 to 0.13)          -
+native image  deployment       13.24   (12.97 to 13.92)     7.519
+Node.js       registry          1.99   (1.90 to 2.02)          -
+Node.js       deployment      140.21   (115.50 to 158.86)    32.988

@@ -1,9 +1,12 @@
-WrongApi: 8 problem(s)
+WrongApi: 11 problem(s)
+  WrongApi.bean: the parameter 'post' carries @BeanParam, which a client trait does not take
   WrongApi.both: more than one HTTP method (GET, POST)
+  WrongApi.context: the parameter 'uri' carries @Context, which a client trait does not take
   WrongApi.entities: more than one entity parameter
   WrongApi.formAndEntity: an entity parameter beside form parameters
   WrongApi.nothing: an abstract method without an HTTP method
   WrongApi.parameter: the path parameter 'id' has no variable in /service/wrong
+  WrongApi.suspended: the parameter 'response' carries @Suspended, which a client trait does not take
   WrongApi.unconvertible: the parameter 'post' of type BlogPost has no conversion to a string
   WrongApi.unreadable: no registered provider reads BlogPost from 'application/xml'
   WrongApi.variable: the template's variable 'id' has no parameter

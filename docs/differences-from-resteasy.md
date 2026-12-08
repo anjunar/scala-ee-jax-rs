@@ -10,19 +10,21 @@ State: 2026-12-08, phases RS0 to RS6 built, the server's API not yet frozen (RS7
 `1.0.0-SNAPSHOT` in the local Ivy repository. "RESTEasy" means RESTEasy 7.0.5.Final, which implements Jakarta REST 4.0
 as this project follows it (2.1).
 
-**How the differences were found.** Three corpora send the same requests to both sides and fail on any difference that
-is not listed with its reason (18.3), so this document's list of behavior is complete for what they send:
+**How the differences were found.** Three corpora send the same requests to both servers, and a fourth the same calls
+through both clients' proxies; each fails on any difference that is not listed with its reason (18.3), so this
+document's list of behavior is complete for what they send:
 
 | Corpus | What it sends | Alike | Kept differences | Where |
 |---|---|---|---|---|
 | Experiment 5 (RS0) | Matching: the specification's examples, edge cases and one request per resource method of the application (486), 2103 requests | 2038 | 65: the five of section 4.2 and the ties of DR-3 | `docs/rs0/exp5.md` 4, `rs0/exp5/compare.mjs` |
 | RS2's corpus | Providers, filters, interceptors, mappers, variants, preconditions, the response builder: 78 requests | 66 | 12 | `docs/rs2/report.md` 4, `spikes/resteasy-compare/server-compare.mjs` |
 | RS6's corpus | Resources, negotiation, parameters, the constructor, results, exceptions, bodies, `AsyncResponse`, streams, a reader's exceptions: 114 requests | 68 | 46, by 14 reasons | `docs/rs6/report.md` 2, the same script |
+| CL2's calls (RS6) | The client's proxies: paths, queries, forms, headers, cookies, matrix parameters, entities, media types, every method: 28 calls through the same traits, to one recording server | 22 | 6, by 4 reasons | `docs/rs6/report.md` 2.2, `spikes/resteasy-compare/client-compare.mjs` |
 
-RESTEasy runs there on its mock dispatcher, without a server; where the mock behaves otherwise than RESTEasy on a
-container, the list says so. What the servlet adds is checked by replaying the whole server conformance program through
-the REST servlet on Servlet's test kit (4.8). The client's requests have not been compared with RESTEasy's proxies on
-the wire yet (4.9).
+RESTEasy's server runs there on its mock dispatcher, without a server; where the mock behaves otherwise than RESTEasy
+on a container, the list says so. The proxies' calls go over sockets to one recording server (4.9). What the servlet
+adds is checked by replaying the whole server conformance program through the REST servlet on Servlet's test kit
+(4.8).
 
 Markers: **[V]** verified against RESTEasy by a corpus, **[D]** a decision of this project, **[E]** experimental.
 
@@ -235,8 +237,34 @@ the container's, as they would be with RESTEasy on Undertow:
 The client follows Jakarta's client API with `Future` as the one asynchronous form (11.2) and makes proxies over
 annotated traits (`@RestClient`), planned and checked when the trait is first used, or at the container's start with
 CDI (11.3). On the JVM a proxy blocks where the method's result is not a `Future`, as RESTEasy's does; in a browser
-and on Node.js every method returns a `Future`. The comparison with RESTEasy's proxies on the wire (18.3: the same
-traits, one recording server, method, path, query, headers and body compared) is CL2's and still open.
+and on Node.js every method returns a `Future`.
+
+CL2's comparison (18.3; `docs/rs6/report.md` 2.2) sends the same 28 calls through the same traits, RESTEasy's proxies
+on Apache HttpClient and this project's on the JDK's `HttpClient`, to one recording server, and compares the method,
+the target as sent, the headers and the body: 22 alike, 6 kept by the four reasons DR-32 to DR-35. The headers each
+engine adds for the connection (`Host`, `User-Agent`, `Content-Length`, Apache's `Connection: Keep-Alive`) are left
+out. Only the JVM was compared; in a browser `fetch` decides those headers and refuses `Cookie` (11.3).
+
+* **DR-32 A path parameter's value is one segment**: every character outside RFC 3986's unreserved ones is
+  percent-encoded, a `/`, `;`, `:`, `@` and the sub-delimiters too, so the value reaches the server whole. RESTEasy's
+  proxies resolve the template with `encodeSlashInPath` only where the parameter carries `@Encoded`
+  (`PathParamProcessor`) and leave sub-delimiters, `:` and `@` as they are: `a b/c` arrives as two segments, and in
+  `a+b:c@d!$&'()*,;=` the `;` starts matrix parameters. A server that refuses an encoded slash, as Servlet's container
+  does unless told otherwise (DR-31), answers `400` to such a value. **[V]**
+* **DR-33 A query value's space is `%20`, and `?` is encoded**: RESTEasy writes `+` and leaves `?`. A server reads
+  both alike. **[V]**
+* **DR-34 A form value's space is `%20`**: RESTEasy writes `+`; `application/x-www-form-urlencoded` reads both as a
+  space. **[V]**
+* **DR-35 The cookies go in one `Cookie` header**, joined by `; ` (RFC 6265 5.4); RESTEasy sends one header per
+  cookie. **[V]**
+* **DR-36 An entity without `@Consumes` is sent as JSON**: RESTEasy's proxy builder refuses the trait ("You must define
+  a @Consumes type…") unless it is given `defaultConsumes`; the comparison gives it JSON. **[V]**
+* **DR-37 A comma list in one string is split on a trait as on a resource**: `@Produces("application/json,
+  text/plain")`, which Jakarta REST allows, is two media types; RESTEasy's proxy builder refuses it ("Failure parsing
+  MediaType string") and takes only the array form, which the comparison gives it. **[V]**
+* **DR-38 `@BeanParam`, `@Context` and `@Suspended` on a client trait are problems**, one per parameter, when the trait
+  is planned (F-RS6-7). RESTEasy's proxies expand a `@BeanParam`'s annotated fields, drop a `@Context` argument and
+  would send a `@Suspended` one as the entity (`ProcessorFactory`). **[D]**
 
 ## 5. Checking it yourself
 
@@ -250,4 +278,5 @@ node server-compare.mjs ../../server-tests/golden target/rs6-resteasy.log
 
 Each run prints every request as `same`, `kept` with both answers and the reason, or `DIFFERS`, and fails on any
 `DIFFERS` and on a kept difference that no longer differs. Experiment 5's corpus: `rs0/exp5/compare.mjs`
-(`docs/rs0/exp5.md`).
+(`docs/rs0/exp5.md`). The proxies' calls: the section "CL2's comparison of proxies" of
+`spikes/resteasy-compare/README.md`.

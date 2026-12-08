@@ -1,0 +1,207 @@
+=== read
+GET /service/posts/1
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  body 0 bytes
+=== read, a space and a slash
+GET /service/posts/a%20b%2Fc
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  body 0 bytes
+=== read, beyond ASCII
+GET /service/posts/%C3%A4%E2%82%AC
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  body 0 bytes
+=== read, sub-delimiters
+GET /service/posts/a%2Bb%3Ac%40d%21%24%26%27%28%29%2A%2C%3B%3D
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  body 0 bytes
+=== list
+GET /service/posts?limit=2&tag=scala
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  body 0 bytes
+=== list, None
+GET /service/posts?limit=1
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  body 0 bytes
+=== update
+PUT /service/posts/3
+  Content-Length: 56
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  Content-Type: application/json
+  body 56 bytes: {"id":"3","title":"Third","tags":["x","ü"],"version":3}
+=== delete
+DELETE /service/posts/1
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  body 0 bytes
+=== raw
+GET /service/posts/9
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  body 0 bytes
+=== echo
+POST /service/echo?q=a&q=b%20c
+  Content-Length: 4
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  Content-Type: text/plain
+  X-Token: t9
+  body 4 bytes: body
+=== echo, query characters
+POST /service/echo?q=a%2Bb%26c%3Dd&q=%C3%A9%2F%3F%23&q=
+  Content-Length: 2
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  Content-Type: text/plain
+  X-Token: t
+  body 2 bytes: ü
+=== slow
+GET /service/slow?ms=5
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  body 0 bytes
+=== form
+POST /service/echo
+  Content-Length: 35
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  Content-Type: application/x-www-form-urlencoded
+  body 35 bytes: name=Ada%20L&tag=x&tag=y&note=n%3D1
+=== form, None and nothing
+POST /service/echo
+  Content-Length: 18
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json
+  Content-Type: application/x-www-form-urlencoded
+  body 18 bytes: name=a%26b%3Dc%2Bd
+=== listed
+POST /service/echo
+  Content-Length: 4
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: application/json, text/plain
+  Content-Type: text/plain;charset=UTF-8
+  body 4 bytes: body
+=== two variables
+GET /service/more/x%20y/7
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  body 0 bytes
+=== no media types
+GET /service/more/bare
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  body 0 bytes
+=== an entity without @Consumes
+POST /service/more/json
+  Content-Length: 49
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  Content-Type: application/json
+  body 49 bytes: {"id":"4","title":"Fourth","tags":[],"version":0}
+=== bytes
+POST /service/more/bytes
+  Content-Length: 4
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  Content-Type: application/octet-stream
+  body 4 bytes: hex 0001ff41
+=== repeated headers
+GET /service/more/headers
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  X-A: 1
+  X-A: 2
+  body 0 bytes
+=== cookies
+GET /service/more/cookies
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  Cookie: session=s1; theme=dark
+  body 0 bytes
+=== cookies, None
+GET /service/more/cookies
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  Cookie: session=s2
+  body 0 bytes
+=== matrix
+GET /service/more/matrix;color=red;size=s;size=m%20l
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  body 0 bytes
+=== matrix after a variable
+GET /service/more/7/matrix;color=blue
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  body 0 bytes
+=== patch
+PATCH /service/more/patch
+  Content-Length: 1
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  Content-Type: text/plain
+  body 1 bytes: p
+=== head
+HEAD /service/more/head
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  body 0 bytes
+=== options
+OPTIONS /service/more/options
+  Content-Length: 0
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  body 0 bytes
+=== media types of the trait
+POST /service/class
+  Content-Length: 1
+  Host: 127.0.0.1:47820
+  User-Agent: Java-http-client/25.0.4.1
+  Accept: text/plain
+  Content-Type: text/plain
+  body 1 bytes: c

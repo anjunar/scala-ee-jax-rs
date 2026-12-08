@@ -459,10 +459,15 @@ private[servlet] final class ServletExchange(
     else if key eq RestServlet.ServletResponseKey then Some(servletResponse.asInstanceOf[T])
     else None
 
-  /** Servlet's authentication of the request (XR-RS1 point 10): its principal, its roles, its scheme. */
+  /** Servlet's authentication of the request (XR-RS1 point 10): its principal, its roles, its scheme. An application's
+    * principal that implements both APIs' `UserPrincipal` passes through unchanged (XR-RS1 point 1, Servlet's S7).
+    */
   private lazy val security: SecurityContext = new SecurityContext:
     def userPrincipal: Option[UserPrincipal] =
-      request.userPrincipal.map(p => new UserPrincipal { def name: String = p.name })
+      request.userPrincipal.map {
+        case both: UserPrincipal => both
+        case p                   => new UserPrincipal { def name: String = p.name }
+      }
     def isUserInRole(role: String): Boolean        = request.isUserInRole(role)
     def isSecure: Boolean                          = request.isSecure
     def authenticationScheme: Option[String]       = request.authType

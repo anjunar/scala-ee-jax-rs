@@ -268,6 +268,14 @@ trait BlogPostApi:
 val posts = client.target("").proxy[BlogPostApi]     // in a browser, relative to the page's origin
 ```
 
+A method's parameters are the server's: `@PathParam`, `@QueryParam`, `@MatrixParam` (on the path's last segment),
+`@HeaderParam`, `@CookieParam` (all in one `Cookie` header; not in a browser, whose cookies are its own), `@FormParam`,
+one entity (JSON where the method names no `@Consumes`) and a `Cancellation`. A `Seq` repeats a parameter, an `Option`
+that is `None` leaves it out. A path parameter's value is one segment, so a `/` in it is sent as `%2F`; Servlet's
+container refuses that with 400 unless the server sets `ServerOptions.AllowEncodedSlash`, which a server whose
+identifiers may hold a slash sets (`SeBootstrap.Configuration(server = _.setOption(ServerOptions.AllowEncodedSlash,
+true))`). `@BeanParam`, `@Context` and `@Suspended` have no meaning on a trait and are problems.
+
 Every problem of a trait is reported together, in one `DeploymentException`, when the proxy is made. A status the
 client does not expect becomes Jakarta's exception for it (`NotFoundException` and the others), which carries the
 response, buffered, so its problem document can be read (section 6). `ClientContracts.compare` of the test

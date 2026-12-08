@@ -30,11 +30,18 @@ class Echo:
   @POST @Consumes("text/plain") @Produces("text/plain")
   def post(body: String): String = s"got ${body.length} characters: ${body.take(40)}"
 
+/** An application's principal of both APIs, which the adapter passes through unchanged (XR-RS1 point 1, RS6). */
+final class AppUser(val name: String, val id: Int) extends com.anjunar.scalaee.servlet.UserPrincipal, UserPrincipal
+
 @Path("security")
 class Security:
   @GET @Produces("text/plain")
   def get(@Context security: SecurityContext): String =
-    s"secure=${security.isSecure} scheme=${security.authenticationScheme.getOrElse("-")} user=${security.userPrincipal.map(_.name).getOrElse("-")} admin=${security.isUserInRole("admin")}"
+    val principal = security.userPrincipal.fold("-") {
+      case a: AppUser => s"the application's, id ${a.id}"
+      case _          => "the adapter's"
+    }
+    s"secure=${security.isSecure} scheme=${security.authenticationScheme.getOrElse("-")} user=${security.userPrincipal.map(_.name).getOrElse("-")} admin=${security.isUserInRole("admin")} principal=$principal"
 
 /** Results that wait for the platform's timer: a `Future`, and an `AsyncResponse` resumed later or left to time out. */
 @Path("wait")

@@ -82,7 +82,7 @@ async function service(req, res, origin) {
       return json(res, 200, { ...found, ...sent, id, version: found.version + 1 });
     }
   }
-  if (path === '/service/echo') {
+  if (path === '/service/echo' || path.startsWith('/service/echo;')) {
     return json(res, 200, { origin, method: req.method, path, query: url.search, headers: req.headers, body }, { 'X-Visible': 'yes', 'X-Hidden': 'yes' });
   }
   if (path === '/service/slow') {

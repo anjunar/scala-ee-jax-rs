@@ -34,11 +34,20 @@ object Main:
       System.err.println(deployment.problems.mkString("deployment problems: ", "; ", ""))
       Host.exit(1)
     val options = RestServletOptions.default.withMaxBodySize(64 * 1024).withReport(t => System.err.println(s"reported: $t"))
-    // An authentication mechanism in front of the deployment (XR-RS1 point 10): X-User names the user; alice is an admin.
+    // An authentication mechanism in front of the deployment (XR-RS1 point 10): X-User names the user; alice is an admin;
+    // carol's principal is the application's own, of both APIs (point 1).
     val mechanism = new HandlerWrapper:
       def wrap(next: HttpHandler): HttpHandler = (exchange: HttpServerExchange) =>
-        exchange.requestHeaders.get("X-User").foreach(u =>
-          exchange.putAttachment(Authentication.Key, Authentication(u, "X-USER", if u == "alice" then Set("admin") else Set.empty)))
+        exchange.requestHeaders.get("X-User").foreach { u =>
+          val authentication =
+            if u == "carol" then
+              new Authentication:
+                val principal: AppUser                  = AppUser(u, 7)
+                def authType: String                    = "X-USER"
+                def isUserInRole(role: String): Boolean = false
+            else Authentication(u, "X-USER", if u == "alice" then Set("admin") else Set.empty)
+          exchange.putAttachment(Authentication.Key, authentication)
+        }
         next.handleRequest(exchange)
     // `--allow`: Servlet's answers to XR-RS1 points 5 and 6 (its S7), an encoded slash let through and a half-closed
     // client answered.

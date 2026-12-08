@@ -122,7 +122,9 @@ run the CDI module's, the test kit's and the mapper glue's programs on four host
 rs0's driver (`docs/rs4/report.md` 4); `sbt sizeReport` weighs the programs of `bench/size` for B-RS6 and B-RS8;
 `brs9 <label>` of the bench program, and `bench-wasm`, measure B-RS9 (`docs/rs6/report.md`).
 `spikes/resteasy-compare` sends RS2's and RS6's requests to RESTEasy 7.0.5 and compares the answers with the golden
-files (its README, `docs/differences-from-resteasy.md` 5).
+files, and compares what RESTEasy's proxies and this project's (`sbt "clientCompare/run <recorder>"`,
+`spikes/client-compare`) send to one recording server (its README, `docs/differences-from-resteasy.md` 5).
+`bench/rs6-budgets.ps1` runs RS6's load run of every budget on the performance cores.
 
 Scala EE Reflection, scala-ee-json, scala-ee-json-mapper, Validation, Servlet and CDI come from the local Ivy repository
 until the family is published together (`docs/release.md`).

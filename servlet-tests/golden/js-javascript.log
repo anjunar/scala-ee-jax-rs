@@ -12,12 +12,14 @@ GET /api/echo: 200 content-type=text/plain;charset=UTF-8 content-length=21 x-con
 HEAD /api/echo/x: 200 content-type=text/plain;charset=UTF-8 content-length=44 x-content-type-options=nosniff
   no body
   bytes after the response: 0
-GET /api/security: 200 content-type=text/plain;charset=UTF-8 content-length=40 x-content-type-options=nosniff
-  body secure=false scheme=- user=- admin=false
-GET /api/security (alice, an admin): 200 content-type=text/plain;charset=UTF-8 content-length=48 x-content-type-options=nosniff
-  body secure=false scheme=X-USER user=alice admin=true
-GET /api/security (bob): 200 content-type=text/plain;charset=UTF-8 content-length=47 x-content-type-options=nosniff
-  body secure=false scheme=X-USER user=bob admin=false
+GET /api/security: 200 content-type=text/plain;charset=UTF-8 content-length=52 x-content-type-options=nosniff
+  body secure=false scheme=- user=- admin=false principal=-
+GET /api/security (alice, an admin): 200 content-type=text/plain;charset=UTF-8 content-length=72 x-content-type-options=nosniff
+  body secure=false scheme=X-USER user=alice admin=true principal=the adapter's
+GET /api/security (bob): 200 content-type=text/plain;charset=UTF-8 content-length=71 x-content-type-options=nosniff
+  body secure=false scheme=X-USER user=bob admin=false principal=the adapter's
+GET /api/security (carol, a principal of the application): 200 content-type=text/plain;charset=UTF-8 content-length=83 x-content-type-options=nosniff
+  body secure=false scheme=X-USER user=carol admin=false principal=the application's, id 7
 GET /api/no/such: 404 content-length=0 x-content-type-options=nosniff
   no body
 DELETE /api/echo/x: 405 content-length=0 x-content-type-options=nosniff allow=GET, HEAD, OPTIONS

@@ -8,10 +8,10 @@ import com.anjunar.scalaee.rs.model.*
 
 /** **Experimental** (docs/ARCHITECTURE.md 11.3, A [E]). A `@RestClient` trait is a second copy of the server's contract;
   * both are described in the same terms, so a test of the application compares them: a client method for which the
-  * server has no resource method of the same HTTP method and template, a path, query or header parameter the server
-  * does not take, an entity it does not read, a media type it does not produce or consume. Headers are not compared:
-  * a filter reads them as often as a resource method does, and the model knows the methods only. Run where both are on the
-  * class path: on the JVM, or in a test program like this project's.
+  * server has no resource method of the same HTTP method and template, a path, query, matrix or form parameter the
+  * server does not take, an entity it does not read, a media type it does not produce or consume. Headers and cookies
+  * are not compared: a filter reads them as often as a resource method does, and the model knows the methods only. Run
+  * where both are on the class path: on the JVM, or in a test program like this project's.
   *
   * {{{
   * assert(ClientContracts.compare[BlogPostApi](server.application.model, server.client, "/api").isEmpty)
@@ -48,8 +48,11 @@ object ClientContracts:
         case ArgumentKind.Query =>
           if !takes(q => q.source match { case ParameterSource.Query(n) => Some(n); case _ => None }, a.name) then
             out += s"$where: ${m.name} takes no query parameter '${a.name}'"
-        case ArgumentKind.Header =>
-          // Not compared: a filter may read the header, and the model does not say.
+        case ArgumentKind.Matrix =>
+          if !takes(q => q.source match { case ParameterSource.Matrix(n) => Some(n); case _ => None }, a.name) then
+            out += s"$where: ${m.name} takes no matrix parameter '${a.name}'"
+        case ArgumentKind.Header | ArgumentKind.Cookie =>
+          // Not compared: a filter may read the header or the cookie, and the model does not say.
         case ArgumentKind.Form =>
           if !takes(q => q.source match { case ParameterSource.Form(n) => Some(n); case _ => None }, a.name) then
             out += s"$where: ${m.name} takes no form parameter '${a.name}'"

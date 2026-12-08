@@ -143,6 +143,7 @@ const scenarios = [
     ['GET', '/api/security'],
     ['GET', '/api/security', { headers: { 'X-User': 'alice' }, note: 'alice, an admin' }],
     ['GET', '/api/security', { headers: { 'X-User': 'bob' }, note: 'bob' }],
+    ['GET', '/api/security', { headers: { 'X-User': 'carol' }, note: 'carol, a principal of the application' }],
     ['GET', '/api/no/such'],
     ['DELETE', '/api/echo/x'],
   ]],

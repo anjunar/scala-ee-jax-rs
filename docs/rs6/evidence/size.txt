@@ -1,0 +1,19 @@
+B-RS8: the client in a browser program, fullLinkJS, gzip (java.util.zip, default level)
+baseline: a line and a Future                      807.2 KiB raw    128.9 KiB gzip
+the fluent API with the JSON tree                 2039.4 KiB raw    303.6 KiB gzip (+174.7)
++ the mapper with permitAll, one entity           3093.5 KiB raw    443.1 KiB gzip (+139.5)
++ one @RestClient trait with one method           3238.5 KiB raw    463.6 KiB gzip (+20.5)
++ a second method                                 3240.0 KiB raw    463.8 KiB gzip (+0.2)
+
+B-RS6: the server's runtime in a Scala.js program, fullLinkJS, gzip
+baseline: a line and a Future                      807.2 KiB raw    128.9 KiB gzip
+the runtime, no resource class                    2794.8 KiB raw    415.2 KiB gzip (+286.3)
++ one class with one method                       2799.6 KiB raw    415.6 KiB gzip (+0.4)
+117 classes, one method each                      3470.7 KiB raw    449.2 KiB gzip (+34.0)
+117 classes, 486 methods                          3947.7 KiB raw    476.5 KiB gzip (+27.3)
+the mapper alone, write and read                  2598.5 KiB raw    377.0 KiB gzip (+248.2)
+the runtime beside the mapper                     3690.4 KiB raw    534.1 KiB gzip (+157.0)
+per resource class with its first method ((first - none) / 117): 0.29 KiB gzip
+per further resource method ((app - first) / 369): 0.07 KiB gzip
+the runtime's own share beside the mapper (noneMapper - mapper): 157.0 KiB gzip
+the application's 117 classes and 486 methods (app - none): 61.3 KiB gzip

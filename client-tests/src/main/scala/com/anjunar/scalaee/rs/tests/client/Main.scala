@@ -309,6 +309,7 @@ object Main:
         s"${pick(e, "method")} ${pick(e, "path")}${pick(e, "query")} x-token ${pick(e, "headers", "x-token")} content-type ${pick(e, "headers", "content-type")} accept ${pick(e, "headers", "accept")} body ${pick(e, "body")}")
       _ <- line("listed: media types listed with commas in one string")(echo.listed("body"))(e =>
         s"content-type ${pick(e, "headers", "content-type")} accept ${pick(e, "headers", "accept")} body ${pick(e, "body")}")
+      _ <- line("matrix: parameters on the path's last segment, a repeated one")(echo.matrix("red", Seq("s", "m l"), "body"))(e => s"${pick(e, "method")} ${pick(e, "path")}")
       _ <- {
         val call = echo.slow(3000, c2)
         Host.delay(150).flatMap { _ => c2.cancel(); line("slow, cancelled through its parameter")(call)(identity) }
@@ -373,6 +374,14 @@ object Main:
       _ <- line("the next call, credentials same-origin (the default)")(t.path("echo").request().rx().get[Json])(e => s"the server saw cookie ${pick(e, "headers", "cookie")}")
       _ <- line("the next call, credentials omit")(t.path("echo").request().credentials("omit").rx().get[Json])(e => s"the server saw cookie ${pick(e, "headers", "cookie")}")
       _ <- line("another origin, credentials same-origin")(plain().target(other + "/service/echo").request().rx().get[Json])(e => s"the server saw cookie ${pick(e, "headers", "cookie")}")
+      _ <-
+        try
+          val api = mapped().target(base).proxy[CookieApi]
+          line("a trait's @CookieParam, two cookies")(api.echo("s1", Some("dark")))(e => s"the server saw cookie ${pick(e, "headers", "cookie")}")
+        catch
+          case e: DeploymentException =>
+            println(s"a trait's @CookieParam: ${e.problems.mkString("; ")}")
+            Future.unit
     yield ()
 
   private def otherOrigin(): Future[Unit] =

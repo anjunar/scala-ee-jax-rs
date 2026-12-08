@@ -18,3 +18,28 @@ lazy val root = (project in file("."))
     run / fork          := true,
     run / javaOptions += "-Dorg.jboss.logging.provider=jdk"
   )
+
+// CL2's comparison of proxies (rc.client.ClientCompare, client-record.mjs): RESTEasy's client with its default engine
+// (Apache HttpClient) and Jackson, in a project of its own, so that Jackson's providers do not reach the dispatcher of
+// the server corpora above.
+lazy val client = (project in file("client"))
+  .settings(
+    name             := "resteasy-compare-client",
+    crossPaths       := false,
+    autoScalaLibrary := false,
+    publish / skip   := true,
+    javacOptions ++= Seq("-encoding", "UTF-8"),
+    libraryDependencies ++= Seq(
+      "org.jboss.resteasy" % "resteasy-client"            % "7.0.5.Final",
+      "org.jboss.resteasy" % "resteasy-jackson2-provider" % "7.0.5.Final"
+    ),
+    // Jackson's next patch, which this machine's cache holds (the build resolves offline); what the proxies send does
+    // not depend on it.
+    dependencyOverrides ++= Seq(
+      "com.fasterxml.jackson.core" % "jackson-databind" % "2.21.7",
+      "com.fasterxml.jackson.core" % "jackson-core"     % "2.21.7"
+    ),
+    Compile / mainClass := Some("rc.client.ClientCompare"),
+    run / fork          := true,
+    run / javaOptions += "-Dorg.jboss.logging.provider=jdk"
+  )

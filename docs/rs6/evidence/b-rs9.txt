@@ -1,0 +1,21 @@
+B-RS9 on HotSpot
+proxy, Future[Response], no entity read                        median     1,23 µs, best     0,87 µs
+proxy, Future[BenchPost], the mapper reads the entity          median     1,36 µs, best     1,30 µs
+proxy, Future[BenchPost], one request filter                   median     1,38 µs, best     1,35 µs
+proxy, Future[Seq[String]], two query parameters               median     1,24 µs, best     1,23 µs
+fluent, rx().get[Response]                                     median     0,30 µs, best     0,22 µs
+proxy creation (plans of three methods)                        median    18,29 µs, best    14,07 µs
+B-RS9 on Node.js, JavaScript
+proxy, Future[Response], no entity read                        median     2.43 µs, best     2.39 µs
+proxy, Future[BenchPost], the mapper reads the entity          median     7.86 µs, best     7.59 µs
+proxy, Future[BenchPost], one request filter                   median     8.01 µs, best     7.72 µs
+proxy, Future[Seq[String]], two query parameters               median     7.90 µs, best     7.69 µs
+fluent, rx().get[Response]                                     median     1.24 µs, best     1.17 µs
+proxy creation (plans of three methods)                        median    27.42 µs, best    26.27 µs
+B-RS9 on Node.js, WebAssembly
+proxy, Future[Response], no entity read                        median     2.54 µs, best     2.45 µs
+proxy, Future[BenchPost], the mapper reads the entity          median     9.48 µs, best     9.26 µs
+proxy, Future[BenchPost], one request filter                   median     9.14 µs, best     8.81 µs
+proxy, Future[Seq[String]], two query parameters               median     8.25 µs, best     8.03 µs
+fluent, rx().get[Response]                                     median     0.98 µs, best     0.92 µs
+proxy creation (plans of three methods)                        median    32.55 µs, best    30.32 µs
