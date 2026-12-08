@@ -141,14 +141,20 @@ object RestServlet:
   /** The request's path below the servlet's prefix, as sent (Spec 3.7.3 matches the encoded path): the request URI
     * without the context path and without the mapping's literal prefix. Null where the URI does not start with them as
     * written, which happens when the client escapes a character of the prefix: Servlet gives the servlet path decoded
-    * only.
+    * only. Parameters on the prefix's last segment (`/api;x/users`) are the prefix's, which Servlet 6.1 maps without
+    * them, and not a segment of the resource's path (RS7, after Servlet's parser review).
     */
   def relative(request: HttpServletRequest): String | Null =
     val uri     = request.requestURI
     val prefix  = this.prefix(request)
     if !uri.startsWith(prefix) then null
     else
-      val rest = uri.substring(prefix.length)
+      val after = uri.substring(prefix.length)
+      val rest =
+        if !after.startsWith(";") then after
+        else
+          val slash = after.indexOf('/')
+          if slash < 0 then "" else after.substring(slash)
       if rest.isEmpty then "/" else rest
 
   private[servlet] def prefix(request: HttpServletRequest): String =

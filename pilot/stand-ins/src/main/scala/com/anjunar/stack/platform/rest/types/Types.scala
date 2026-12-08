@@ -18,11 +18,5 @@ trait LinksContainer:
 
   def addLinks(value: Link*): Unit = links = links ++ value.filter(_ != null)
 
-/** Not in the application: a service-root module. The application writes its modules at a position of `DTO`, whose
-  * subtypes include the generic [[Table]]; Scala EE's mapper has no form for that position (JM 6.7 [U]), so the pilot
-  * narrows it to this marker (docs/rs7/report.md, F-RS7-1).
-  */
-trait ApplicationModule extends DTO
-
 /** One page of rows with the total number of matches; the application's also carries the rows' schema. */
 class Table[C](var rows: Seq[C] = Seq.empty, var size: Long = 0L) extends DTO with LinksContainer

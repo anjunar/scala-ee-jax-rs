@@ -31,9 +31,16 @@ final class UriInfoView(call: Call) extends UriInfo:
 
   private def relative: String = if raw.startsWith("/") then raw.substring(1) else raw
 
-  def requestUri: URI = baseUri.resolve(relative + call.rawQuery.fold("")("?" + _))
+  // The path as sent, appended to the base URI, not resolved against it: since RS7 removes an empty segment before
+  // matching (C131), `//x` reaches a resource, and resolved it would be a path from the root, `///host/x` another host
+  // (C139). Dot segments stay as sent, as in `getPath`.
+  private def below(rest: String): URI =
+    val base = baseUri.toString
+    URI.create(if base.endsWith("/") then base + rest else base + "/" + rest)
 
-  def absolutePath: URI = baseUri.resolve(relative)
+  def requestUri: URI = below(relative + call.rawQuery.fold("")("?" + _))
+
+  def absolutePath: URI = below(relative)
 
   def baseUri: URI = call.baseUri
 

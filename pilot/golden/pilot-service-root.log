@@ -1,9 +1,9 @@
 GET /
-  -> 200 [application/json] {"modules":[{"$links":[{"rel":"blog-posts","url":"/service/blog/posts?index=0&limit=10","method":"GET","id":"blog-posts-list"}]}]}
+  -> 200 [application/json] {"modules":[{"@type":"blog","$links":[{"rel":"blog-posts","url":"/service/blog/posts?index=0&limit=10","method":"GET","id":"blog-posts-list"}]}]}
 GET / [as bob]
-  -> 200 [application/json] {"modules":[{"$links":[{"rel":"blog-posts","url":"/service/blog/posts?index=0&limit=10","method":"GET","id":"blog-posts-list"}]}]}
+  -> 200 [application/json] {"modules":[{"@type":"blog","$links":[{"rel":"blog-posts","url":"/service/blog/posts?index=0&limit=10","method":"GET","id":"blog-posts-list"}]}]}
 GET / [as ada]
-  -> 200 [application/json] {"modules":[{"$links":[{"rel":"post-administration","url":"/service/blog/posts/administration?index=0&limit=10","method":"GET","id":"blog-posts-administration"},{"rel":"moderation","url":"/service/blog/moderation","method":"GET","id":"blog-moderation-queue"},{"rel":"blog-posts","url":"/service/blog/posts?index=0&limit=10","method":"GET","id":"blog-posts-list"}]}]}
+  -> 200 [application/json] {"modules":[{"@type":"blog","$links":[{"rel":"post-administration","url":"/service/blog/posts/administration?index=0&limit=10","method":"GET","id":"blog-posts-administration"},{"rel":"moderation","url":"/service/blog/moderation","method":"GET","id":"blog-moderation-queue"},{"rel":"blog-posts","url":"/service/blog/posts?index=0&limit=10","method":"GET","id":"blog-posts-list"}]}]}
 GET /
   -> 200 [application/json] {"modules":[]}
-the modules at the application's position, Seq[DTO] -> BindingException: Table.rows: no JSON form for Table#0; a tuple, union, intersection or opaque type needs a codec (6.4, 6.10)
+a Table at the application's position, Seq[DTO] -> JsonMappingException: [/0 not-described: Table has type parameters of its own, which a position of DTO does not fix; it is no candidate there (6.7)]

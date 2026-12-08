@@ -8,7 +8,9 @@ import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection, TypeToken}
 import com.anjunar.scalaee.rs.common.Blocking
 import com.anjunar.scalaee.rs.runtime.RestApplication
 import com.anjunar.scalaee.rs.servlet.{RestServletOptions, SeBootstrap}
-import com.anjunar.scalaee.servlet.Authentication
+import com.anjunar.scalaee.servlet.{Authentication, Filter, FilterChain, ServletRequest, ServletResponse}
+import com.anjunar.scalaee.servlet.container.Servlets
+import com.anjunar.scalaee.servlet.http.HttpServletResponse
 
 /** RS4's server for servletCheck (docs/rs4/report.md): App's resources under `/api`, started with `SeBootstrap` on the
   * platform's engine on a free port. Prints `READY <port>` and serves until the end of standard input, which
@@ -23,7 +25,7 @@ object Main:
   private def d[T](using TypeToken[T]): ClassDescriptor[?] = Reflection.registry.resolve[T]
 
   def main(args: Array[String]): Unit =
-    val resources = Seq(d[Echo], d[Security], d[Wait], d[Streams], d[StreamsLater]) ++ (if blocking then Seq(d[Upload]) else Nil)
+    val resources = Seq(d[Echo], d[Security], d[Wait], d[Streams], d[StreamsLater], d[Admin], d[Named]) ++ (if blocking then Seq(d[Upload]) else Nil)
     val deployment = RestApplication.builder
       .resources(resources*)
       .providers(d[NoSniff])
@@ -54,7 +56,12 @@ object Main:
     val allow = Host.arguments(args).contains("--allow")
     val server: HttpServer.Builder => HttpServer.Builder =
       if allow then _.setOption(ServerOptions.AllowEncodedSlash, true).setOption(ServerOptions.AllowHalfOpen, true) else identity
-    val configuration = SeBootstrap.Configuration(servlet = options, server = server, deployment = _.addInitialHandlerChainWrapper(mechanism))
+    // Servlet's parser review, F-4 (RS7): an authorisation filter on a sub-path of the REST servlet's mapping.
+    val guard = new Filter:
+      def doFilter(request: ServletRequest, response: ServletResponse, chain: FilterChain): Unit =
+        response.asInstanceOf[HttpServletResponse].sendError(403)
+    val configuration = SeBootstrap.Configuration(servlet = options, server = server, deployment = _.addInitialHandlerChainWrapper(mechanism)
+      .addFilter(Servlets.filter("admin-guard", guard)).addFilterUrlMapping("admin-guard", "/api/admin/*"))
     SeBootstrap.start(deployment.application.get, configuration).onComplete {
       case Success(instance) =>
         println(s"READY ${instance.port}")

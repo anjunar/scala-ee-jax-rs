@@ -17,7 +17,7 @@ import com.anjunar.scalaee.validation.ValidatorFactory
 import com.anjunar.stack.platform.Events
 import com.anjunar.stack.platform.persistence.{AbstractEntity, EntityChanges, RepositoryLoader, RepositoryResolver}
 import com.anjunar.stack.platform.process.ProcessRejected
-import com.anjunar.stack.platform.rest.types.ApplicationModule
+import com.anjunar.stack.platform.rest.types.DTO
 import com.anjunar.stack.platform.security.Public
 
 // Stand-in: the platform's REST layer as far as the blog's REST module uses it.
@@ -53,14 +53,12 @@ object ExceptionSupport:
 
   private def path(uriInfo: UriInfo): String = Option(uriInfo).map(_.requestUri.getPath).getOrElse("")
 
-/** A feature contributes its own typed service-root module for the current tenant and identity. The application's
-  * returns `Option[DTO]`; the pilot narrows it to [[ApplicationModule]] (docs/rs7/report.md, F-RS7-1).
-  */
+/** A feature contributes its own typed service-root module for the current tenant and identity, as in the application. */
 trait ApplicationProvider:
-  def data(): Option[ApplicationModule]
+  def data(): Option[DTO]
 
-/** The browser's service root: the modules each feature contributes. The application's position is `Seq[DTO]`. */
-final class Application(var modules: Seq[ApplicationModule] = Nil)
+/** The browser's service root: the modules each feature contributes, at the application's position `Seq[DTO]`. */
+final class Application(var modules: Seq[DTO] = Nil)
 
 /** The service root's REST entry (the application's ApplicationProcess and ServiceRoot). */
 @Path("/")

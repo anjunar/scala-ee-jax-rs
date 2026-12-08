@@ -153,6 +153,29 @@ const scenarios = [
     ['GET', '/api'],
     ['GET', '/api/'],
   ]],
+  // RS7: Servlet's parser review, F-4 and F-2, through the REST servlet: a container filter on /api/admin/* answers 403
+  // (Main); a dot or empty segment with parameters, or `..` after an empty segment, is the container's 400; what passes
+  // the filter is matched by this layer's canonical path (DR-39).
+  ['servlet-path', [
+    ['GET', '/api/admin/users'],
+    ['GET', '/api/admin;x/users'],
+    ['GET', '/api/admin;x=1;y=2/users'],
+    ['GET', '/api//admin/users'],
+    ['GET', '/api/admin//users'],
+    ['GET', '/api/x/../admin/users'],
+    ['GET', '/api/x;p/../admin/users'],
+    ['GET', '/api/%61dmin/users'],
+    ['GET', '/api;x/admin/users', { note: 'parameters on the prefix' }],
+    ['GET', '/api/admin/..;/users'],
+    ['GET', '/api/x/..;/admin/users'],
+    ['GET', '/api/admin%3Bx/users', { note: 'an encoded semicolon is part of the name' }],
+    ['GET', '/api/ADMIN/users'],
+    ['GET', '/api/bob/users'],
+    ['GET', '/api/bob;m=1/users'],
+    ['GET', '/api;x/echo/y', { note: 'parameters on the prefix' }],
+    ['GET', '/api//echo/y'],
+    ['GET', '/api///evil.example/users', { note: 'a leading empty segment stays below the base' }],
+  ]],
   ['servlet-bodies', [
     ['POST', '/api/echo', { headers: { 'Content-Type': 'text/plain' }, body: 'hello' }],
     ['POST', '/api/echo', { headers: { 'Content-Type': 'text/plain' }, body: 'hello in two chunks', chunked: true, note: 'chunked' }],

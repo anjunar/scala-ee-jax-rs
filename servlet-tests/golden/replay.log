@@ -36,7 +36,17 @@
 === rs6-hardening
 + GET /t/a%zz -> 400 content-length=0
 - GET /t/a%zz -> 404 content-length=0
-+   statuses: 200 517, 201 6, 204 39, 304 1, 400 1391, 402 2, 404 1092, 405 903, 406 39, 412 7, 415 3
++ GET /t/seg/x/z//../y -> 400 content-length=0
+- GET /t/seg/x/z//../y -> 200 content-type=application/octet-stream content-length=11 | a=x b=y m=-
++ GET /t/seg/x/..;m=1/y -> 400 content-length=0
++ GET /t/seg/x/.;/y -> 400 content-length=0
++ GET /t/seg/x/%2e%2e;m=1/y -> 400 content-length=0
++ GET /t/seg/x/;m=1/y -> 400 content-length=0
+- GET /t/seg/x/..;m=1/y -> 400 content-type=text/plain;charset=UTF-8 content-length=53 | the segment '..;m=1' is a dot segment with parameters
+- GET /t/seg/x/.;/y -> 400 content-type=text/plain;charset=UTF-8 content-length=49 | the segment '.;' is a dot segment with parameters
+- GET /t/seg/x/%2e%2e;m=1/y -> 400 content-type=text/plain;charset=UTF-8 content-length=53 | the segment '..;m=1' is a dot segment with parameters
+- GET /t/seg/x/;m=1/y -> 400 content-type=text/plain;charset=UTF-8 content-length=43 | the segment ';m=1' is empty with parameters
++   statuses: 200 515, 201 6, 204 39, 304 1, 400 1609, 402 2, 404 896, 405 884, 406 38, 412 7, 415 3
 -   statuses: 200 562, 201 8, 204 41, 304 2, 400 517, 402 2, 404 1787, 405 1024, 406 45, 412 7, 415 5
-+   every request and its status, FNV-1a: a5afa6a3
++   every request and its status, FNV-1a: 8774de66
 -   every request and its status, FNV-1a: a3669d2f

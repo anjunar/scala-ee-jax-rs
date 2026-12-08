@@ -12,16 +12,17 @@ note. Committed locally; nothing is pushed, tagged, signed or published beyond t
 
 Date 2026-12-08. Scala 3.9.0, sbt 2.1.2, Oracle GraalVM 25.0.4.1 (`native-image` with `--exact-reachability-metadata`
 and no metadata file), Scala.js 1.23 (JavaScript, and WebAssembly with JSPI), Node.js 26.4.0, Windows 11. Reflection
-1.0.0; Scala EE Servlet at S7 with its CDI integration (`637cd32`, `a7d354b`), Scala EE CDI at `ff713f4`, scala-ee-json,
-the mapper and scala-ee-validation 1.0.0-SNAPSHOT, all from `~/.ivy2/local`, offline. The application `anjunar-stack`
-at `52314401`, read, not changed; the sibling repositories likewise.
+1.0.0; Scala EE Servlet at S7 with its CDI integration (`637cd32`, `a7d354b`), from 4.1 on with its parser fixes
+(`f8a3e7d`), Scala EE CDI at `ff713f4`, scala-ee-json, the mapper and scala-ee-validation 1.0.0-SNAPSHOT, all from
+`~/.ivy2/local`, offline. The application `anjunar-stack` at `52314401`, read, not changed; the sibling repositories
+likewise.
 
 ## 1. Result
 
 | Part | Where | Result |
 |---|---|---|
-| The pilot | `pilot/`, `pilotCheck` | The application's blog REST module, eleven of its fourteen files, moved onto this server with a patch of 65 removed and 64 added lines of 505; on stand-ins for the platform and the domain; 36 resource methods and 18 beans deployed by CDI, 101 requests in twelve scenarios through Servlet's test kit, **the same log on HotSpot, in a native image and on Node.js with both backends** at the first run (2) |
-| A-RS6 | `pilot/blog-rest.patch` | **Verified** for the REST layer: 52 of the 65 removed lines are imports and `Array(…)` in annotations, the rest names and `null` checks; one change of a type comes from the mapper, not from this layer (F-RS7-1) (2.4) |
+| The pilot | `pilot/`, `pilotCheck` | The application's blog REST module, eleven of its fourteen files, moved onto this server with a patch of 63 removed and 62 added lines of 505; on stand-ins for the platform and the domain; 36 resource methods and 18 beans deployed by CDI, 101 requests in twelve scenarios through Servlet's test kit, **the same log on HotSpot, in a native image and on Node.js with both backends** at the first run (2) |
+| A-RS6 | `pilot/blog-rest.patch` | **Verified** for the REST layer: 54 of the 63 removed lines are imports and `Array(…)` in annotations, the rest names and `null` checks; no type changes, since the mapper's 1.0 writes the application's position `Seq[DTO]` (F-RS7-1) (2.4) |
 | A-RS7 | `pilot-mcp` | **Verified**: an MCP tool calls its resource method through the invoker in the MCP endpoint's request, with that request's identity and the method's own policy; outside every request the caller activates a request context through CDI, and the request's own beans say they are not there (2.5) |
 | The experimental additions | 10.7, `docs/guide.md` 12 | The pilot carried both unchanged: the application's `LinkBuilder` (366 lines with its own macro and `java.lang.reflect`) becomes 46 lines over `Links.to`, its MCP binding the invoker. By Q-RS16's condition both are part of the frozen API; every other **[E]** is decided (3) |
 | Servlet's parser review | `PathText`, `rs6-hardening`, DR-39 | Its F-4, and F-2 as far as it reaches this layer: the path is canonicalized as Servlet 6.1 does (3.5.2, steps 6 and 10), so `..;x` no longer survives as a `..` that a variable can capture; 358 of the 4000 seeded requests are now refused, 40 have an empty segment that is now removed (4) |
@@ -33,12 +34,12 @@ at `52314401`, read, not changed; the sibling repositories likewise.
 ### 1.1 The checks after RS7's last change
 
 One run of every check at the end, on a fresh sbt server, after the last change of code and build (`build.sbt` and
-`project/` included), in this order:
+`project/` included), in this order; run again for draft 0.13 (4.1, 2.4), with Servlet's fixes and the mapper's 1.0:
 
 | Check | Hosts | Result |
 |---|---|---|
 | `serverCheck` | HotSpot, native image, Node.js (JavaScript, WebAssembly) | 66 scenarios, 3254 lines, identical to the golden files on each |
-| `servletCheck` | The same four | Its 6 scenarios identical on each; the replay of `server-tests` through the servlet, 66 scenarios, differs from the floor in the 6 sections `replay.log` names, on each |
+| `servletCheck` | The same four | Its 7 scenarios identical on each, `servlet-path` (4.1) among them; the replay of `server-tests` through the servlet, 66 scenarios, differs from the floor in the 6 sections `replay.log` names, on each |
 | `cdiCheck` | The same four | 7 scenarios, 226 lines, identical |
 | `cdiValidateCheck` | JVM | `cdi-broken` fails with the resource method's problem, as it must |
 | `testkitCheck` | The same four | 3 scenarios, 18 lines, identical |
@@ -70,7 +71,7 @@ The patch, `pilot/blog-rest.patch`:
 | `@JsonbSubtype(alias = "blog", type = …)` to `@JsonTypeName("blog")` | 2/2 | A name: the mapper finds subtypes itself (JM 6.7) |
 | `java.lang.Boolean` query parameters to `Option[Boolean]`, with their import | 4/2 | `null` checks (Q-RS14) |
 | `message: String` to `message: Option[String]` and `.orNull` | 2/2 | `null` checks: F-RS7-2 |
-| `Option[DTO]` and `extends DTO` to `ApplicationModule` | 4/4 | A type: F-RS7-1, the mapper's |
+| The old mapper's marker `DTO` from `com.anjunar.json.mapper.provider` to the stand-in's | 2/2 | Imports |
 
 No line of a method body changed but `push(message.orNull)`. The processes, which the application keeps in its domain
 module, are stand-ins, and so is every class of the platform the controllers name; they keep the application's package
@@ -78,7 +79,7 @@ and class names, so that the patch shows only what the move changes.
 
 ### 2.2 The stand-ins
 
-`pilot/stand-ins`, 16 files and 1112 lines, over maps instead of JPA, without Git or a mail server, on every host the
+`pilot/stand-ins`, 16 files and 1104 lines, over maps instead of JPA, without Git or a mail server, on every host the
 server runs on (`pilot/README.md`). What they show of this project's API:
 
 * **Persistence and the mapper's glue** (12.4): the server's `EntityLoader` gives the controllers their entity path
@@ -107,7 +108,7 @@ off by a producer), every request with its answer and the events the stand-ins n
 | Scenario | What it shows |
 |---|---|
 | `pilot-deployment` | The model as deployed: 36 methods with each parameter's source, the 18 beans with their scopes, no problem |
-| `pilot-service-root` | The modules by tenant and identity, the links by policy; the application's own position `Seq[DTO]` refused by the mapper (F-RS7-1) |
+| `pilot-service-root` | The modules by tenant and identity, the links by policy; the modules written at the application's own position `Seq[DTO]`, each with its `@type`; a `Table` there refused with its reason (F-RS7-1) |
 | `pilot-posts` | A bean parameter with inherited `sort`, `index` and `limit`, an enum query parameter (404 for a value that does not convert), the administration's table and actions on a list of ids, its problems |
 | `pilot-post` | Entity path parameters, drafts by identity, create and update through prepared changes with references, the version check (409, 400), validation problems with JSON paths, delete |
 | `pilot-comments` | Two and three levels of entity path parameters, the writer's own comments, closed discussions, moderation with an enum path parameter, reports |
@@ -124,9 +125,10 @@ metadata file.
 ### 2.4 A-RS6: the resource classes move with small changes
 
 **Verified** for the REST layer. A-RS6 expected changes of imports, annotation arguments, `null` checks and names only.
-52 of the 65 removed lines are imports and annotation arguments, which a search and replace does; the rest are two
-names (`@Context` on a field, `@JsonbSubtype`), two `null` checks (`java.lang.Boolean` and a `String` the application
-lets be `null`, F-RS7-2) and one type, which the mapper asks for (F-RS7-1) and which is not this layer's. No resource
+54 of the 63 removed lines are imports and annotation arguments, which a search and replace does; the rest are two
+names (`@Context` on a field, `@JsonbSubtype`) and two `null` checks (`java.lang.Boolean` and a `String` the
+application lets be `null`, F-RS7-2). No type changed: the narrowing that RS7 first needed for the mapper is gone with
+the mapper's 1.0 (F-RS7-1). No resource
 method's body changed but one argument. G-RS7's second half, glue that becomes smaller, holds for what the pilot
 replaced: the platform's `LinkBuilder` with its macro and its lookup through `java.lang.reflect` (366 lines) becomes
 46 lines over `Links.to`, and an MCP tool's binding to its resource method a typed reference and the invoker instead of
@@ -181,10 +183,32 @@ the path as Servlet 6.1 does (C131, DR-39):
 a dot or empty segment with parameters and are now 400 (400s from 166 to 517; the other statuses each fewer), and 40
 have an empty segment, which is now removed; the program prints both counts, and the digest is the same on four hosts.
 `matching-edge-empty-segment` changes from 404 to the method the path names, a difference from RESTEasy that DR-39
-records. Through the servlet, whose container as published still keeps both (Servlet's fixes are not yet in
-`~/.ivy2/local`), the runtime refuses the same requests, so the replay's digest changes alike. The servlet wire case of
-F-4, a container filter on `/api/admin/*` and a request for `/api/admin;x/…`, is Servlet's fix to make; with this
-change the match and a container that removes parameters see the same path.
+records.
+
+### 4.1 Servlet's fixes used
+
+Servlet published its fixes to the local repository on 2026-12-08 (`scala-ee-servlet` `f8a3e7d`, its draft 0.15). This
+project uses them as they are (C139, C140):
+
+* **The replay through the servlet**: the container now refuses a dot or empty segment with parameters itself, with 400
+  and no body, before the REST servlet sees the request, and so `..` after an empty segment (`x/z//../y`), which the
+  runtime reads as `x/y` by Servlet 6.1's steps; the container is the stricter of the two, so nothing passes it
+  that the runtime would refuse. Of the 4000 seeded requests 1609 are 400 through the servlet, 218 more than before its fixes.
+  `replay.log` records these answers; the runtime's own refusal stays for the in-memory floor and the test kit.
+* **The wire case of F-4**, the new section `servlet-path` of `servletCheck`: a container filter on `/api/admin/` and
+  below that answers 403, and 18 spellings of a path. Every spelling that names `admin` meets the filter: `admin;x`,
+  `admin;x=1;y=2`, `//admin`, `admin//`, `x/../admin`, `x;p/../admin`, `%61dmin`, and parameters on the prefix,
+  `/api;x/admin`. The container refuses `admin/..;/users` and `x/..;/admin` with 400. `admin%3Bx` is not `admin`: an
+  encoded `;` is part of the segment's name, in the container and here, so the resource `{name}/users` gets `admin;x`;
+  `ADMIN` is another name as well. The log is the same on four hosts.
+* **Parameters on the prefix** (`/api;x/echo/y`): Servlet 6.1 maps the request to `/api/*` without them, but the REST
+  servlet took the rest of the request URI as sent, which then began with `;x` and was refused by step 10. It now drops
+  them as the container does (`RestServlet.relative`, C139).
+* **An empty first segment** (`/api//echo/y`), which reaches a resource since C131: `UriInfo.absolutePath` and
+  `requestUri` resolved the path against the base URI, so `//echo/y` became a path from the host's root and
+  `///evil.example/users` the host `evil.example`, which an application that builds a `Location` from the absolute path
+  would have sent to its client. Both now append the path as sent to the base,
+  `http://localhost/api///evil.example/users`, as `getPath` already showed it (F-RS7-8, C140).
 
 ## 5. The API freeze
 
@@ -252,13 +276,14 @@ adds one scan of the raw path for `;` and one for `//` before matching.
 
 | Id | Finding | What RS7 did |
 |---|---|---|
-| F-RS7-1 | The mapper has no form for a polymorphic position whose subtypes include a generic class: the application's service root writes its modules as `Seq[DTO]`, and `DTO`'s subtypes include `Table[C]` and `Data[E]`, so writing any module fails with "Table.rows: no JSON form for Table#0". It is JM 6.7's **[U]** "a subtype with type parameters of its own that the declared type does not fix", met by the application | The pilot narrows the position to a marker `ApplicationModule` (four lines of the patch, and the stand-in's provider); the scenario shows the application's position refused. A request to the mapper for after 1.0, a new point of XR-RS3 (9) |
+| F-RS7-1 | The mapper has no form for a polymorphic position whose subtypes include a generic class: the application's service root writes its modules as `Seq[DTO]`, and `DTO`'s subtypes include `Table[C]` and `Data[E]`, so writing any module fails with "Table.rows: no JSON form for Table#0". It is JM 6.7's **[U]** "a subtype with type parameters of its own that the declared type does not fix", met by the application | The pilot first narrowed the position to a marker `ApplicationModule` and asked the mapper, after 1.0 (C137). At the owner's word, "Mach es in 1.0" (E-RS4, section 8), the mapper fixed it in its 1.0 (its `58d157e`, draft 0.19): a subtype with type parameters of its own that the position does not fix is no candidate there, and a value of it is refused with its reason. The narrowing is gone; the pilot writes `Seq[DTO]` as the application does (2.4, C141) |
 | F-RS7-2 | The application lets an absent query parameter be `null`: `push(@QueryParam("message") message: String)`, and its service falls back to a default message. Q-RS14 makes it required, so the call without it is 400 | The patch makes it `Option[String]` with `.orNull`; the behaviour is the application's again. Q-RS14 stands: the move finds each such parameter by its 400, and the guide says "absent is `Option`" |
 | F-RS7-3 | Outside every request the invoker's method meets CDI's `ContextNotActiveException` for any request-scoped bean; with a request context the caller activates, the REST request's own beans (`SecurityContext`, `UriInfo`, `HttpHeaders`, `Request`, `ResourceInfo`) throw `IllegalStateException` | Kept: there is no REST request, and a bean that needs one says so. The guide's section 12 shows `RequestContextController`; an application whose job runs as some identity gives its identity bean another source than the request |
 | F-RS7-4 | A helper over `Links.to`, the platform's `LinkBuilder.create`, must be `inline` with an `inline` function parameter, since the macro takes the call apart at the call site; Reflection notes it as "not invocable: inline method" (R101), which is harmless | The guide shows the helper (12) |
-| F-RS7-5 | With one module class, the pilot's position `Seq[ApplicationModule]` has one candidate, and the mapper writes no `@type` there (JM 6.7). The application's browser reads modules by that key, or a missing one as the declared class (XR-UI11), which is a trait there | Kept for the pilot: the application has a module class per feature, so the key is written. An application with one module sets the mapper's `typeKeyEverywhere`, which writes the key at every position |
+| F-RS7-5 | With one module class, the pilot's position `Seq[ApplicationModule]` has one candidate, and the mapper writes no `@type` there (JM 6.7). The application's browser reads modules by that key, or a missing one as the declared class (XR-UI11), which is a trait there | Moot since the mapper's 1.0: at `Seq[DTO]` the position has many candidates, and the key is written, as the pilot's log shows. An application whose position keeps one class sets the mapper's `typeKeyEverywhere`, which writes the key at every position |
 | F-RS7-6 | An entity path parameter whose id names nothing answers 404 without a body, from the loader, where the application's own 404s are problem documents | Kept: 7.3's rule for a parameter that does not convert. An application that wants a problem document maps `NotFoundException`, as the platform's mapper could |
-| F-RS7-7 | Servlet's review found that this layer and the container could see different paths (its F-4), and that `//` was matched (its F-2 for the container) | Fixed as 4 says (C131, DR-39) |
+| F-RS7-7 | Servlet's review found that this layer and the container could see different paths (its F-4), and that `//` was matched (its F-2 for the container) | Fixed as 4 says (C131, DR-39); with Servlet's fixes the wire case passes, and parameters on the prefix are dropped as the container drops them (4.1, C139) |
+| F-RS7-8 | Once C131 let `//x` reach a resource, `UriInfo.absolutePath` and `requestUri` resolved the path against the base URI: `/api//x` gave `http://localhost/x`, and `/api///evil.example/users` the host `evil.example`, where an application builds a `Location` from the absolute path | Fixed: the path as sent is appended to the base (4.1, C140) |
 
 ## 9. What RS7 leaves
 
@@ -267,16 +292,13 @@ and `project/plugins.sbt` when the family moves together, the checks of 1.1 agai
 `publishAllSigned`, the staging inspected and the upload. Until then the version stays `1.0.0-SNAPSHOT`.
 
 **For the siblings**, recorded and, at the owner's word of 2026-12-08 (E-RS4, section 6, point 7), not changed before
-1.0:
+1.0, but for the one he moved into 1.0:
 
-* **XR-RS3, new point, to the JSON mapper** (F-RS7-1): a polymorphic position whose subtypes include a class with type
-  parameters of its own, which the position does not fix. JM 6.7's **[U]** makes every write there fail, even of a
-  subtype without parameters; the application's service root (`Seq[DTO]`, with `Table[C]` and `Data[E]` among `DTO`'s
-  subtypes) is such a position. Recommended: such a subtype is not a candidate of the position, so the others are
-  written and read, and a value of it is refused with its reason; or its free parameters are written by the value's
-  class. Until the mapper answers, the application narrows the position, as the pilot does.
-* **Servlet**: the wire case of its review's F-4, a container filter on `/api/admin/*` and a request for
-  `/api/admin;x/…`, is Servlet's fix; this layer's half is built (4).
+* **XR-RS3, new point, to the JSON mapper** (F-RS7-1), **met in the mapper's 1.0** at the owner's word (E-RS4,
+  section 8; its `58d157e`, draft 0.19): a subtype with type parameters of its own that a polymorphic position does not
+  fix is no candidate of it, so the application's service root (`Seq[DTO]`, with `Table[C]` and `Data[E]` among
+  `DTO`'s subtypes) writes its modules, and the application needs no narrowing.
+* **Servlet**: its review's fixes are published locally and used; the wire case of F-4 passes on four hosts (4.1).
 * **Scala EE UI** compiles against the client of RS5 and later, published locally again in 6 (F-RS5-11).
 * Recorded before, after 1.0: XR-RS6 to the ORM (an `EntityLoader`, the unit of work), RR-RS1 to RR-RS3 to Reflection,
   and XR-RS2's and XR-RS3's earlier points as 17.4 lists them.
@@ -285,7 +307,7 @@ and `project/plugins.sbt` when the family moves together, the checks of 1.1 agai
 (4.1) and upload progress through `XMLHttpRequest` (11.4), not built; locators, server-sent events and multipart
 (Q-RS9).
 
-## 10. Changes for draft 0.12
+## 10. Changes for drafts 0.12 and 0.13
 
 | Id | Section | Change |
 |---|---|---|
@@ -297,3 +319,11 @@ and `project/plugins.sbt` when the family moves together, the checks of 1.1 agai
 | C136 | 17.2, 18.3 | The pilot (`pilot/`, `pilotCheck`); A-RS6 and A-RS7 verified (2) |
 | C137 | 17.4 | A new point of XR-RS3 for the mapper, after 1.0: a polymorphic position with a generic subtype (F-RS7-1) |
 | C138 | Status, 1, 18.2, App. B, App. C | RS7 built (E-RS17), 1.0 prepared, the release next and the owner's |
+
+For draft 0.13, after Servlet's fixes and the mapper's:
+
+| Id | Section | Change |
+|---|---|---|
+| C139 | 5.5, 12.2 | Servlet's fixes used: the replay with the container's own 400s, the wire case of F-4 in `servletCheck`, parameters on the prefix's last segment dropped as Servlet 6.1 maps without them (4.1) |
+| C140 | 7.2, 14 | `UriInfo.absolutePath` and `requestUri` append the path as sent to the base URI instead of resolving it, so the request's path cannot leave the base (4.1, F-RS7-8) |
+| C141 | 17.2, 17.4 | XR-RS3's new point met in the mapper's 1.0; the pilot without the narrowing, A-RS6 without a change of a type (2.4, F-RS7-1) |

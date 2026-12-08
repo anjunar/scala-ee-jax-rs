@@ -29,3 +29,5 @@
 * Phase RS7 (`docs/rs7/report.md`): the application's blog REST module as a pilot on four hosts; the request path
   canonicalized as Servlet 6.1 does (DR-39); the invoker and typed links in the API; the API frozen and guarded by
   `apiCheck`; the build's publishing parts.
+* After RS7 (draft 0.13): Servlet's parser fixes used; `UriInfo.absolutePath` and `requestUri` stay below the base
+  URI for a path with an empty first segment; the pilot writes the application's `Seq[DTO]` with the mapper's 1.0.

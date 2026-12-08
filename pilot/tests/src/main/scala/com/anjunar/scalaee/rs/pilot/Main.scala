@@ -22,7 +22,7 @@ import com.anjunar.stack.blog.rest.*
 import com.anjunar.stack.platform.Events
 import com.anjunar.stack.platform.persistence.Repository
 import com.anjunar.stack.platform.rest.PlatformMapper
-import com.anjunar.stack.platform.rest.types.DTO
+import com.anjunar.stack.platform.rest.types.{DTO, Table}
 import com.anjunar.stack.platform.security.RateLimits
 
 /** The pilot's servers are built by hand on Servlet's test kit; the application would start one with Servlet's
@@ -135,9 +135,10 @@ object Main:
     call(s, "GET", "/", as = Bob)
     call(s, "GET", "/", as = Ada)
     call(s, "GET", "/", tenant = "shop-site")
-    // The application's position: its modules as DTOs, whose subtypes include the generic Table (F-RS7-1).
-    line("the modules at the application's position, Seq[DTO]") {
-      PlatformMapper.mapper.write(Seq[DTO](new BlogApplication), summon[TypeToken[Seq[DTO]]].tpe, null, WriteOptions.default)
+    // The application's position, Seq[DTO]: the generic Table is no candidate there (F-RS7-1, the mapper's 1.0), so
+    // the modules above are written; a Table at that position, whose rows the position does not type, is refused.
+    line("a Table at the application's position, Seq[DTO]") {
+      PlatformMapper.mapper.write(Seq[DTO](new Table[DTO]()), summon[TypeToken[Seq[DTO]]].tpe, null, WriteOptions.default)
     }
   }
 

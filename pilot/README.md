@@ -16,10 +16,10 @@ decision of 2026-12-08 (E-RS4, section 6): the pilot is a copy with a patch, not
 | --- | --- |
 | `original/` | The fourteen files of the module, equal to the commit's blobs but for line endings. Not in Git: `copy.sh` makes it |
 | `blog-rest/` | The eleven moved files (504 lines), each changed only as `blog-rest.patch` shows. Not in Git: `copy.sh` makes it |
-| `blog-rest.patch` | The unified diff of the eleven files, `a/` the application's path, `b/` the pilot's: 65 lines removed, 64 added. The result of the pilot |
+| `blog-rest.patch` | The unified diff of the eleven files, `a/` the application's path, `b/` the pilot's: 63 lines removed, 62 added. The result of the pilot |
 | `copy.sh` | Makes `original/` and `blog-rest/` from the application's checkout and the patch |
-| `stand-ins/` | The platform and the domain as far as the moved files need them, over maps (16 files, 1112 lines) |
-| `tests/` | The program: twelve scenarios through Servlet's test kit, the server deployed by CDI (325 lines) |
+| `stand-ins/` | The platform and the domain as far as the moved files need them, over maps (16 files, 1104 lines) |
+| `tests/` | The program: twelve scenarios through Servlet's test kit, the server deployed by CDI (326 lines) |
 | `golden/` | The log per host, compared by `pilotCheck` |
 
 The copies stay out of Git, as in the family's other pilots (Servlet's and UI's): the application's code is not
@@ -54,7 +54,7 @@ done > blog-rest.patch
 | `@JsonbSubtype(alias = "blog", …)` becomes `@JsonTypeName("blog")` | 2/2 | 1 | The mapper finds subtypes itself (JM 6.7) |
 | `java.lang.Boolean` parameters become `Option[Boolean]`, its import and a blank line go | 4/2 | 1 | `null` checks: an optional parameter is an `Option` (Q-RS14) |
 | `message: String` becomes `message: Option[String]` with `.orNull` | 2/2 | 1 | F-RS7-2: the application lets an absent query parameter be `null` |
-| `Option[DTO]` and `extends DTO` become `ApplicationModule` | 4/4 | 2 | F-RS7-1: the mapper has no form for the application's position `Seq[DTO]` |
+| The old mapper's marker `com.anjunar.json.mapper.provider.DTO` becomes the stand-in's `DTO` | 2/2 | 2 | Mechanical: imports. The application's position `Seq[DTO]` stays: the mapper's 1.0 writes it (F-RS7-1) |
 
 ## What is not moved
 

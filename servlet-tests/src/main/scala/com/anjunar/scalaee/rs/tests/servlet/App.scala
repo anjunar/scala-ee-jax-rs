@@ -147,3 +147,19 @@ class Upload:
 class NoSniff extends ContainerResponseFilter:
   def filter(request: ContainerRequestContext, response: ContainerResponseContext): Unit =
     response.headers.add("X-Content-Type-Options", "nosniff")
+
+/** Servlet's parser review, F-4 (RS7, docs/rs7/report.md 4): Main puts a container filter on `/api/admin/` and below that answers
+  * 403 in front of these. Every spelling the container takes for the admin path stops at the filter; what reaches this
+  * layer is matched by its own canonical path, which must not be the admin's.
+  */
+@Path("admin")
+class Admin:
+  @GET @Path("users") @Produces("text/plain")
+  def users(): String = "the admin's users"
+
+/** A segment before `users` that is not `admin`, as this layer reads it, such as `admin;x` from `admin%3Bx`. */
+@Path("{name}/users")
+class Named:
+  @GET @Produces("text/plain")
+  def users(@PathParam("name") name: String, @Context uri: UriInfo): String =
+    s"name=[$name] path=${uri.getPath(false)} absolute=${uri.absolutePath}"

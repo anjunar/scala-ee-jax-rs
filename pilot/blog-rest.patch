@@ -4,22 +4,21 @@
  package com.anjunar.stack.blog.rest
  
 -import com.anjunar.json.mapper.provider.DTO
-+import com.anjunar.stack.platform.rest.types.ApplicationModule
++import com.anjunar.stack.platform.rest.types.DTO
  import com.anjunar.stack.platform.rest.types.LinksContainer
 -import jakarta.json.bind.annotation.JsonbSubtype
 +import com.anjunar.scalaee.json.mapper.annotation.JsonTypeName
  
 -@JsonbSubtype(alias = "blog", `type` = classOf[BlogApplication])
--class BlogApplication extends DTO with LinksContainer
 +@JsonTypeName("blog")
-+class BlogApplication extends ApplicationModule with LinksContainer
+ class BlogApplication extends DTO with LinksContainer
 --- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogApplicationProvider.scala
 +++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogApplicationProvider.scala
 @@ -1,13 +1,13 @@
  package com.anjunar.stack.blog.rest
  
 -import com.anjunar.json.mapper.provider.DTO
-+import com.anjunar.stack.platform.rest.types.ApplicationModule
++import com.anjunar.stack.platform.rest.types.DTO
  import com.anjunar.stack.blog.BlogPostSearch
  import com.anjunar.stack.platform.rest.ApplicationProvider
  import com.anjunar.stack.platform.tenant.CurrentTenant
@@ -32,15 +31,6 @@
  import scala.compiletime.uninitialized
  
  @ApplicationScoped
-@@ -17,7 +17,7 @@
-   @Inject
-   var identity: CurrentIdentity = uninitialized
- 
--  override def data(): Option[DTO] =
-+  override def data(): Option[ApplicationModule] =
-     Option.when(tenant.has("blog")) {
-       val application = new BlogApplication
-       if (identity.hasRole("Administrator"))
 --- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala
 +++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala
 @@ -1,19 +1,19 @@

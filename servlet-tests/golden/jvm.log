@@ -33,6 +33,43 @@ GET /api: 404 content-length=0 x-content-type-options=nosniff
   no body
 GET /api/: 404 content-length=0 x-content-type-options=nosniff
   no body
+=== servlet-path
+GET /api/admin/users: 403 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a a8d7d5fb
+GET /api/admin;x/users: 403 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a a8d7d5fb
+GET /api/admin;x=1;y=2/users: 403 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a a8d7d5fb
+GET /api//admin/users: 403 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a a8d7d5fb
+GET /api/admin//users: 403 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a a8d7d5fb
+GET /api/x/../admin/users: 403 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a a8d7d5fb
+GET /api/x;p/../admin/users: 403 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a a8d7d5fb
+GET /api/%61dmin/users: 403 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a a8d7d5fb
+GET /api;x/admin/users (parameters on the prefix): 403 content-type=text/plain;charset=UTF-8 content-length=14
+  body 14 bytes fnv1a a8d7d5fb
+GET /api/admin/..;/users: 400 content-length=0
+  no body
+GET /api/x/..;/admin/users: 400 content-length=0
+  no body
+GET /api/admin%3Bx/users (an encoded semicolon is part of the name): 200 content-type=text/plain;charset=UTF-8 content-length=81 x-content-type-options=nosniff
+  body name=[admin;x] path=admin%3Bx/users absolute=http://localhost/api/admin%3Bx/users
+GET /api/ADMIN/users: 200 content-type=text/plain;charset=UTF-8 content-length=71 x-content-type-options=nosniff
+  body name=[ADMIN] path=ADMIN/users absolute=http://localhost/api/ADMIN/users
+GET /api/bob/users: 200 content-type=text/plain;charset=UTF-8 content-length=65 x-content-type-options=nosniff
+  body name=[bob] path=bob/users absolute=http://localhost/api/bob/users
+GET /api/bob;m=1/users: 200 content-type=text/plain;charset=UTF-8 content-length=73 x-content-type-options=nosniff
+  body name=[bob] path=bob;m=1/users absolute=http://localhost/api/bob;m=1/users
+GET /api;x/echo/y (parameters on the prefix): 200 content-type=text/plain;charset=UTF-8 content-length=44 x-content-type-options=nosniff
+  body v=[y] path=echo/y base=http://localhost/api/
+GET /api//echo/y: 200 content-type=text/plain;charset=UTF-8 content-length=45 x-content-type-options=nosniff
+  body v=[y] path=/echo/y base=http://localhost/api/
+GET /api///evil.example/users (a leading empty segment stays below the base): 200 content-type=text/plain;charset=UTF-8 content-length=96 x-content-type-options=nosniff
+  body name=[evil.example] path=//evil.example/users absolute=http://localhost/api///evil.example/users
 === servlet-bodies
 POST /api/echo: 200 content-type=text/plain;charset=UTF-8 content-length=23 x-content-type-options=nosniff
   body got 5 characters: hello

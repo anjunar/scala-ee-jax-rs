@@ -60,8 +60,8 @@ Portal, the Portal user token (`SONATYPE_CENTRAL_USERNAME` and `SONATYPE_CENTRAL
 2. **The siblings at 1.0.0 on Maven Central**, published by the owner with the rest of the family: Scala EE JSON
    (`jsonV`), the annotations (`annotationV`), Validation (`validationV`), Servlet (`servletV`), CDI (`cdiV` and the
    plug-in `sbt-scala-ee-cdi` in `project/plugins.sbt`) and the JSON Mapper, each set to `1.0.0` instead of the
-   snapshot. Servlet's parser fixes (its review's F-2 and F-4) are in its 1.0.0; this project's half is built
-   (`docs/rs7/report.md` 4).
+   snapshot. Servlet's parser fixes (its review's F-2 and F-4) and the mapper's fix of F-RS7-1 are in their 1.0.0,
+   and this project uses them (`docs/rs7/report.md` 2.4, 4.1).
 3. **The checks green**: `serverCheck`, `clientCheck`, `servletCheck`, `cdiCheck`, `cdiValidateCheck`, `testkitCheck`,
    `mapperCheck` and `pilotCheck` on HotSpot, in a native image and on Node.js (JavaScript and WebAssembly), the
    client's in a headless browser too, `pilotCheck` with the copy that `sh pilot/copy.sh` makes; `apiCheck`.

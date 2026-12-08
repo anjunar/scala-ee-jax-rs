@@ -187,3 +187,23 @@ reached figures plus a quarter, rounded outwards (15.2), and B-RS7's 0.8 stays a
 In the same note the coordinator passed on that the owner has released the fixes of Servlet's parser review
 (`scala-ee-servlet`, `bc1c8b6`, its `docs/parser-review/report.md`), and that this project may now act on its note in
 section 6 of RS6's report, the review's F-4. Done in RS7 (`docs/rs7/report.md` 4, C131, DR-39).
+
+## 8. The mapper's polymorphic position, in its 1.0 (2026-12-08, 09:32Z, passed on by the coordinator)
+
+RS7's F-RS7-1, put to him by the coordinator: the application's service root writes its modules as `Seq[DTO]`, the
+mapper checks every subtype of `DTO` before it writes, and `Table[C]` among them has a type parameter that the position
+does not fix, so every write there fails. He asked first whether the type information of a JAX-RS method such as
+`Table[User]` could be passed to the mapper; this project answered that the glue already passes a method's declared
+result, that such methods run in the pilot, and that the service root's signature names no `Table`, so the fix is the
+mapper's: a generic subtype whose parameters the position does not fix is no candidate there. Asked whether in the
+mapper's 1.0 or its 1.1, with 1.0 recommended, his answer:
+
+> Mach es in 1.0
+
+Passed on by the coordinator with the note that the mapper's thread builds it in `candidateBindings` and tells this
+project when it has published. Read by this project as: an exception to section 6, point 7, for this one change in the
+JSON mapper before 1.0; this project then removes the pilot's narrowing and runs `pilotCheck` again.
+
+Done on 2026-12-08: the mapper published its fix (`58d157e`, its draft 0.19); the pilot writes `Seq[DTO]` as the
+application does, without the narrowing, and `pilotCheck` passes on four hosts (`docs/rs7/report.md` 2.4, F-RS7-1,
+C141).
