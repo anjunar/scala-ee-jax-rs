@@ -122,6 +122,7 @@ object Scenarios:
       val text = server.client.target(server.baseUri).path("posts/2").request().header("X-Request", "K4").get[String]
       println(s"K4 through the kit's client: '$text'")
       Log.take().foreach(l => println(s"  log: $l"))
+      answered("K5 GET /api/shelf/1, a resource through its trait's @Path", server.get("/api/shelf/1", "X-Request" -> "K5"))
       println(s"reports: ${server.reports.size}")
     finally container.close()
     Log.take().foreach(l => println(s"  log: $l"))

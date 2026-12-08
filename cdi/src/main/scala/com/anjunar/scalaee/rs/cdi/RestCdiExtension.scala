@@ -70,16 +70,24 @@ final class RestCdiExtension extends Extension:
     event.addStereotype[Provider](new Singleton)
     RestCdiExtension.classes(Reflection.registry).foreach(d => event.addAnnotatedType(d))
 
-  /** An invoker for each method of a resource class's bean that names an HTTP method or a path (10.6, S §22.2). */
+  /** An invoker for each method of a resource class's bean that names an HTTP method or a path (10.6, S §22.2). Besides
+    * CDI's view of the class, the model's: `@Path` and a method's annotations taken from a trait or a base class (5.3,
+    * the stack plan's A-RS8), which CDI's annotated type does not carry.
+    */
   def managedBean(@Observes event: ProcessManagedBean[?]): Unit =
     val t = event.annotatedBeanClass
-    if t.annotations.exists(_.instance.exists(_.isInstanceOf[Path])) then
-      val d = t.descriptor
+    val d = t.descriptor
+    if t.annotations.exists(isPath) || d.annotations.exists(isPath) then
       for m <- t.methods do
         m.member match
-          case method: Method[?] if Annotated.httpMethod(m.annotations).nonEmpty || m.annotations.exists(_.instance.exists(_.isInstanceOf[Path])) =>
+          case method: Method[?] if names(m.annotations) || names(Annotated.read(method).method) =>
             invokers.put(RestCdiExtension.key(d, method), event.createInvoker(m).build().asInstanceOf[Invoker[Any, Any]])
           case _ => ()
+
+  private def isPath(a: com.anjunar.scalaee.reflection.Annotation): Boolean = a.instance.exists(_.isInstanceOf[Path])
+
+  private def names(annotations: Seq[com.anjunar.scalaee.reflection.Annotation]): Boolean =
+    Annotated.httpMethod(annotations).nonEmpty || annotations.exists(isPath)
 
   def afterDiscovery(@Observes event: AfterBeanDiscovery): Unit =
     event

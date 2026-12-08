@@ -1,0 +1,93 @@
+# Scala EE JAX-RS — 1.1: one API for the server and the client
+
+| | |
+|---|---|
+| Date | 2026-12-08 |
+| Branch | `master`, 1.1.0-SNAPSHOT. `1.0.x` holds 1.0 and is not touched here |
+| Asked by | The owner's decision of 2026-12-08 for one JAX-RS API, "nur eine einzige und nicht 2" and "Ja, umstellen": one trait that the server's resource class implements and a client calls, no second copy of the contract for the client (`ANJUNAR-STACK-PLAN.md`, Q-AS14 and the items A-RS8 to A-RS12). The project's coordinator passed the items on in the order proposed, A-RS8 first. The owner's word of the same day stands: decide as much as possible without him, ask only where a decision is really hard |
+| Evidence before | `_stack/lab/one-rest-contract` (README, `Contracts.scala`, the sketch of a deferred call in `support/`): a trait with plain parameters serves both sides on 1.0.0 already |
+| Architecture | `docs/ARCHITECTURE.md` draft 0.17, the changes C155 and C156 of section 5 |
+
+The stack's plan names its items A-RS8 to A-RS12. `docs/ARCHITECTURE.md` uses some of the same ids for its assumptions
+(17.2), so there they are written "the stack plan's A-RS*n*".
+
+## 1. State
+
+| Item | What it is | State |
+|---|---|---|
+| A-RS8 | `@Path` on a trait counts for the class that implements it | Built (2) |
+| A-RS9 | `@BeanParam` in a client's call | Built (3) |
+| A-RS10 | Deferred calls, `calls(_.read(id)): Future[R]`, with Scala EE UI's A-U6 | To come |
+| A-RS11 | One type for a change on both sides, a design for the mapper first | Designed: `change-design.md`, for the mapper's thread; not built |
+| A-RS12 | One trait on both sides on five hosts; 11.3's table; the guide | To come |
+
+## 2. A-RS8: a class takes `@Path` from its trait
+
+Jakarta REST inherits no annotation of a class or an interface (Spec 3.6), and 1.0 added one case only: a concrete
+class that inherits `@Path` from a base class (R-RS9). For one API the class must take it from the trait it
+implements.
+
+* **The model** (`ModelBuilder.isRoot`) takes a concrete class whose effective annotations hold `@Path`: its own, a
+  base class's or a trait's, a parent trait's included. `@Produces`, `@Consumes` and name bindings were read from the
+  effective view already, so the trait's count too, the class's own first. A method's annotations come from the trait's
+  method as before (5.3, A-RS2).
+* **One path.** A class with two different paths among the `@Path`s it declares and inherits is a deployment problem,
+  which names each path and where it is written: `Both: more than one @Path, 'one/right' on RightApi, 'one/left' on
+  LeftApi; a resource class has one path, on itself or on one of its traits or base classes (5.3)`. The same path
+  written twice, `one/same` on the trait and `/one/same/` on the class, is one. RESTEasy 7.0.5 takes the first it finds,
+  the class's, then a direct interface's, then the superclass's, without a word, and never an interface's parent
+  (`AnnotationResolver.getClassWithAnnotation`, read in its sources); DR-44 records the difference.
+* **CDI.** The extension lists the classes with `registry.annotatedWith[Path]`, which is the effective view, so a class
+  that implements a trait with `@Path` is found and made a dependent bean without a change. Its invokers were not: the
+  extension made one for each method whose CDI annotated method carries an HTTP method or `@Path`, and CDI's annotated
+  type holds the class's own annotations only, so the first run called `Shelf.title` through Reflection's dispatcher,
+  past CDI's interceptors (`cdi-discovery`: 9 invokers for 10 methods). The extension now takes the model's reading of
+  a method as well, the trait's annotations included (F-OA-1), and the method is called through CDI's invoker.
+* **The client.** Its planner reads a trait's `@Path`, `@Produces` and `@Consumes` with `annotation[A]`, which is the
+  effective view too, and the client's CDI module finds `@RestClient` traits with `annotatedWith`. So a child trait
+  takes both from its parent, unlike what 5.3 said of the client since draft 0.4. 5.3 is corrected; A-RS12 runs it.
+* **The checks.** `serverCheck` has the scenario `one-trait` (`server-tests/.../One.scala`): a trait with the path, a
+  media type, a name binding and two methods, implemented by a class without an annotation; a path and a media type
+  on a parent trait; the same path on the class and its trait, with the class's own `@Produces` first; and three
+  deployments that fail, two traits with two paths, an own path beside the trait's, and an abstract class listed as a
+  resource. `cdiCheck`'s `cdi-test-kit` sends one request more, to `Shelf`, a bean through its trait `ShelfApi`,
+  with its dependent `Clock` released after the request; `cdi-discovery` lists it and counts its invoker.
+
+## 3. A-RS9: `@BeanParam` in a client's call
+
+The stack's 68 search beans make a table's call a bean parameter, which a client trait refused since RS6 (F-RS6-7):
+`SearchApi.find: the parameter 'search' carries @BeanParam, which a client trait does not take`.
+
+* **The plan** (`Proxies.plans`) reads a bean parameter as the server binds it (7.2): the class's primary
+  constructor's parameters and the members that carry a parameter annotation, each planned as a method's parameter
+  would be, a nested `@BeanParam` too. Each part reads its value from the bean by the property of its name, as
+  `LinkResolver.bind` does for a typed link. A part is a plan of the new kind `Bean`, whose `leaves` are the plans
+  that send, so the checks of a method (a path variable without a value, an entity beside form parameters) see a
+  bean's parts too.
+* **What the server allows and the client cannot do.** A constructor's parameter that is no `val` is bound by the
+  server through the constructor and cannot be read by the client: a problem that says to declare it a `val`. A part
+  with `@Context` or `@Suspended`, which a client cannot fill, is a problem, as on a method's parameter (DR-38), and so
+  is a part without a parameter annotation and a class that contains itself.
+* **Two values for one path variable** are a problem of the trait since 1.1, a bean's and a method's or two of a
+  method's: the client could send only one of them. On the server both parameters read the same variable.
+* **A bean that is `null`** sends none of its parts. A form bean that is `null` still makes the call a form's, as its
+  declaration does.
+* **`ClientContracts.compare`** compares a bean's parts one by one, on the trait's side and on the server's.
+* **The check.** `clientCheck`'s new scenario `proxy-beans`: a bean with a path variable, matrix parameters and a
+  nested bean with two query parameters and a header member; the same with the nested bean `null`; a form bean beside
+  a method's own form parameter; and the five problems above. `proxy-problems` changed: `WrongApi.bean` names the four
+  constructor's parameters of `BlogPost` that carry no annotation, where it said that a trait takes no `@BeanParam`.
+  Same log on the five hosts.
+
+## 4. Findings
+
+| Id | Finding | Done |
+|---|---|---|
+| F-OA-1 | CDI's extension made no invoker for a method whose HTTP method is on the trait: CDI's annotated type carries the class's own annotations only | `RestCdiExtension.managedBean` takes the model's reading (`Annotated.read`) and the class's effective `@Path` as well |
+
+## 5. Changes
+
+| Id | Section | Change |
+|---|---|---|
+| C156 | Status, 7.2, 11.3, 18.2, App. A, App. C | A client's call sends a bean parameter as its parts; two values for one path variable are a problem; DR-38 revised, DR-45 |
+| C155 | Status, 5.3, 18.2, App. A, App. C | A class takes `@Path`, its media types and its name bindings from the trait it implements; two paths are a deployment problem; CDI's invokers by the model's reading (F-OA-1); the client's reading of a parent trait corrected; DR-44 |

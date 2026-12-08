@@ -93,7 +93,9 @@ request, and `ContainerRequestContext.resourceInfo` in a request filter, for a u
 `java.util.List` and `java.util.Set` parameters, and `java.time`'s types through `scala-ee-jax-rs-time`'s
 `JavaTimeParameters`, which RESTEasy does not convert either (A-RS4); in the client, `connectTimeout`, `proxy`,
 `maxResponseBytes`, `close`, `target(Link)` and `invocation(Link)`, `Link` with `Response.links`, and a proxy's
-parameters through the client's `ParamConverterProvider`s (A-RS3); the test kit with CDI's request context (A-RS6).
+parameters through the client's `ParamConverterProvider`s (A-RS3); the test kit with CDI's request context (A-RS6);
+a resource class's `@Path`, media types and name bindings from a trait it implements, so that one trait declares a
+service for the server and a client (A-RS8, DR-44); `@BeanParam` in a client's call (A-RS9, DR-45).
 
 **Scala's types for Jakarta's** (10.1): an `Option[T]` parameter is absent as `None`, a `Seq`, `List`, `Set` or
 `Vector` as empty; a result of `None` is 204, as RESTEasy's `null`; `Future[T]` where RESTEasy has
@@ -114,6 +116,13 @@ Each entry: what happens here, what RESTEasy does, and why. The number of reques
   made once, so nothing per request could be injected into it; it gets the request's context types through the context
   its method is given, and its dependencies through CDI's `@Inject`. RESTEasy injects a proxy into such a field. In 1.0
   the annotation was ignored without a word. **[D]**
+* **DR-44 A class takes `@Path` from the trait it implements, and two paths fail the deployment** (since 1.1, A-RS8;
+  5.3). A concrete class is a resource class when it declares `@Path` or inherits it from a base class or a trait, a
+  parent trait's too; its `@Produces`, `@Consumes` and name bindings come from the same view, its own first. Two
+  different paths among them, on two traits or on the class and its trait, are a deployment problem. RESTEasy looks at
+  the class, then at its direct interfaces, then at its superclass, takes the first `@Path` it finds without a word,
+  and does not look at an interface's parent (`AnnotationResolver.getClassWithAnnotation`); Jakarta REST inherits no
+  annotation of a class (Spec 3.6). **[V]**
 * **DR-3 Ambiguity fails the deployment.** Two resource methods that no request can tell apart are a deployment
   problem, a shadowed template a warning in the report (6, C32). RESTEasy warns at the request (RESTEASY002142) and
   takes the later declared method (experiment 5, four requests). **[V]**
@@ -291,9 +300,16 @@ out. Only the JVM was compared; in a browser `fetch` decides those headers and r
 * **DR-37 A comma list in one string is split on a trait as on a resource**: `@Produces("application/json,
   text/plain")`, which Jakarta REST allows, is two media types; RESTEasy's proxy builder refuses it ("Failure parsing
   MediaType string") and takes only the array form, which the comparison gives it. **[V]**
-* **DR-38 `@BeanParam`, `@Context` and `@Suspended` on a client trait are problems**, one per parameter, when the trait
-  is planned (F-RS6-7). RESTEasy's proxies expand a `@BeanParam`'s annotated fields, drop a `@Context` argument and
+* **DR-38 `@Context` and `@Suspended` on a client trait are problems**, one per parameter or bean's part, when the
+  trait is planned (F-RS6-7); in 1.0 `@BeanParam` was one too (DR-45). RESTEasy's proxies drop a `@Context` argument and
   would send a `@Suspended` one as the entity (`ProcessorFactory`). **[D]**
+* **DR-45 A bean parameter in a client's call is sent by its properties** (since 1.1, A-RS9; 11.3): the parts the server
+  binds, the primary constructor's parameters and the annotated members, a nested bean's too, each read by the property
+  of its name, so a constructor's parameter is read only where it is a `val`; a bean that is `null` sends nothing. A
+  part without a parameter annotation, with `@Context` or `@Suspended`, or that the client cannot read, a class that
+  contains itself and two values for one path variable are problems when the trait is planned. RESTEasy's proxies read
+  a bean's annotated fields and `get` methods by Java reflection, leave out a `@Context` one and skip what carries no
+  annotation (`FormProcessor`). **[D]**
 * **DR-42 A proxy's parameter needs a conversion** (since 1.1, A-RS3; 11.3): a registered `ParamConverterProvider`'s
   `toString`, else a built-in type or an enum's case name, alone or in `Option`, a Scala collection,
   `java.util.Optional` or a `java.util` collection. Any other type is a problem when the trait is planned, which names

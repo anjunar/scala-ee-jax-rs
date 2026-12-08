@@ -55,7 +55,7 @@ object ClientTypes:
     containers.iterator.flatMap((s, items) => Types.argumentOf(tpe, s).map(_ -> items)).nextOption()
 
 enum ArgumentKind:
-  case Path, Query, Matrix, Header, Cookie, Form, Entity, Cancel
+  case Path, Query, Matrix, Header, Cookie, Form, Entity, Cancel, Bean
 
 /** A parameter of a trait's method: where its value goes; for the entity, the annotations its writer is given: the
   * parameter's, then the method's, so that a method's `@UseView` applies to an entity that names none (11.6).
@@ -66,8 +66,15 @@ final class ArgumentPlan(
     val tpe: Type,
     val annotations: Seq[Annotation] = Nil,
     /** The strings the value is sent as (A-RS3): by the client's converters, else the built-in conversion. */
-    val strings: Any => Seq[String] = Convert.toStrings
-)
+    val strings: Any => Seq[String] = Convert.toStrings,
+    /** A `@BeanParam`'s parts (since 1.1, the stack plan's A-RS9): each with the reader of its property. */
+    val parts: Array[BeanPart] = Array.empty
+):
+  /** The plans that send values: this one, or a bean's parts, through nested beans. */
+  def leaves: Seq[ArgumentPlan] = if kind == ArgumentKind.Bean then parts.toSeq.flatMap(_.plan.leaves) else Seq(this)
+
+/** A part of a bean parameter: what it sends, and how its value is read from the bean, by the property of its name. */
+final class BeanPart(val plan: ArgumentPlan, val read: Any => Any)
 
 final class MethodPlan(
     val name: String,
@@ -83,11 +90,12 @@ final class MethodPlan(
     val waits: Boolean
 ):
   def show: String =
-    val args = arguments.map(a => a.kind match
+    def one(a: ArgumentPlan): String = a.kind match
       case ArgumentKind.Entity => s"entity: ${a.tpe.show}"
       case ArgumentKind.Cancel => "cancellation"
+      case ArgumentKind.Bean   => s"bean '${a.name}': ${a.tpe.show} (${a.parts.map(p => one(p.plan)).mkString(", ")})"
       case k                   => s"${k.toString.toLowerCase} '${a.name}': ${a.tpe.show}"
-    ).mkString(", ")
+    val args = arguments.map(one).mkString(", ")
     s"$name: $verb ${template.template} ($args) -> ${if waits then "Future of " else ""}${result.show}${if accept.isEmpty then "" else " accepts " + accept.mkString(",")}"
 
   def call(target: WebTarget, values: Seq[Any]): Any =
@@ -101,10 +109,7 @@ final class MethodPlan(
     var entity: Entity | Null       = null
     var cancel: Cancellation | Null = null
     var hasForm                     = false
-    var i                           = 0
-    while i < arguments.length do
-      val a = arguments(i)
-      val v = values(i)
+    def put(a: ArgumentPlan, v: Any): Unit =
       a.kind match
         case ArgumentKind.Path   => path(a.name) = a.strings(v).headOption.getOrElse("")
         case ArgumentKind.Query  => a.strings(v).foreach(s => query += a.name -> s)
@@ -116,6 +121,20 @@ final class MethodPlan(
           a.strings(v).foreach(s => form += a.name -> s)
         case ArgumentKind.Entity => entity = new Entity(v, a.tpe, contentType, a.annotations)
         case ArgumentKind.Cancel => cancel = v.asInstanceOf[Cancellation]
+        // A bean's parts, each read from its property; a bean that is null sends none of them.
+        case ArgumentKind.Bean =>
+          if v == null then
+            // A form bean that is null still makes the call a form's, as its declaration does.
+            if a.leaves.exists(_.kind == ArgumentKind.Form) then hasForm = true
+          else
+            var j = 0
+            while j < a.parts.length do
+              val p = a.parts(j)
+              put(p.plan, p.read(v))
+              j += 1
+    var i = 0
+    while i < arguments.length do
+      put(arguments(i), values(i))
       i += 1
     if hasForm then entity = new Entity(Form(form.toVector), Proxies.FormType, MediaType.APPLICATION_FORM_TYPE)
     // Matrix parameters belong to the path's last segment (UriBuilder.matrixParam), each part percent-encoded.
@@ -130,6 +149,10 @@ final class MethodPlan(
 
 object Proxies:
   val FormType: Type = summon[TypeToken[Form]].tpe
+
+  private def isBinding(a: Any): Boolean = a match
+    case _: PathParam | _: QueryParam | _: HeaderParam | _: CookieParam | _: MatrixParam | _: FormParam | _: BeanParam | _: core.Context | _: container.Suspended => true
+    case _ => false
 
   /** A cookie's value as RFC 6265 4.1.1 lets a `Cookie` header carry it: printable ASCII without a space, `"`, `,`, `;`
     * or `\`, so that a value cannot add a cookie. Any other is refused, as a header value with a line break is (14).
@@ -171,18 +194,20 @@ object Proxies:
                 problems += s"$where: $what names a media type that does not parse: '$text'"
                 MediaType.APPLICATION_JSON_TYPE
           val content = parsed(consumes.headOption.getOrElse(MediaType.APPLICATION_JSON), "@Consumes")
-          val arguments = m.parameters.zip(read.parameters).map { (p, annotations) =>
-            def named(explicit: String): String = if explicit.isEmpty then p.name else explicit
+          // A value the call sends, by the parameter annotation of a method's parameter or of a bean's part; `what`
+          // names it in a problem. A bean's class is planned once per method, and one that contains itself is refused.
+          def bound(name: String, tpe: Type, annotations: Seq[Annotation], what: String, beans: List[SymbolId]): Option[ArgumentPlan] =
+            def named(explicit: String): String = if explicit.isEmpty then name else explicit
             def converted(kind: ArgumentKind, name: String): ArgumentPlan =
-              client.stringsOf(p.tpe, annotations) match
-                case Some(strings) => new ArgumentPlan(kind, name, p.tpe, Nil, strings)
+              client.stringsOf(tpe, annotations) match
+                case Some(strings) => new ArgumentPlan(kind, name, tpe, Nil, strings)
                 case None =>
-                  problems += s"$where: the parameter '${p.name}' of type ${p.tpe.show} has no conversion to a string: register a ParamConverterProvider for it"
-                  new ArgumentPlan(kind, name, p.tpe)
-            // A parameter a client trait cannot fill: a problem, and an inert plan, since the trait gets no proxy.
-            def refused(what: String): ArgumentPlan =
-              problems += s"$where: the parameter '${p.name}' carries $what, which a client trait does not take"
-              new ArgumentPlan(ArgumentKind.Cancel, p.name, p.tpe)
+                  problems += s"$where: $what of type ${tpe.show} has no conversion to a string: register a ParamConverterProvider for it"
+                  new ArgumentPlan(kind, name, tpe)
+            // A value a client cannot send: a problem, and an inert plan, since the trait gets no proxy.
+            def refused(annotation: String): ArgumentPlan =
+              problems += s"$where: $what carries $annotation, which a client trait does not take"
+              new ArgumentPlan(ArgumentKind.Cancel, name, tpe)
             annotations.flatMap(_.instance).collectFirst {
               case a: PathParam   => converted(ArgumentKind.Path, named(a.value))
               case a: QueryParam  => converted(ArgumentKind.Query, named(a.value))
@@ -196,22 +221,58 @@ object Proxies:
                 if client.engine.forbidsHeaders && Headers.isForbidden("Cookie") then
                   problems += s"$where: the cookie '${named(a.value)}' cannot be set in a browser, whose cookies are its own"
                 converted(ArgumentKind.Cookie, named(a.value))
-              case _: BeanParam          => refused("@BeanParam")
+              case _: BeanParam          => bean(name, tpe, what, beans)
               case _: core.Context       => refused("@Context")
               case _: container.Suspended => refused("@Suspended")
-            }.getOrElse {
+            }
+          // `@BeanParam` (A-RS9): the class's primary constructor's parameters and its members that carry a parameter
+          // annotation, as the server binds them (7.2), each read from the bean by the property of its name, as
+          // `Links` reads them (12.6).
+          def bean(name: String, tpe: Type, what: String, beans: List[SymbolId]): ArgumentPlan =
+            def inert = new ArgumentPlan(ArgumentKind.Cancel, name, tpe)
+            tpe.classSymbol.flatMap(Reflection.registry.bySymbol) match
+              case None =>
+                problems += s"$where: $what is a bean parameter whose class ${tpe.show} is not described by Reflection"
+                inert
+              case Some(bd) if beans.contains(bd.id) =>
+                problems += s"$where: $what is a bean parameter whose class ${bd.name} contains itself"
+                inert
+              case Some(bd) =>
+                val members = bd.primaryConstructor.toSeq.flatMap(_.parameters).map(c => (c.name, c.tpe, c.declaredAnnotations, true)) ++
+                  bd.properties.filter(q => q.constructorParameter.isEmpty && q.declaredAnnotations.exists(_.instance.exists(isBinding)))
+                    .map(q => (q.name, q.tpe, q.declaredAnnotations, false))
+                if bd.primaryConstructor.isEmpty && members.isEmpty then
+                  problems += s"$where: $what is a bean parameter whose class ${bd.name} has no primary constructor"
+                val parts = members.map { (n, t, annotations, constructor) =>
+                  val partWhat = s"the ${if constructor then "constructor's parameter" else "member"} '$n' of the bean ${bd.name}"
+                  val plan = bound(n, t, annotations, partWhat, bd.id :: beans).getOrElse {
+                    problems += s"$where: $partWhat has no parameter annotation"
+                    new ArgumentPlan(ArgumentKind.Cancel, n, t)
+                  }
+                  val read: Any => Any = bd.property(n).filter(_.isReadable) match
+                    case Some(property) => v => property.asInstanceOf[Property[Any, Any]].get(v)
+                    case None =>
+                      problems += s"$where: $partWhat is no property the client can read: declare it a val"
+                      _ => null
+                  new BeanPart(plan, read)
+                }
+                new ArgumentPlan(ArgumentKind.Bean, name, tpe, Nil, Convert.toStrings, parts.toArray)
+          val arguments = m.parameters.zip(read.parameters).map { (p, annotations) =>
+            bound(p.name, p.tpe, annotations, s"the parameter '${p.name}'", Nil).getOrElse {
               if Types.is(p.tpe, ClientTypes.CancellationSym) then new ArgumentPlan(ArgumentKind.Cancel, p.name, p.tpe)
               else
                 if !client.canWrite(p.tpe, content) then problems += s"$where: no registered provider writes ${p.tpe.show} as '${content.render}'"
                 new ArgumentPlan(ArgumentKind.Entity, p.name, p.tpe, annotations ++ read.method)
             }
           }.toArray
-          val named = arguments.filter(_.kind == ArgumentKind.Path).map(_.name)
+          val leaves = arguments.toSeq.flatMap(_.leaves)
+          val named  = leaves.filter(_.kind == ArgumentKind.Path).map(_.name)
           for v <- template.variables if !named.contains(v) do problems += s"$where: the template's variable '$v' has no parameter"
           for n <- named if !template.variables.contains(n) do problems += s"$where: the path parameter '$n' has no variable in ${template.template}"
+          for n <- named.diff(named.distinct).distinct do problems += s"$where: more than one value for the path parameter '$n'"
           val entities = arguments.count(_.kind == ArgumentKind.Entity)
           if entities > 1 then problems += s"$where: more than one entity parameter"
-          if entities > 0 && arguments.exists(_.kind == ArgumentKind.Form) then problems += s"$where: an entity parameter beside form parameters"
+          if entities > 0 && leaves.exists(_.kind == ArgumentKind.Form) then problems += s"$where: an entity parameter beside form parameters"
           val (result, waits) = Types.argumentOf(m.returnType, Types.FutureSym) match
             case Some(inner) => (inner, true)
             case None        => (m.returnType, false)

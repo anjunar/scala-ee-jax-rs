@@ -183,6 +183,44 @@ trait TypedApi:
       @HeaderParam("X-Shades") shades: Set[Shade]
   ): Future[Json]
 
+// --- Bean parameters in a call (since 1.1, the stack plan's A-RS9): the server's binding, read back from the bean.
+
+/** Two query parameters by the constructor, a header by a member. */
+final class Paging(@QueryParam val page: Int, @QueryParam("size") val limit: Option[Int]):
+  @HeaderParam("X-Sort") var sort: String = "date"
+
+/** A path variable, matrix parameters and a nested bean. */
+final class Filter(@PathParam val kind: String, @MatrixParam val color: Seq[String], @BeanParam val paging: Paging)
+
+/** Form parameters. */
+final class Signup(@FormParam val name: String, @FormParam("tag") val tags: Seq[String])
+
+@RestClient @Path("/service")
+trait BeanApi:
+  @POST @Path("/{kind}") @Consumes("text/plain") @Produces("application/json")
+  def search(@BeanParam filter: Filter, body: String): Future[Json]
+
+  @POST @Path("/echo") @Produces("application/json")
+  def signup(@BeanParam signup: Signup, @FormParam note: Option[String]): Future[Json]
+
+/** A constructor's parameter that is no val: the server binds it, the client cannot read it. */
+final class Unreadable(@QueryParam page: Int):
+  override def toString: String = s"page $page"
+
+final class WithContext(@QueryParam val page: Int, @com.anjunar.scalaee.rs.core.Context val uri: com.anjunar.scalaee.rs.core.UriInfo)
+final class Unannotated(@QueryParam val page: Int, val size: Int)
+final class Loop(@QueryParam val page: Int, @BeanParam val again: Loop)
+final class Keyed(@PathParam val id: String)
+
+/** Bean parameters a client cannot send. */
+@RestClient @Path("/service/wrong")
+trait WrongBeanApi:
+  @GET def unreadable(@BeanParam bean: Unreadable): Future[String]
+  @GET def context(@BeanParam bean: WithContext): Future[String]
+  @GET def unannotated(@BeanParam bean: Unannotated): Future[String]
+  @GET def loop(@BeanParam bean: Loop): Future[String]
+  @GET @Path("/{id}") def twice(@BeanParam bean: Keyed, @PathParam id: String): Future[String]
+
 /** A body read as it arrives, where the engine streams (A-RS3). */
 @RestClient @Path("/service")
 trait StreamApi:

@@ -59,6 +59,7 @@ object Main:
     "close"               -> closing,
     "links"               -> links,
     "proxy-converters"    -> proxyConverters,
+    "proxy-beans"         -> proxyBeans,
     "streams"             -> streams,
     "http-proxy"          -> httpProxy,
     "end"                 -> (() => Future.unit)
@@ -537,6 +538,32 @@ object Main:
       catch
         case e: DeploymentException =>
           println(s"the trait on a client without its converters: ${e.problems.size} problem(s)")
+          e.problems.foreach(p => println(s"  $p"))
+
+  /** Bean parameters in a call (since 1.1, the stack plan's A-RS9): the parts of a bean, a nested one's too, as the
+    * server binds them; a bean that is null sends none; and what a client cannot send.
+    */
+  private def proxyBeans(): Future[Unit] =
+    val c   = mapped()
+    val api = c.target(base).proxy[BeanApi]
+    Proxies.plans(Proxies.describe(summon[TypeToken[BeanApi]].tpe), c) match
+      case Right(plans)   => plans.values.toSeq.sortBy(_.name).foreach(p => println(s"  ${p.show}"))
+      case Left(problems) => println(s"  FAIL ${problems.mkString("; ")}")
+    val paging = new Paging(2, Some(20))
+    paging.sort = "title"
+    def saw(e: Json): String =
+      s"${pick(e, "method")} ${pick(e, "path")}${pick(e, "query")} x-sort ${pick(e, "headers", "x-sort")} content-type ${pick(e, "headers", "content-type")} body ${pick(e, "body")}"
+    for
+      _ <- line("search: a path variable, matrix parameters, a nested bean's query parameters and header")(api.search(new Filter("echo", Seq("red", "m l"), paging), "body"))(saw)
+      _ <- line("search with the nested bean null and no matrix parameter")(api.search(new Filter("echo", Nil, null), "body"))(saw)
+      _ <- line("signup: a bean's form parameters beside the method's own")(api.signup(new Signup("Ada L", Seq("a&b", "c")), Some("n")))(saw)
+    yield
+      try
+        c.target(base).proxy[WrongBeanApi]
+        println("FAIL WrongBeanApi: a proxy was made")
+      catch
+        case e: DeploymentException =>
+          println(s"WrongBeanApi: ${e.problems.size} problem(s)")
           e.problems.foreach(p => println(s"  $p"))
 
   /** The JDK's engine sends an `InputStream` as it reads it and gives one as the body arrives; `fetch` has both whole. */

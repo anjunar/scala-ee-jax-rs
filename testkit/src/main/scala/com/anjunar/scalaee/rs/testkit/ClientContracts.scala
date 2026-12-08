@@ -40,8 +40,11 @@ object ClientContracts:
 
   private def mismatches(where: String, plan: com.anjunar.scalaee.rs.client.internal.MethodPlan, m: ResourceMethod): Seq[String] =
     val out = Vector.newBuilder[String]
-    def takes(p: ResourceParameter => Option[String], name: String): Boolean = m.parameters.exists(q => p(q).contains(name))
-    for a <- plan.arguments do
+    // A bean parameter's parts on either side (A-RS9), compared one by one.
+    val parameters = m.parameters.flatMap(flat)
+    def takes(p: ResourceParameter => Option[String], name: String): Boolean = parameters.exists(q => p(q).contains(name))
+    val arguments = plan.arguments.toSeq.flatMap(_.leaves)
+    for a <- arguments do
       a.kind match
         case ArgumentKind.Path =>
           if !takes(pathOf, a.name) then out += s"$where: the path parameter '${a.name}' is not ${m.name}'s"
@@ -57,13 +60,13 @@ object ClientContracts:
           if !takes(q => q.source match { case ParameterSource.Form(n) => Some(n); case _ => None }, a.name) then
             out += s"$where: ${m.name} takes no form parameter '${a.name}'"
         case ArgumentKind.Entity =>
-          if !m.parameters.exists(readsBody) then out += s"$where: sends an entity, and ${m.name} reads none"
+          if !parameters.exists(readsBody) then out += s"$where: sends an entity, and ${m.name} reads none"
           else if m.consumes.nonEmpty && !m.consumes.exists(_.isCompatible(plan.contentType)) then
             out += s"$where: sends ${plan.contentType.render}, and ${m.name} consumes ${m.consumes.map(_.render).mkString(", ")}"
-        case ArgumentKind.Cancel =>
-    for p <- m.parameters do
+        case ArgumentKind.Cancel | ArgumentKind.Bean =>
+    for p <- parameters do
       pathOf(p).foreach { n =>
-        if !plan.arguments.exists(a => a.kind == ArgumentKind.Path && a.name == n) then out += s"$where: gives no value for ${m.name}'s path variable '$n'"
+        if !arguments.exists(a => a.kind == ArgumentKind.Path && a.name == n) then out += s"$where: gives no value for ${m.name}'s path variable '$n'"
       }
     if plan.accept.nonEmpty && m.produces.nonEmpty && !plan.accept.exists(a => m.produces.exists(_.isCompatible(MediaType.parse(a)))) then
       out += s"$where: accepts ${plan.accept.mkString(", ")}, and ${m.name} produces ${m.produces.map(_.render).mkString(", ")}"
@@ -78,6 +81,10 @@ object ClientContracts:
     case ParameterSource.Bound(_) =>
       p.annotations.iterator.flatMap(_.instance).collectFirst { case pp: com.anjunar.scalaee.rs.PathParam => if pp.value.isEmpty then p.name else pp.value }
     case _ => None
+
+  private def flat(p: ResourceParameter): Seq[ResourceParameter] = p.source match
+    case ParameterSource.Bean(_, ps, ms) => (ps ++ ms).flatMap(flat)
+    case _                               => Seq(p)
 
   private def readsBody(p: ResourceParameter): Boolean = p.source match
     case ParameterSource.Entity | ParameterSource.Bound(_) => true

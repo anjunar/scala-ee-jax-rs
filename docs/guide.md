@@ -70,6 +70,10 @@ What is written differently from Java (ARCHITECTURE 10):
   itself. A value that does not convert is `404` for path, query and matrix parameters and `400` for the others.
 * **Bean parameters** are bound through the class's primary constructor: `final class Paging(@QueryParam page: Int,
   @QueryParam size: Int)` and `@BeanParam paging: Paging`.
+* **One trait for the server and the client** (since 1.1): the class may take `@Path`, its media types, its name
+  bindings and its methods' annotations from a trait it implements, `class Notes extends NotesApi`, and a client calls
+  the same trait (section 9). A class with two different paths, its own and its trait's or two traits',
+  fails the deployment. `server-tests` runs it as `one-trait`.
 * **`@Context` is for a resource method's parameters only** (`@Context uri: UriInfo`). Fields and setters are not
   injected; with CDI a class takes beans and the context types through its constructor (section 8).
 * **Results**: a value, `Response`, `Unit` (`204`), `Option` (`None` is `204`), `Future` of any of these,
@@ -299,7 +303,10 @@ one entity (JSON where the method names no `@Consumes`) and a `Cancellation`. A 
 that is `None` leaves it out. A path parameter's value is one segment, so a `/` in it is sent as `%2F`; Servlet's
 container refuses that with 400 unless the server sets `ServerOptions.AllowEncodedSlash`, which a server whose
 identifiers may hold a slash sets (`SeBootstrap.Configuration(server = _.setOption(ServerOptions.AllowEncodedSlash,
-true))`). `@BeanParam`, `@Context` and `@Suspended` have no meaning on a trait and are problems.
+true))`). Since 1.1 a `@BeanParam` is sent as its parts, as the server binds them: its constructor's parameters, which
+are `val`s so that the client can read them, and its annotated `var`s, a nested bean's too; a bean that is `null`
+sends nothing (`client-tests`, `proxy-beans`). `@Context` and `@Suspended` have no meaning on a trait, nor on a bean's
+part, and are problems.
 
 Every problem of a trait is reported together, in one `DeploymentException`, when the proxy is made. A status the
 client does not expect becomes Jakarta's exception for it (`NotFoundException` and the others), which carries the

@@ -42,14 +42,25 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
   private def problem(message: String, resource: ClassDescriptor[?] | Null = null, method: Method[?] | Null = null): Unit =
     problems += new DeploymentProblem(message, Option(resource), Option(method))
 
-  /** Whether the class is a root resource class: a concrete class that declares `@Path`, or inherits it from a class
-    * (this project's addition, 5.3; R-RS9). An annotation of a trait is not inherited (Spec 3.6).
+  /** Whether the class is a root resource class: a concrete class that declares `@Path`, or inherits it from a base
+    * class or, since 1.1, from a trait it implements (this project's additions to Spec 3.6, which inherits no annotation
+    * of a class or an interface; 5.3, R-RS9; the stack plan's A-RS8): one trait declares a service for the server that
+    * implements it and for a client that calls it. RESTEasy takes `@Path` from an interface too.
     */
   def isRoot(d: ClassDescriptor[?]): Boolean =
-    d.kind == ClassKind.Class && !d.modifiers.isAbstract && (
-      d.declaredAnnotations.exists(_.instance.exists(_.isInstanceOf[Path])) ||
-        d.annotations.exists(a => a.instance.exists(_.isInstanceOf[Path]) && registry.bySymbol(a.source).exists(_.kind == ClassKind.Class))
-    )
+    d.kind == ClassKind.Class && !d.modifiers.isAbstract && d.annotations.exists(isPath)
+
+  private def isPath(a: Annotation): Boolean = a.instance.exists(_.isInstanceOf[Path])
+
+  /** A class with more than one path among the `@Path`s it declares and inherits (the stack plan's A-RS8): a deployment
+    * problem, since a resource class has one path. The same path written twice is one.
+    */
+  private def onePath(d: ClassDescriptor[?]): Unit =
+    val paths = d.annotations.flatMap(a => a.instance.collect { case p: Path => a -> p.value })
+    if paths.map((_, v) => v.stripPrefix("/").stripSuffix("/")).distinct.size > 1 then
+      def where(a: Annotation): String =
+        if a.isInherited then a.source.simpleName else "the class"
+      problem(s"${d.name}: more than one @Path, ${paths.map((a, v) => s"'$v' on ${where(a)}").mkString(", ")}; a resource class has one path, on itself or on one of its traits or base classes (5.3)", d)
 
   def build(applicationPath: String, candidates: Seq[ClassDescriptor[?]]): BuiltModel =
     val classes = candidates.filter(isRoot).map(resourceClass)
@@ -84,6 +95,7 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
         PathTemplate.Empty
 
   private def resourceClass(d: ClassDescriptor[?]): ResourceClass =
+    onePath(d)
     val classPath = template(d.annotation[Path].fold("")(_.value), d, null)
     val produces  = mediaTypes(d.annotation[Produces].fold(Seq.empty[String])(_.value), "@Produces", d, null)
     val consumes  = mediaTypes(d.annotation[Consumes].fold(Seq.empty[String])(_.value), "@Consumes", d, null)

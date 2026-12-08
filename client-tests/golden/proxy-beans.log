@@ -1,0 +1,11 @@
+  search: POST /service/{kind} (bean 'filter': Filter (path 'kind': String, matrix 'color': Seq[String], bean 'paging': Paging (query 'page': Int, query 'size': Option[Int], header 'X-Sort': String)), entity: String) -> Future of Json accepts application/json
+  signup: POST /service/echo (bean 'signup': Signup (form 'name': String, form 'tag': Seq[String]), form 'note': Option[String]) -> Future of Json accepts application/json
+search: a path variable, matrix parameters, a nested bean's query parameters and header: POST /service/echo;color=red;color=m%20l?page=2&size=20 x-sort title content-type text/plain body body
+search with the nested bean null and no matrix parameter: POST /service/echo x-sort - content-type text/plain body body
+signup: a bean's form parameters beside the method's own: POST /service/echo x-sort - content-type application/x-www-form-urlencoded body name=Ada%20L&tag=a%26b&tag=c&note=n
+WrongBeanApi: 5 problem(s)
+  WrongBeanApi.context: the constructor's parameter 'uri' of the bean WithContext carries @Context, which a client trait does not take
+  WrongBeanApi.loop: the constructor's parameter 'again' of the bean Loop is a bean parameter whose class Loop contains itself
+  WrongBeanApi.twice: more than one value for the path parameter 'id'
+  WrongBeanApi.unannotated: the constructor's parameter 'size' of the bean Unannotated has no parameter annotation
+  WrongBeanApi.unreadable: the constructor's parameter 'page' of the bean Unreadable is no property the client can read: declare it a val

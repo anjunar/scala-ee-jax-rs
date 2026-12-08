@@ -1,5 +1,8 @@
-WrongApi: 11 problem(s)
-  WrongApi.bean: the parameter 'post' carries @BeanParam, which a client trait does not take
+WrongApi: 14 problem(s)
+  WrongApi.bean: the constructor's parameter 'id' of the bean BlogPost has no parameter annotation
+  WrongApi.bean: the constructor's parameter 'title' of the bean BlogPost has no parameter annotation
+  WrongApi.bean: the constructor's parameter 'tags' of the bean BlogPost has no parameter annotation
+  WrongApi.bean: the constructor's parameter 'version' of the bean BlogPost has no parameter annotation
   WrongApi.both: more than one HTTP method (GET, POST)
   WrongApi.context: the parameter 'uri' carries @Context, which a client trait does not take
   WrongApi.entities: more than one entity parameter

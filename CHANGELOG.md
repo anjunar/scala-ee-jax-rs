@@ -26,6 +26,11 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
 * On the JSON mapper's 1.1 (`scala-ee-json` and `scala-ee-json-mapper` 1.1.0): `MappedProblems` reads problems through
   the mapper's own `Problems.fromJson` and `Problem.fromJson` (XR-RS3). An element without `code` and without
   `constraint` is no longer read as a problem with the code `invalid`.
+* One API for the server and the client, the owner's decision of 2026-12-08 (A-RS8 to A-RS12, `docs/one-api/report.md`):
+  a resource class takes `@Path`, its media types and its name bindings from a trait it implements, a parent trait's
+  too, so that one trait declares the service and a client calls it; two different paths on one class are a
+  deployment problem (A-RS8, DR-44). A client's proxy sends a `@BeanParam` as its parts, read from the bean by their
+  properties, a nested bean's too (A-RS9, DR-45); two values for one path variable are a problem of the trait.
 * Documents (A-RS7): the stale statements of 12.7, 12.9 and 14 corrected, the requests this project received recorded
   (17.4), the guide's and `differences-from-resteasy.md`'s sections for 1.1.
 

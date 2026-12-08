@@ -16,6 +16,7 @@ import com.anjunar.scalaee.rs.tests.server.problems as bad
 import com.anjunar.scalaee.rs.tests.server.rs2
 import com.anjunar.scalaee.rs.tests.server.rs3
 import com.anjunar.scalaee.rs.tests.server.rs11
+import com.anjunar.scalaee.rs.tests.server.one
 import com.anjunar.scalaee.rs.time.JavaTimeParameters
 
 /** The server's conformance program (docs/ARCHITECTURE.md 18.3): resources, parameters, results and deployment on the
@@ -70,7 +71,8 @@ object Main:
     "rs6-hardening"          -> hardening,
     "filters-body"           -> filtersBody,
     "completion"             -> completion,
-    "parameters-java"        -> javaParameters
+    "parameters-java"        -> javaParameters,
+    "one-trait"              -> oneTrait
   )
 
   def conformance(): Unit =
@@ -843,6 +845,34 @@ object Main:
     send(f, get("/rs11/params/day/2026-12-08?at=25:00"))
     send(f, get("/rs11/params/day/2026-12-08?limit=many"))
     send(f, get("/rs11/params/day/2026-12-08", "X-Within" -> "soon"))
+
+  /** The stack plan's A-RS8: the @Path of a trait counts for the class that implements it, with the trait's media types,
+    * name bindings and methods; a class with two paths is a deployment problem.
+    */
+  private def oneTrait(): Unit =
+    val roots = registry.annotatedWith[Path].map(_.id).toSet
+    println(s"annotated with @Path: ${Seq(d[one.NotesApi], d[one.Notes], d[one.Tags], d[one.Same], d[one.AbstractNotes]).map(c => s"${c.name} ${roots(c.id)}").mkString(", ")}")
+    val app = RestApplication.builder.resources(d[one.Notes], d[one.Tags], d[one.Same]).providers(d[one.Stamp]).build()
+    println(s"resource classes: ${app.model.resources.map(r => s"${r.descriptor.name} ${r.path.text}").mkString(", ")}")
+    app.report.linesIterator.filter(l => l.contains("/one") || l.contains("bindings")).foreach(println)
+    val f = new InMemoryFloor(app)
+    send(f, get("/one/notes/7"))
+    send(f, MemoryRequest.withBody("POST", "/one/notes", "hello", "Content-Type" -> "text/plain"))
+    send(f, get("/one/tags"))
+    send(f, get("/one/same"))
+    val cases: Seq[(String, RestApplicationBuilder => RestApplicationBuilder)] = Seq(
+      "two traits with two paths"          -> (_.resources(d[one.Both])),
+      "an own path beside the trait's one" -> (_.resources(d[one.Own])),
+      "an abstract class that implements the trait" -> (_.resources(d[one.AbstractNotes]))
+    )
+    for (label, configure) <- cases do
+      println(s"# $label")
+      val deployment = configure(RestApplication.builder).deploy()
+      if deployment.problems.isEmpty then println("  FAIL no problem")
+      for p <- deployment.problems do
+        val where = (p.resource.map(r => s"class ${r.name}") ++ p.method.map(m => s"method ${m.name}")).mkString(", ")
+        println(s"  ${p.message}${if where.isEmpty then "" else s" [$where]"}")
+      if deployment.application.isDefined then println("  FAIL deployed")
 
   private def asyncDeployment(): Unit =
     val app = RestApplication.builder

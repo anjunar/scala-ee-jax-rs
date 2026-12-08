@@ -55,4 +55,11 @@ K4 through the kit's client: 'Kit'
   log: BlogPosts#6 destroyed
   log: Clock#6 destroyed
   log: Work of K4 destroyed
+K5 GET /api/shelf/1, a resource through its trait's @Path -> 200 'First post'
+  log: request filter RequestLog#1: shelf/1, X-Request K5, secure false
+  log: Shelf#1 created with Clock#7
+  log: title(1) on Shelf#1, tick 1
+  log: response filter: 200 for shelf/1, Shelf.title
+  log: Shelf#1 destroyed
+  log: Clock#7 destroyed
 reports: 0

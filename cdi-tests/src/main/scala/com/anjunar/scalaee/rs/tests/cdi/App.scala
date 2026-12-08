@@ -140,6 +140,23 @@ class BlogPosts(store: Store, clock: Clock, work: Work):
     Gate.open(s"opened by ${work.owner}")
     "opened"
 
+/** The stack plan's A-RS8: a service declared on a trait, its path and its method, for the server and for a client. */
+@Path("shelf") trait ShelfApi:
+  @GET @Path("{id}") def title(@PathParam("id") id: String): String
+
+/** The server's side, without an annotation of its own: a dependent bean through the trait's @Path, its method called
+  * through CDI's invoker.
+  */
+class Shelf(store: Store, clock: Clock) extends ShelfApi:
+  val number: Int = Ledger.next("Shelf")
+
+  @PostConstruct def created(): Unit = Log.add(s"Shelf#$number created with Clock#${clock.number}")
+  @PreDestroy def destroyed(): Unit  = Log.add(s"Shelf#$number destroyed")
+
+  def title(id: String): String =
+    Log.add(s"title($id) on Shelf#$number, tick ${clock.now()}")
+    store.title(id).getOrElse("none")
+
 /** A resource class that declares its scope: one instance for every request. */
 @Singleton @Path("stats")
 class Stats(clock: Clock):

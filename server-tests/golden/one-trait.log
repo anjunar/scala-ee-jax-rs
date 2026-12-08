@@ -1,0 +1,16 @@
+annotated with @Path: NotesApi true, Notes true, Tags true, Same true, AbstractNotes true
+resource classes: Notes one/notes, Tags one/tags, Same one/same/
+  GET /one/notes/{id}  Notes.read
+  POST /one/notes  Notes.create
+  GET /one/tags  Tags.all
+  GET /one/same/  Same.get
+GET /one/notes/7 -> 200 content-type=text/plain;charset=UTF-8 x-stamp=trait content-length=6 | note 7
+POST /one/notes [Content-Type: text/plain] <5 bytes> -> 201 content-type=text/plain;charset=UTF-8 x-stamp=trait content-length=15 | created 'hello'
+GET /one/tags -> 200 content-type=text/plain;charset=UTF-8 content-length=3 | a,b
+GET /one/same -> 200 content-type=text/html;charset=UTF-8 content-length=11 | <b>same</b>
+# two traits with two paths
+  Both: more than one @Path, 'one/right' on RightApi, 'one/left' on LeftApi; a resource class has one path, on itself or on one of its traits or base classes (5.3) [class Both]
+# an own path beside the trait's one
+  Own: more than one @Path, 'one/own' on the class, 'one/notes' on NotesApi; a resource class has one path, on itself or on one of its traits or base classes (5.3) [class Own]
+# an abstract class that implements the trait
+  AbstractNotes: listed as a resource class, but it is no concrete class with @Path [class AbstractNotes]

@@ -3,12 +3,13 @@
   PassLoader: a bean, scope @Singleton
   Relay: a bean, scope @Dependent
   RequestLog: a bean, scope @Singleton
+  Shelf: a bean, scope @Dependent
   TurnBegin: a bean, scope @Singleton
   TurnEnd: a bean, scope @Singleton
   TurnFlush: a bean, scope @Singleton
   Turns: a bean, scope @Dependent
   Stats: a bean, scope @Singleton
-  invokers: 9
+  invokers: 10
   UriInfo: a synthetic bean, scope @RequestScoped
   HttpHeaders: a synthetic bean, scope @RequestScoped
   Request: a synthetic bean, scope @RequestScoped
@@ -21,8 +22,10 @@
   GET /posts/held BlogPosts.held
   POST /posts/gate BlogPosts.open
   GET /relay/{id} Relay.relay
+  GET /shelf/{id} Shelf.title
   GET /stats Stats.count
   GET /turns/{id} Turns.get
+  instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
