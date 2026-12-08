@@ -1,0 +1,31 @@
+waiting: PUT /one/posts/{id} PostResource.save (post: path 'id', body: bound by WaitingEntities)
+now: PUT /one/posts/{id} PostResource.save (post: path 'id', body: bound by Entities)
+GET /api/one/posts/1
+  waiting; events: load BlogPost 1; the awaited turn Write post 1, held
+  released 1
+  -> 200 [application/json] {"id":"1","title":"First","slug":"first","text":"Hello","tags":["scala","rest"],"author":{"id":"u1","name":"Ada"},"version":1}
+  events: the mapper's turn Write post 1
+GET /api/one/posts?page=1&size=2
+  waiting; events: list tag -, page 1 of 2; the awaited turn Write 2 objects, held
+  released 1
+  -> 200 [application/json] [{"id":"1","title":"First"},{"id":"2","title":"Second"}]
+  events: the mapper's turn Write 2 objects
+PUT /api/one/posts/2 {"title":"Turned","version":4}
+  waiting; events: load BlogPost 2; load BlogPost 2; the awaited turn Merge post 2, held
+  released 1
+  waiting; events: the mapper's turn Merge post 2; save post 2, the path's object: true; the awaited turn Write post 2, held
+  released 1
+  -> 200 [application/json] {"id":"2","title":"Turned","slug":"second","text":"More","tags":["scala"],"author":{"id":"u2","name":"Grace"},"version":5}
+  events: the mapper's turn Write post 2
+PUT /api/one/posts/2 {"title":"Turned now","version":5}
+  -> 200 [application/json] {"id":"2","title":"Turned now","slug":"second","text":"More","tags":["scala"],"author":{"id":"u2","name":"Grace"},"version":6}
+  events: load BlogPost 2; load BlogPost 2; the awaited turn Merge post 2, now; the mapper's turn Merge post 2; save post 2, the path's object: true; the awaited turn Write post 2, now; the mapper's turn Write post 2
+PUT /api/one/posts/2 {"title":"Refused","version":6}
+  -> 500
+  events: load BlogPost 2; load BlogPost 2; the awaited turn Merge post 2, held
+  reported -> IllegalStateException: the access control waits before a merge into BlogPost; with a loader or a check that waits (AsyncEntityLoader, AsyncChangeCheck) the binder that waits takes the body and awaits it
+GET /api/one/posts/1
+  -> 500
+  events: load BlogPost 1; the awaited turn Write post 1, fails
+  reported -> IllegalStateException: a fact could not be loaded
+  stored -> BlogPost(id=2, title=Turned now, slug=second, text=More, tags=[scala], author=Grace, version=6)

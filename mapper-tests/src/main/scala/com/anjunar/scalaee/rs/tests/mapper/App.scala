@@ -2,11 +2,12 @@ package com.anjunar.scalaee.rs.tests.mapper
 
 import scala.annotation.StaticAnnotation
 import scala.collection.mutable
-import scala.concurrent.Future
+import scala.concurrent.{Future, Promise}
 
 import com.anjunar.scalaee.json.Json
 import com.anjunar.scalaee.json.mapper.*
-import com.anjunar.scalaee.json.mapper.spi.{EntityResolver, ReferenceRequest, Resolution}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, CallKind, EntityResolver, ObjectAccess, ObjectState, ReferenceRequest, Resolution}
+import com.anjunar.scalaee.property.resolution.{LogicalProperty, PropertyModel}
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.reflection.annotation.reflect
 import com.anjunar.scalaee.rs.*
@@ -98,6 +99,57 @@ final class StoreLoader extends EntityLoader:
     case p: BlogPost => p.id
     case u: User     => u.id
     case other       => String.valueOf(other)
+
+/** The store's loader in the form that waits, so that the binders that wait take the bodies (XR-PP-C2's scenario). */
+final class LaterLoader extends AsyncEntityLoader:
+  private val now = new StoreLoader
+  def handles(tpe: Type): Boolean                      = now.handles(tpe)
+  def load(tpe: Type, id: String): Future[Option[Any]] = Future.successful(now.load(tpe, id))
+  def id(entity: Any): String                          = now.id(entity)
+
+/** An access control that permits everything and takes the turn before a call (since 1.1, Property's XR-PP-C2; JM
+  * 11.6 point 9). Its turns are events; `prepareAsync` answers by `mode`: "now" done at once, as the Property Policy's
+  * bridge with synchronous loaders on the JVM, "held" until the test releases it, as its loaders on Node.js, "fails"
+  * failed, as a fact that cannot be loaded.
+  */
+final class TurnAccess extends AccessControl:
+  var mode: String = "now"
+  private val held = mutable.ArrayBuffer.empty[Promise[Unit]]
+
+  private object Everything extends ObjectAccess:
+    def mayRead(property: LogicalProperty[?]): Boolean  = true
+    def mayWrite(property: LogicalProperty[?]): Boolean = true
+    def nested(property: LogicalProperty[?], value: AnyRef | Null, model: PropertyModel[?], state: ObjectState): ObjectAccess = this
+
+  def root(target: AnyRef, model: PropertyModel[?], state: ObjectState): ObjectAccess = Everything
+
+  override def prepare(root: Any, reach: Reach, call: CallKind): Unit = Events.add(s"the mapper's turn $call ${TurnAccess.describe(root)}")
+
+  override def prepareAsync(root: Any, reach: Reach, call: CallKind): Future[Unit] =
+    Events.add(s"the awaited turn $call ${TurnAccess.describe(root)}, $mode")
+    mode match
+      case "held" =>
+        val p = Promise[Unit]()
+        held += p
+        p.future
+      case "fails" => Future.failed(new IllegalStateException("a fact could not be loaded"))
+      case _       => Future.unit
+
+  override def preparesAsync: Boolean = true
+
+  /** Completes the turns held; how many. */
+  def release(): Int =
+    val n = held.size
+    held.foreach(_.success(()))
+    held.clear()
+    n
+
+object TurnAccess:
+  def describe(root: Any): String = root match
+    case null           => "without a root"
+    case p: BlogPost    => s"post ${p.id}"
+    case s: Iterable[?] => s"${s.size} objects"
+    case other          => other.getClass.getSimpleName
 
 /** The mapper's resolver (JM 9.4): users from the store, posts as held or new. */
 final class StoreResolver extends EntityResolver:

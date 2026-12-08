@@ -216,6 +216,13 @@ JsonMapperFeature(mapper)
   .preparation(new Policies)        // CallPreparation: per call of the mapper, e.g. the caller's access
 ```
 
+Since 1.1 the mapper's access control takes its own turn before each call (`AccessControl.prepare`), which the
+Property Policy's bridge implements, so a `CallPreparation` that only loaded the policy's facts is not needed. Where
+the turn may wait (`mapper.preparesAsync`, the policy's loaders on Node.js), the feature awaits it before the writer and
+before a merge into a loaded object. A binder that cannot wait refuses a turn that waits: give the feature a loader or
+a check that waits (`AsyncEntityLoader`, `AsyncChangeCheck`) where the policy's loaders wait (`mapper-tests`,
+`access-turn`).
+
 `@UseView` names an object that holds a view: on a method it is the view of the result and of the entity, on a
 parameter that parameter's own, so a create may read a narrower view than it answers with. A view must live in an
 `object` of its own, not in a `val` of a companion, because an annotation's argument must be a stable object Reflection

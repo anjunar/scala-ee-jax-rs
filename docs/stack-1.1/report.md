@@ -5,7 +5,7 @@
 | Date | 2026-12-08 |
 | Branch | `master`, 1.1.0-SNAPSHOT. `1.0.x` holds 1.0 and is not touched here |
 | Asked by | The stack's plan of 2026-12-08 (`ANJUNAR-STACK-PLAN.md` section 3, from `ANJUNAR-STACK-AUDIT.md` 6.7), approved by the owner and passed on by the project's coordinator, with the documents' items F-AS1 and F-AS11. The owner's word of the same day: decide as much as possible without him, ask only where a decision is really hard. The ORM's design of its unit of work (`scala-ee-orm/docs/uow/design.md` 5), whose questions Q-UOW1 to Q-UOW4 were decided as recommended |
-| Architecture | `docs/ARCHITECTURE.md` draft 0.14, the changes C142 to C152 of section 8; draft 0.15, the change C153 of section 9; draft 0.16, the change C154 of section 10 |
+| Architecture | `docs/ARCHITECTURE.md` draft 0.14, the changes C142 to C152 of section 8; draft 0.15, the change C153 of section 9; draft 0.16, the change C154 of section 10; draft 0.22, the change C162 of section 11 |
 
 The stack's plan names its items A-RS1 to A-RS7. `docs/ARCHITECTURE.md` uses the same ids for its assumptions (17.2),
 so there they are written "the stack's A-RS*n*".
@@ -289,3 +289,39 @@ request.
 | Id | Section | Change |
 |---|---|---|
 | C154 | Status, "Builds on", 1, 12.4, 17.4, App. C | `master` on the JSON mapper's 1.1; `MappedProblems` through `Problems.fromJson` and `Problem.fromJson`; XR-RS3's open points met |
+
+## 11. After the report: the access control's turn before a call (Property's XR-PP-C2)
+
+Scala EE Property's CDI module for the policy (its A-P3) asked through the project's coordinator for a turn of the
+mapper's access control before each call, so that the Property Policy's bridge loads the facts a call needs without an
+application's `CallPreparation`, and for an asynchronous variant that this module awaits on Node.js, where the
+policy's loaders answer through a `Future`. This project proposed the glue's side, `JsonMapper.prepareAsync(root,
+tpe, view, call)` with a cheap flag, and the mapper built it as proposed (its `17b2fe1`, draft 0.30, published to the
+local Ivy repository as 1.1.0-SNAPSHOT): `AccessControl.prepare`, `prepareAsync` and `preparesAsync`, `CallKind`
+`Write`, `Merge` and `Create`, the synchronous turn called by the mapper itself, never for `permitAll`.
+
+* **Where the module awaits** (`JsonMapperFeature`): before the writer, in a response filter that runs last among
+  the response filters, with the value written (a collection too), its type as the writer gets it (the type given,
+  else the value's class) and the view of its annotations, `Write`; before a merge into a loaded object, in the
+  binders of `PreparedChange[T]` and of a body applied to its stored object (A-RS11), after the loader and the
+  checks, with the target, the type and the view the merge gets, `Merge`. Each asks `preparesAsync` within the
+  request, since a request-scoped access control is behind CDI's proxy. The call's own turn then finds nothing left to
+  load.
+* **No turn for a body read new.** A creation without a root loads nothing with the policy (the mapper's answer to
+  question (a)), so the reader and `prepareNew` have none here.
+* **A binder that cannot wait.** A turn already done goes on at once, its failure thrown: the bridge's flag is always
+  set, and with synchronous loaders, as on the JVM, its future is completed when it is returned. One that waits is
+  refused with an `IllegalStateException` that says what selects the binder that waits: a loader or a check that waits.
+  Choosing the binder at deployment by the flag is not possible, since the flag may only be asked within a request.
+* **A failed turn** is the access control's own exception, unwrapped, never a `JsonMappingException` (the mapper's
+  answer to question (b)), so it is not a 400; unmapped, it is 500.
+* **The run** (`mapper-tests`, `access-turn`, the same log on four hosts): an access control that permits everything
+  and logs its turns, its asynchronous one held until the program releases it. A read and a list wait for the write's
+  turn, then the mapper's own turn follows; a save through the binder that waits awaits the merge's turn and then the
+  write's; the same save through the binder that cannot wait goes on where the turn is done and is refused where it
+  waits (500, the message reported); a failed turn is 500.
+* **The checks.** All nine, green; `apiCheck` against 1.0.0 passes (nothing public changed).
+
+| Id | Section | Change |
+|---|---|---|
+| C162 | Status, 12.4, 12.6, 17.4, App. C | The mapper's access control's turn before a call awaited where it may wait, before the writer and before a merge into a loaded object (Property's XR-PP-C2) |

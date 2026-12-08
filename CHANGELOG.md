@@ -45,6 +45,11 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
 * A document the mapper finds `stale` (a declared version, `Builder.version`) is answered 409 with the conflict type,
   no longer 400.
 * `MediaType.APPLICATION_JSON` and the other names are `final val`s, constants an annotation may name (F-C2-1).
+* With the JSON mapper's 1.1, whose access control takes a turn before each call (`AccessControl.prepare`), the
+  feature awaits the turn's asynchronous variant where it may wait (`JsonMapper.preparesAsync`): before the writer and
+  before a merge into a loaded object, so that the Property Policy's loaders work on Node.js without a
+  `CallPreparation` (Property's XR-PP-C2). A binder that cannot wait refuses a turn that waits; a loader or a check
+  that waits selects the one that can.
 * `cdiValidate` no longer reports what a provider with injected dependencies, which a validation bootstrap cannot make,
   would have served: a parameter no converter makes or no binder takes, an entity no reader reads, a result no writer
   writes, where the provider is of that kind and, for a reader or a writer, of a type that fits (F-C2-2). They are in

@@ -106,7 +106,8 @@ object Main:
       "rs5-invoker"    -> (() => invoker()),
       "rs5-links"      -> (() => links()),
       "rs5-large"      -> (() => large()),
-      "one-contract"   -> (() => oneContract())
+      "one-contract"   -> (() => oneContract()),
+      "access-turn"    -> (() => accessTurn())
     ).foreach { (name, body) =>
       println(s"=== $name")
       Store.reset()
@@ -293,6 +294,50 @@ object Main:
       .register(JsonMapperFeature(versioned).loader(new StoreLoader)))
     call(v, "PUT", "/api/one/posts/2", """{"title":"Late","version":1}""")
     call(v, "PUT", "/api/one/posts/2", s"""{"title":"In time","version":$now}""")
+
+  /** The access control's turn before a call (since 1.1, Property's XR-PP-C2; JM 11.6 point 9): the feature awaits
+    * `prepareAsync` before the writer and before a merge into a loaded post, within the request, and the mapper's own
+    * turn follows in the call. Held until the test releases it, as the Property Policy's loaders on Node.js; done at
+    * once, as on the JVM; failed; and a binder that cannot wait refuses a turn that waits.
+    */
+  private def accessTurn(): Unit =
+    val access  = new TurnAccess
+    val turning = JsonMapper.builder.access(access).resolver(new StoreResolver).identity[BlogPost](_.id).identity[User](_.id).build()
+    def deploy(f: JsonMapperFeature): RestTestServer =
+      RestTestKit.deploy(RestApplication.builder.path("api").resources(descriptor[PostResource])
+        .providers(descriptor[HeaderAuthentication], descriptor[Policies], descriptor[OnePolicy]).register(f))
+    val waiting = deploy(JsonMapperFeature(turning).loader(new LaterLoader))
+    val now     = deploy(JsonMapperFeature(turning).loader(new StoreLoader))
+    for (label, s) <- Seq("waiting" -> waiting, "now" -> now); m <- s.application.model.methods if m.method.name == "save" do
+      println(s"$label: $m (${m.parameters.map(p => s"${p.name}: ${p.source.describe}").mkString(", ")})")
+    def held(server: RestTestServer, method: String, target: String, body: String = ""): Unit =
+      val x = server.call(method, target, if body.isEmpty then null else body.getBytes("UTF-8"), if body.isEmpty then Nil else Seq(JsonType))
+      println(s"$method $target${if body.isEmpty then "" else " " + body}")
+      var rounds = 0
+      while x.result.isEmpty && rounds < 5 do
+        val e = Events.take()
+        println(s"  waiting${if e.isEmpty then "" else s"; events: ${e.mkString("; ")}"}")
+        println(s"  released ${access.release()}")
+        server.runQueued()
+        rounds += 1
+      println(s"  -> ${x.result.fold("no answer")(show)}")
+      events()
+    def reported(server: RestTestServer): Unit =
+      line("  reported")(server.reports.lastOption.fold("-")(t => s"${t.getClass.getSimpleName}: ${t.getMessage}"))
+    access.mode = "held"
+    held(waiting, "GET", "/api/one/posts/1")
+    held(waiting, "GET", "/api/one/posts?page=1&size=2")
+    held(waiting, "PUT", "/api/one/posts/2", s"""{"title":"Turned","version":${Store.posts("2").version}}""")
+    access.mode = "now"
+    call(now, "PUT", "/api/one/posts/2", s"""{"title":"Turned now","version":${Store.posts("2").version}}""")
+    access.mode = "held"
+    held(now, "PUT", "/api/one/posts/2", s"""{"title":"Refused","version":${Store.posts("2").version}}""")
+    reported(now)
+    access.release()
+    access.mode = "fails"
+    call(waiting, "GET", "/api/one/posts/1")
+    reported(waiting)
+    line("  stored")(post(Store.posts("2")))
 
   /** A resource method called outside HTTP (10.7 [E]): by position, with stage 6, without filters or mappers. */
   private def invoker(): Unit =

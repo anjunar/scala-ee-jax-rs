@@ -7,10 +7,11 @@ import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.json.Json
 import com.anjunar.scalaee.json.mapper.*
+import com.anjunar.scalaee.json.mapper.spi.CallKind
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.{BeanParam, CookieParam, FormParam, HeaderParam, MatrixParam, NotFoundException, PathParam, QueryParam}
 import com.anjunar.scalaee.rs.client.InvocationBuilder
-import com.anjunar.scalaee.rs.common.{DeclaresMediaTypes, Streams, Text, Types}
+import com.anjunar.scalaee.rs.common.{DeclaresMediaTypes, EntityProviders, Streams, Text, Types}
 import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.*
@@ -33,6 +34,11 @@ import com.anjunar.scalaee.rs.model.*
   * The server, since 1.1 (A-RS11): an entity parameter of a loaded type, in a method with exactly one path or query
   * parameter of the same type, is the stored object that parameter names with the document applied, under strict input
   * rules, `save(@PathParam("id") user: User, body: User)`; a document the mapper finds `stale` is a conflict (409).
+  *
+  * The server, since 1.1 (Property's XR-PP-C2, JM 11.6 point 9): where the mapper's access control takes a turn
+  * before a call that may wait (`JsonMapper.preparesAsync`, asked within the request), the feature awaits
+  * `prepareAsync` before the writer and before a merge into a loaded object, so that the call's own turn finds the
+  * facts loaded, as the Property Policy's loaders need on Node.js.
   *
   * The mapper's policy is the application's: the feature takes the mapper as it is built, in a browser
   * `JsonMapper.permitAll` (JM Q-J4). Registers the JSON tree's provider too, which nearness puts first for `Json`
@@ -218,6 +224,7 @@ final class JsonMapperFeature private (
           val target = loader.load(element, id).getOrElse(throw missing(element, id))
           val json   = document(context)
           checks.foreach(_.check(target, json, context))
+          turnNow(target, element, viewOf(context))
           mapper.prepare(json, target, element, viewOf(context), MergeOptions.default)
 
   private object WaitingChanges extends AsyncParameterBinder[Any]:
@@ -232,6 +239,7 @@ final class JsonMapperFeature private (
         val json = document(context)
         checks.foreach(_.check(t, json, context))
         asyncChecks.foldLeft(Future.unit)((f, c) => f.flatMap(_ => c.check(t, json, context)))
+          .flatMap(_ => turn(t, element, viewOf(context), CallKind.Merge))
           .map(_ => mapper.prepare(json, t, element, viewOf(context), MergeOptions.default))
       }
 
@@ -280,6 +288,7 @@ final class JsonMapperFeature private (
       val target = loader.load(tpe, id).getOrElse(throw missing(tpe, id))
       val json   = document(context)
       checks.foreach(_.check(target, json, context))
+      turnNow(target, tpe, viewOf(context))
       applied(json, target, context)
 
   private object WaitingEntities extends AsyncParameterBinder[Any], MethodBinder:
@@ -294,8 +303,47 @@ final class JsonMapperFeature private (
       loadLater(context.parameter.tpe, storedId(context)).flatMap { t =>
         val json = document(context)
         checks.foreach(_.check(t, json, context))
-        asyncChecks.foldLeft(Future.unit)((f, c) => f.flatMap(_ => c.check(t, json, context))).map(_ => applied(json, t, context))
+        asyncChecks.foldLeft(Future.unit)((f, c) => f.flatMap(_ => c.check(t, json, context)))
+          .flatMap(_ => turn(t, context.parameter.tpe, viewOf(context), CallKind.Merge))
+          .map(_ => applied(json, t, context))
       }
+
+  // --- The access control's turn before a call (since 1.1, Property's XR-PP-C2; JM 11.6 point 9)
+
+  /** The access control's turn where it may wait, with the root, the type and the view the call will get, so that the
+    * call's own turn finds nothing left to load; nothing for `permitAll` or an access control that never waits. Asked
+    * within the request: behind CDI's client proxy a request-scoped access control is the request's. A creation
+    * without a root loads nothing, so a body read new has no turn here.
+    */
+  private def turn(root: Any, tpe: Type, view: View[?] | Null, call: CallKind): Future[Unit] =
+    if mapper.preparesAsync then mapper.prepareAsync(root, tpe, view, call) else Future.unit
+
+  /** The merge's turn in a binder that cannot wait: one already done goes on, as with synchronous loaders on the JVM,
+    * its failure thrown; one that waits is refused, since only the binder that waits can await it.
+    */
+  private def turnNow(target: Any, tpe: Type, view: View[?] | Null): Unit =
+    turn(target, tpe, view, CallKind.Merge).value match
+      case Some(done) => done.get
+      case None =>
+        throw new IllegalStateException(
+          s"the access control waits before a merge into ${tpe.show}; with a loader or a check that waits (AsyncEntityLoader, AsyncChangeCheck) the binder that waits takes the body and awaits it"
+        )
+
+  /** Before the writer, the turn for the value it writes, last among the response filters, so that it sees the entity,
+    * the type and the view the writer gets: the type given, unless it says nothing, then the value's class (7.5).
+    */
+  private object WriteTurn extends AsyncContainerResponseFilter:
+    def filter(requestContext: ContainerRequestContext, responseContext: ContainerResponseContext): Future[Unit] =
+      responseContext.entity match
+        case Some(value) if responseContext.mediaType.forall(MediaType.isJson) && mapper.preparesAsync =>
+          val declared = responseContext.entityType.getOrElse(EntityProviders.AnyType)
+          val tpe = if !Types.isTop(declared) && declared.classSymbol.exists(s => Reflection.registry.typeInfo(s).isDefined) then declared
+            else EntityProviders.typeOfValue(value, Reflection.registry) match
+              case null => declared
+              case t    => t.nn
+          if throughMapper(tpe) then mapper.prepareAsync(value, tpe, viewOrNull(Views.of(responseContext.entityAnnotations)), CallKind.Write)
+          else Future.unit
+        case _ => Future.unit
 
   /** Per resource method (7.4): the method's view for an entity parameter that names none, since a reader is given
     * the parameter's annotations (Spec 4.2.1); and the preparation of the mapper's calls, where there is any.
@@ -410,11 +458,15 @@ final class JsonMapperFeature private (
         context.register(Entities)
       context.register(PerMethod)
       context.register(Check)
+      context.register(WriteTurn, WriteTurnPriority)
     true
 
 object JsonMapperFeature:
   def apply(mapper: JsonMapper): JsonMapperFeature =
     new JsonMapperFeature(mapper, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, ProblemTypes.ValidationFailed, ProblemTypes.Conflict, InputRules.strict)
+
+  /** The write's turn runs last among the response filters, which run by descending priority (7.4). */
+  private final val WriteTurnPriority = Int.MinValue + 1
 
   /** The `detail` of a conflict the mapper found: a declared version that is not the object's (JM 6.8). */
   private final val StaleDocument = "The document was written against an older state"
