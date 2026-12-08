@@ -6,9 +6,10 @@ carries the place where it is decided: a section of `docs/ARCHITECTURE.md` (cite
 (ADR-RSnn), an owner decision (Q-RSnn), a reading of RESTEasy's source (R1 to R7, K1 to K31 in `docs/MATERIAL.md` and
 `docs/evidence/E-RS2-readings.md`), a finding of a phase (F-RSn-m) or a change (Cnn).
 
-State: 2026-12-08, phases RS0 to RS6 built, the server's API not yet frozen (RS7). Not released: the artifacts are
-`1.0.0-SNAPSHOT` in the local Ivy repository. "RESTEasy" means RESTEasy 7.0.5.Final, which implements Jakarta REST 4.0
-as this project follows it (2.1).
+State: 2026-12-08. Phases RS0 to RS7 are built and the API of 1.0 is frozen under `apiCheck` (RS7); 1.0.0 is the
+family's release, which the owner publishes. `master` builds 1.1.0-SNAPSHOT: what it adds or changes is marked "since
+1.1" and carries the stack plan's id (A-RS1 to A-RS7; DR-40 to DR-43). "RESTEasy" means RESTEasy 7.0.5.Final, which
+implements Jakarta REST 4.0 as this project follows it (2.1).
 
 **How the differences were found.** Three corpora send the same requests to both servers, and a fourth the same calls
 through both clients' proxies; each fails on any difference that is not listed with its reason (18.3), so this
@@ -86,6 +87,14 @@ mapper's views and prepared changes in `-json-mapper`; validation of an entity i
 in-memory floor and a client in the same process. Experimental, outside the API freeze **[E]** (Q-RS16): calling a
 resource method outside HTTP (`ResourceInvoker`) and typed links (`Links.to[C](_.m(args))`).
 
+**Added in 1.1** (`docs/ARCHITECTURE.md` 7.1, 7.4, 11.2): `@ReadsEntity` on a request filter that reads the body
+(DR-40); `RequestCompletion`, a stage before the response is written that may replace it and an end stage once per
+request, and `ContainerRequestContext.resourceInfo` in a request filter, for a unit of work (A-RS2); `java.util.Optional`,
+`java.util.List` and `java.util.Set` parameters, and `java.time`'s types through `scala-ee-jax-rs-time`'s
+`JavaTimeParameters`, which RESTEasy does not convert either (A-RS4); in the client, `connectTimeout`, `proxy`,
+`maxResponseBytes`, `close`, `target(Link)` and `invocation(Link)`, `Link` with `Response.links`, and a proxy's
+parameters through the client's `ParamConverterProvider`s (A-RS3); the test kit with CDI's request context (A-RS6).
+
 **Scala's types for Jakarta's** (10.1): an `Option[T]` parameter is absent as `None`, a `Seq`, `List`, `Set` or
 `Vector` as empty; a result of `None` is 204, as RESTEasy's `null`; `Future[T]` where RESTEasy has
 `CompletionStage<T>`; Reflection's `Type` and a `Seq` of annotations where Jakarta passes `Class`, `Type` and
@@ -101,6 +110,10 @@ Each entry: what happens here, what RESTEasy does, and why. The number of reques
   by scanning a class path (9.1). **[D]**
 * **DR-2 Injection by the constructor only.** A resource class takes its dependencies and its request values in its
   primary constructor; fields and setters are never injected (9.3, C25). RESTEasy injects fields. **[D]**
+* **DR-41 `@Context` on a provider's field or setter is a deployment problem** (since 1.1, A-RS5; 9.4). A provider is
+  made once, so nothing per request could be injected into it; it gets the request's context types through the context
+  its method is given, and its dependencies through CDI's `@Inject`. RESTEasy injects a proxy into such a field. In 1.0
+  the annotation was ignored without a word. **[D]**
 * **DR-3 Ambiguity fails the deployment.** Two resource methods that no request can tell apart are a deployment
   problem, a shadowed template a warning in the report (6, C32). RESTEasy warns at the request (RESTEASY002142) and
   takes the later declared method (experiment 5, four requests). **[V]**
@@ -182,7 +195,9 @@ All five are experiment 5's, measured on 2103 requests; the application's own 48
 * **DR-18 An unmapped exception is 500 without an entity** (7.6, Spec 3.3.4), and it goes to the floor's error report.
   RESTEasy 7.0.5 writes the exception's message as the entity, which may say more than an answer should (R7; 7.0.6
   stopped doing it, K26). The same for a `Future` that fails and an `AsyncResponse` resumed with an exception (one
-  request in RS2's corpus, four in RS6's). **[V]**
+  request in RS2's corpus, four in RS6's). **[V]** Since 1.1 its 500 passes the response filters, with the method's
+  bound ones where one was matched, as RESTEasy runs them, so that a unit of work opened in a request filter meets its
+  end (A-RS2); the entity stays empty.
 * **DR-19 A mapper that throws** gives 500 without an entity and is reported; RESTEasy throws to the container (7.6;
   one request). **[V]**
 * **DR-20 A header that does not parse is the client's error**: an `Accept` or a `Content-Type` that is no media type
@@ -212,6 +227,13 @@ All RS2's, by RFC 9110 and RFC 4647 where RESTEasy differs from them (F-RS2-5, F
   request; the mock's trait, not a decision against RESTEasy). **[V]**
 * `HEAD` answers the `GET`'s headers with its `Content-Length` and no body, as RESTEasy on a container (F-RS4-8, fixed
   in `4b49fa2`).
+* **DR-40 A request filter reads the body only where it says so** (since 1.1, A-RS1; 7.4). The body is read before a
+  resource method's request filters only where one of them carries `@ReadsEntity`, before the `@PreMatching` ones
+  where one of those does; any other filter may replace the entity stream but reading it throws an
+  `IllegalStateException` that names the annotation. RESTEasy gives every filter the container's stream, unread, and a
+  filter that reads it leaves nothing for the method unless it puts a copy back. Here a filter can refuse an upload
+  without waiting for it, and an `InputStream` parameter reads as the client sends behind any filter that does not
+  read. In 1.0 the body was read whole before any filter. **[D]**
 * **DR-28 Stages that wait run in turns** (8.1, 8.2): a request that waits holds no thread, and two requests'
   stages interleave in any order without seeing each other's request-scoped state (RS3, `interleaving`; with CDI
   `cdi-every-order`, 252 orders each). RESTEasy suspends a request on a thread of the container. Not a difference in
@@ -272,6 +294,15 @@ out. Only the JVM was compared; in a browser `fetch` decides those headers and r
 * **DR-38 `@BeanParam`, `@Context` and `@Suspended` on a client trait are problems**, one per parameter, when the trait
   is planned (F-RS6-7). RESTEasy's proxies expand a `@BeanParam`'s annotated fields, drop a `@Context` argument and
   would send a `@Suspended` one as the entity (`ProcessorFactory`). **[D]**
+* **DR-42 A proxy's parameter needs a conversion** (since 1.1, A-RS3; 11.3): a registered `ParamConverterProvider`'s
+  `toString`, else a built-in type or an enum's case name, alone or in `Option`, a Scala collection,
+  `java.util.Optional` or a `java.util` collection. Any other type is a problem when the trait is planned, which names
+  `ParamConverterProvider`; RESTEasy's proxies send any object's `toString`. In 1.0 the rule was the same with fewer
+  types: `String`, `Int`, `Long`, `Boolean` and `UUID`, alone, in `Option` or in `Seq`. **[D]**
+* **DR-43 A response larger than the client's limit fails the call** (since 1.1, A-RS3; 11.4): with `maxResponseBytes`,
+  a `ProcessingException` by its `Content-Length` before it is read, else as soon as it passes the limit; a body the
+  JDK's engine streams to an `InputStream` result fails the read that passes it with an `IOException`. RESTEasy's client
+  has no such limit. **[D]**
 
 ## 5. Checking it yourself
 

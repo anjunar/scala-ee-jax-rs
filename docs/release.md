@@ -26,6 +26,7 @@ each for the JVM and Scala.js:
 | `scala-ee-jax-rs-cdi` | Resource classes and providers as beans, the context beans, the deployment as CDI's problems |
 | `scala-ee-jax-rs-client-cdi` | A `Client` bean, `@RestClient` traits as beans, the answer in the contexts of the call |
 | `scala-ee-jax-rs-testkit` | The in-memory engine between client and server, without a socket; the comparison of a client trait with the model |
+| `scala-ee-jax-rs-time` | Since 1.1: the `java.time` types as parameters, on the server and in a client's proxies (`JavaTimeParameters`) |
 
 The conformance programs, the CDI programs, the benchmarks, the comparison with RESTEasy (`spikes/`), the pilot
 (`pilot/`) and the API check's tool are not published. The public API of both sides is frozen since RS7 and guarded by
@@ -37,7 +38,7 @@ The conformance programs, the CDI programs, the benchmarks, the comparison with 
 | Item | Where |
 |---|---|
 | One version for every published artifact: a snapshot between releases; a release commit sets the release version and is tagged `v<version>`, the commit after it the next snapshot | `version.sbt` |
-| The published artifacts of section 1, each for the JVM and Scala.js: 22 rows. Everything else has `publish / skip` | `product` and `publishedProjects` in `build.sbt` |
+| The published artifacts of section 1, each for the JVM and Scala.js: 22 rows in 1.0, 24 since 1.1 with `scala-ee-jax-rs-time`. Everything else has `publish / skip` | `product` and `publishedProjects` in `build.sbt` |
 | One command for all of them | `publishAllLocal` (into the local Ivy repository) and `publishAllSigned` (signed, into `target/sona-staging`) |
 | POM metadata: description, home page, SCM (`https://github.com/anjunar/scala-ee-jax-rs`), developer (`anjunar`, no e-mail address), licence MIT, `versionScheme := "early-semver"`, no repositories | `build.sbt`, `ThisBuild / ...` |
 | The licence: MIT, the owner's choice for every member of the family (2026-12-05). No code of RESTEasy or of the Jakarta REST API (Apache licence 2.0, EPL 2.0) is in the published modules: they follow the specification's names and rules, not those sources; RESTEasy is a dependency of the comparison in `spikes/` only | `LICENSE`, `ThisBuild / licenses` |

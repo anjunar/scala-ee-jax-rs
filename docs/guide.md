@@ -122,6 +122,27 @@ An exception a resource method throws goes to the nearest `ExceptionMapper` by t
 `WebApplicationException` without a mapper is answered with its response. The JSON modules answer their own errors as
 problem documents of RFC 9457 (`application/problem+json`, section 6).
 
+Since 1.1:
+
+* **Request filters run before the body arrives** (A-RS1). A filter that reads the request's entity stream says so with
+  `@ReadsEntity` on its class; then the body is read whole before the method's filters run, as in 1.0. Without it a
+  filter may refuse a request without waiting for the upload, and an `InputStream` parameter reads the body as the
+  client sends it behind any number of such filters. Reading the stream without the annotation throws an
+  `IllegalStateException` that names it.
+* **The matched method in a request filter**: `requestContext.resourceInfo` is `Some` from the filters bound to the
+  method on, `None` in a `@PreMatching` one (A-RS2).
+* **`RequestCompletion`**, global or name-bound, by descending priority (A-RS2): `beforeWrite(request, response)` runs
+  after the response filters and before the status and the headers go out, and may replace the response by throwing
+  (the exception is answered as the resource method's would be, and that answer passes the response filters and this
+  stage again); `afterCompletion(request, failure)` runs once per request when it has ended, also for 204 and `HEAD`,
+  with the exception no mapper answered as its failure. A unit of work opens in a request filter, commits in
+  `beforeWrite` and ends in `afterCompletion`. An exception no mapper answers passes the response filters too.
+* **`@Context` on a provider's field or setter** is a deployment problem: a provider is made once and nothing is
+  injected into it; the context types come through its method's context, or from CDI (A-RS5).
+* **Parameters** may be `java.util.Optional[T]`, `java.util.List[T]` and `java.util.Set[T]`; `java.time`'s types
+  (`Instant`, `LocalDate`, `OffsetDateTime`, `Duration` and the others) come with `scala-ee-jax-rs-time`: register
+  `JavaTimeParameters`, on the server and on a client, and they travel as ISO-8601 (A-RS4).
+
 ## 5. Waiting
 
 A request that waits holds no thread on any platform (8): its stages continue in turns of the floor when what they wait
@@ -281,9 +302,20 @@ client does not expect becomes Jakarta's exception for it (`NotFoundException` a
 response, buffered, so its problem document can be read (section 6). `ClientContracts.compare` of the test
 kit compares a trait with the server's model and names what has drifted (`mapper-tests`, `rs5-contracts`).
 
+**Since 1.1** (A-RS3): `ClientBuilder.connectTimeout(d)`, `proxy(host, port)` (the JDK's engine; `fetch` refuses a
+client with one) and `maxResponseBytes(n)`, which fails a call whose body is larger, by its `Content-Length` or while it
+arrives; `client.close()`, after which a target or a call is an `IllegalStateException`; `client.target(link)` and
+`client.invocation(link)` for a `Link` a response carries (`response.links`, `response.link("next")`). A proxy's
+parameters go through the client's registered `ParamConverterProvider`s, else as the built-in types and an enum's case
+name, also in `java.util.Optional` and `java.util` collections, and `JavaTimeParameters` gives the `java.time` types. On
+the JVM an `InputStream` entity is sent as it is read and a result typed `InputStream` is given as the body arrives,
+its read failing with an `IOException` past `maxResponseBytes`; `fetch` has both whole. `client.target(uri)` also takes
+a `java.net.URI`.
+
 **With CDI** (`scala-ee-jax-rs-client-cdi`, 11.7), `@RestClient("/service")` traits are beans; a bean that implements
 `ClientTargets` gives each its base address, one that implements `ClientCustomizer` adjusts the `Client` bean, and
-client filters may be beans. A call made inside a request is answered in that request's contexts.
+client filters may be beans. A call made inside a request is answered in that request's contexts. Since 1.1 the
+`Client` bean is closed when the container shuts down.
 
 ## 10. Tests
 
@@ -297,6 +329,19 @@ The test kit serves the application on the in-memory floor and gives a client wh
 process, on every platform. `deploy(builder, canBlock = false)` behaves as Node.js does, `autoRun = false` lets the
 test run the server's turns itself (`runQueued`, `advance` for timers), so an order of interleaved requests can be
 forced. `InMemoryFloor` alone, `new InMemoryFloor(app).call(MemoryRequest("GET", "/widgets/7"))`, needs no client.
+
+**With CDI** (since 1.1, A-RS6) the container's application runs on the test kit with CDI's request context around each
+request's turns, as Servlet's CDI integration binds it in a servlet container: request-scoped beans are made per
+request and destroyed in the turn that answers it, a request that waits keeps its own across its turns.
+
+```scala
+val container = SeContainerInitializer().initialize()   // with a ServerStartup.Disabled bean, so no server starts
+val rest      = RestCdi(container)
+val server    = RestTestKit.serve(rest.application, rest.turns)
+server.get("/api/posts/1", "X-Request" -> "K1").text
+```
+
+`cdi-tests` runs this as its scenario `cdi-test-kit` on four hosts.
 
 ## 11. Platforms
 

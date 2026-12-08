@@ -20,13 +20,54 @@ object ClientTypes:
   val ResponseSym: SymbolId     = sym[Response]
   val CancellationSym: SymbolId = sym[Cancellation]
 
+  private val textualSyms: Set[SymbolId] = Set(
+    Types.StringSym, Types.IntSym, Types.LongSym, Types.ShortSym, Types.ByteSym, Types.DoubleSym, Types.FloatSym,
+    Types.BooleanSym, Types.CharSym, Types.BigIntSym, Types.BigDecimalSym, Types.UuidSym
+  )
+
+  /** A type a proxy sends as its `toString` without a converter (11.3, A-RS3): the server's built-in types (7.2) and a
+    * described enum, whose case the server reads by its name.
+    */
+  def textual(tpe: Type): Boolean = tpe.classSymbol match
+    case Some(s) =>
+      textualSyms.contains(s) || Reflection.registry.bySymbol(s).exists { case _: EnumDescriptor[?] => true; case _ => false }
+    case None => false
+
+  private def javaItems(v: Any): Iterator[Any] =
+    val out = mutable.ArrayBuffer.empty[Any]
+    v.asInstanceOf[java.lang.Iterable[Any]].forEach(x => out += x)
+    out.iterator
+
+  private val containers: Seq[(SymbolId, Any => Iterator[Any])] = Seq(
+    Types.OptionSym                           -> (v => v.asInstanceOf[Option[Any]].iterator),
+    Types.SeqSym                              -> (v => v.asInstanceOf[Iterable[Any]].iterator),
+    sym[List[Any]]                            -> (v => v.asInstanceOf[Iterable[Any]].iterator),
+    sym[Vector[Any]]                          -> (v => v.asInstanceOf[Iterable[Any]].iterator),
+    sym[Set[Any]]                             -> (v => v.asInstanceOf[Iterable[Any]].iterator),
+    sym[java.util.Optional[Any]]              -> (v => { val o = v.asInstanceOf[java.util.Optional[Any]]; if o.isPresent then Iterator.single(o.get) else Iterator.empty }),
+    sym[java.util.List[Any]]                  -> javaItems,
+    sym[java.util.Set[Any]]                   -> javaItems,
+    sym[java.util.Collection[Any]]            -> javaItems
+  )
+
+  /** The element type of a container a parameter may be declared as, and how its elements are listed (A-RS3). */
+  def container(tpe: Type): Option[(Type, Any => Iterator[Any])] =
+    containers.iterator.flatMap((s, items) => Types.argumentOf(tpe, s).map(_ -> items)).nextOption()
+
 enum ArgumentKind:
   case Path, Query, Matrix, Header, Cookie, Form, Entity, Cancel
 
 /** A parameter of a trait's method: where its value goes; for the entity, the annotations its writer is given: the
   * parameter's, then the method's, so that a method's `@UseView` applies to an entity that names none (11.6).
   */
-final class ArgumentPlan(val kind: ArgumentKind, val name: String, val tpe: Type, val annotations: Seq[Annotation] = Nil)
+final class ArgumentPlan(
+    val kind: ArgumentKind,
+    val name: String,
+    val tpe: Type,
+    val annotations: Seq[Annotation] = Nil,
+    /** The strings the value is sent as (A-RS3): by the client's converters, else the built-in conversion. */
+    val strings: Any => Seq[String] = Convert.toStrings
+)
 
 final class MethodPlan(
     val name: String,
@@ -65,14 +106,14 @@ final class MethodPlan(
       val a = arguments(i)
       val v = values(i)
       a.kind match
-        case ArgumentKind.Path   => path(a.name) = Convert.toStrings(v).headOption.getOrElse("")
-        case ArgumentKind.Query  => Convert.toStrings(v).foreach(s => query += a.name -> s)
-        case ArgumentKind.Matrix => Convert.toStrings(v).foreach(s => matrix += a.name -> s)
-        case ArgumentKind.Header => Convert.toStrings(v).foreach(s => headers += a.name -> s)
-        case ArgumentKind.Cookie => Convert.toStrings(v).foreach(s => cookies += a.name -> Proxies.cookieValue(a.name, s))
+        case ArgumentKind.Path   => path(a.name) = a.strings(v).headOption.getOrElse("")
+        case ArgumentKind.Query  => a.strings(v).foreach(s => query += a.name -> s)
+        case ArgumentKind.Matrix => a.strings(v).foreach(s => matrix += a.name -> s)
+        case ArgumentKind.Header => a.strings(v).foreach(s => headers += a.name -> s)
+        case ArgumentKind.Cookie => a.strings(v).foreach(s => cookies += a.name -> Proxies.cookieValue(a.name, s))
         case ArgumentKind.Form =>
           hasForm = true
-          Convert.toStrings(v).foreach(s => form += a.name -> s)
+          a.strings(v).foreach(s => form += a.name -> s)
         case ArgumentKind.Entity => entity = new Entity(v, a.tpe, contentType, a.annotations)
         case ArgumentKind.Cancel => cancel = v.asInstanceOf[Cancellation]
       i += 1
@@ -133,8 +174,11 @@ object Proxies:
           val arguments = m.parameters.zip(read.parameters).map { (p, annotations) =>
             def named(explicit: String): String = if explicit.isEmpty then p.name else explicit
             def converted(kind: ArgumentKind, name: String): ArgumentPlan =
-              if !Convert.supports(p.tpe) then problems += s"$where: the parameter '${p.name}' of type ${p.tpe.show} has no conversion to a string"
-              new ArgumentPlan(kind, name, p.tpe)
+              client.stringsOf(p.tpe, annotations) match
+                case Some(strings) => new ArgumentPlan(kind, name, p.tpe, Nil, strings)
+                case None =>
+                  problems += s"$where: the parameter '${p.name}' of type ${p.tpe.show} has no conversion to a string: register a ParamConverterProvider for it"
+                  new ArgumentPlan(kind, name, p.tpe)
             // A parameter a client trait cannot fill: a problem, and an inert plan, since the trait gets no proxy.
             def refused(what: String): ArgumentPlan =
               problems += s"$where: the parameter '${p.name}' carries $what, which a client trait does not take"

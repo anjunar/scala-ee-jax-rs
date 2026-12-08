@@ -82,13 +82,21 @@ object Convert:
           case Some(inner) => raw.map(single(inner, _))
           case None        => single(tpe, raw.headOption.getOrElse(throw new MissingParameter(name)))
 
-  /** The inverse: the strings a value is sent as; an empty `Option` gives none, a collection one per element. */
+  /** The inverse: the strings a value is sent as; an empty `Option` or `java.util.Optional` gives none, a Scala or
+    * Java collection one per element (`java.util` since 1.1, A-RS3).
+    */
   def toStrings(value: Any): Seq[String] = value match
-    case None         => Nil
-    case Some(v)      => toStrings(v)
-    case s: Seq[?]    => s.flatMap(toStrings)
-    case null         => Nil
-    case other        => Seq(other.toString)
+    case None                     => Nil
+    case Some(v)                  => toStrings(v)
+    case s: Seq[?]                => s.flatMap(toStrings)
+    case s: Set[?]                => s.toSeq.flatMap(toStrings)
+    case o: java.util.Optional[?] => if o.isPresent then toStrings(o.get) else Nil
+    case i: java.lang.Iterable[?] =>
+      val out = mutable.ArrayBuffer.empty[String]
+      i.forEach(x => out ++= toStrings(x))
+      out.toSeq
+    case null                     => Nil
+    case other                    => Seq(other.toString)
 
 final class MissingParameter(val name: String) extends RuntimeException(s"parameter '$name' is required")
 

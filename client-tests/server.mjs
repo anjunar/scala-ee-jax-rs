@@ -6,6 +6,7 @@
 //   47811  origin A: the service, and the page of the browser run (/page.html, /main.js)
 //   47812  origin B: the same service as another origin, with the answers a browser asks of one (CORS)
 //   47813  origin A's service over TLS, with the certificate of server.p12
+//   47814  an HTTP proxy that answers itself, with the address it was asked for (A-RS3)
 //
 // The service keeps no state between requests, so that one run of it serves every host of the check.
 
@@ -14,7 +15,7 @@ import https from 'node:https';
 import fs from 'node:fs';
 
 const [, , mainJs, pfxFile, pemFile] = process.argv;
-const A = 47811, B = 47812, TLS = 47813;
+const A = 47811, B = 47812, TLS = 47813, PROXY = 47814;
 
 const posts = [
   { id: '1', title: 'First', tags: ['scala', 'rest'], version: 1 },
@@ -96,6 +97,32 @@ async function service(req, res, origin) {
   if (path === '/service/redirect-in') return send(res, 302, { Location: '/service/echo' }, '');
   if (path === '/service/login') return send(res, 200, { 'Content-Type': 'text/plain', 'Set-Cookie': 'sid=s1; Path=/' }, 'in');
   if (path === '/service/no-cors') return send(res, 200, { 'Content-Type': 'text/plain' }, 'no cors');
+  // A-RS3: a body of n bytes, with Content-Length or in chunks without it; one that arrives in parts; links.
+  if (path === '/service/big') {
+    const n = Number(url.searchParams.get('n') ?? '0');
+    const text = 'x'.repeat(n);
+    if (url.searchParams.get('chunked') !== '1') return send(res, 200, { 'Content-Type': 'text/plain', 'Content-Length': String(n) }, text);
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    for (let i = 0; i < n; i += 500) res.write(text.slice(i, i + 500));
+    return res.end();
+  }
+  if (path === '/service/drip') {
+    const parts = Number(url.searchParams.get('parts') ?? '3'), ms = Number(url.searchParams.get('ms') ?? '200');
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    let i = 0;
+    const next = () => {
+      i += 1;
+      res.write(`part ${i}\n`);
+      if (i < parts) timer = setTimeout(next, ms); else res.end();
+    };
+    let timer = null;
+    res.on('close', () => clearTimeout(timer));
+    return next();
+  }
+  if (path === '/service/links') {
+    const link = `<http://127.0.0.1:${A}/service/posts?limit=1>; rel="next"; title="Next, then more", <http://127.0.0.1:${A}/service/echo>; rel="echo"; type="application/json"`;
+    return send(res, 200, { 'Content-Type': 'text/plain', Link: link }, 'links');
+  }
   return problem(res, 404, 'Not Found', `no resource for ${path}`);
 }
 
@@ -104,3 +131,4 @@ const handler = origin => (req, res) => service(req, res, origin).catch(e => sen
 http.createServer(handler('A')).listen(A, '127.0.0.1');
 http.createServer(handler('B')).listen(B, '127.0.0.1');
 https.createServer({ pfx: fs.readFileSync(pfxFile), passphrase: 'changeit' }, handler('A')).listen(TLS, '127.0.0.1');
+http.createServer((req, res) => json(res, 200, { proxied: req.url, host: req.headers.host ?? '-' })).listen(PROXY, '127.0.0.1');

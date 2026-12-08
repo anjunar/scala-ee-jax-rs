@@ -1,0 +1,5 @@
+ok a client is open until it is closed
+ok closed, and a second close does nothing
+a target after close: IllegalStateException: the client is closed
+a call on a target made before close: IllegalStateException: the client is closed
+a proxy made after close: IllegalStateException: the client is closed

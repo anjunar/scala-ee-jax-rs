@@ -41,6 +41,9 @@ final class ClientBuilder extends Configurable[ClientBuilder]:
   private val props                       = mutable.LinkedHashMap.empty[String, Any]
   private var timeout: Long               = 0
   private var chosen: ClientEngine | Null = null
+  private var connect: Long               = 0
+  private var proxyAddress: Option[ProxyAddress] = None
+  private var maxResponse: Long           = 0
 
   def configuration: Configuration = new ClientConfiguration(props.toMap, components.toVector, features.toVector)
 
@@ -97,6 +100,28 @@ final class ClientBuilder extends Configurable[ClientBuilder]:
     timeout = duration.toMillis
     this
 
+  /** Bounds how long a call waits for its connection (A-RS3). The JDK's engine sets it on its client; `fetch` has no
+    * stage of its own for the connection, so there it bounds the time until the response's headers arrive.
+    */
+  def connectTimeout(duration: FiniteDuration): ClientBuilder =
+    connect = duration.toMillis
+    this
+
+  /** An HTTP proxy for every call (A-RS3). The JDK's engine takes one; on `fetch` the client is not built, since a
+    * browser uses its own settings and Node.js its environment.
+    */
+  def proxy(host: String, port: Int): ClientBuilder =
+    proxyAddress = Some(ProxyAddress(host, port))
+    this
+
+  /** A limit on a response's body in bytes (A-RS3): a larger one fails the call with a `ProcessingException`, by its
+    * `Content-Length` before it is read, else as soon as it passes the limit; a body read as a stream fails its read
+    * there. None by default.
+    */
+  def maxResponseBytes(bytes: Long): ClientBuilder =
+    maxResponse = math.max(0L, bytes)
+    this
+
   /** The engine; by default `fetch` on Scala.js and the JDK's client on the JVM. */
   def engine(engine: ClientEngine): ClientBuilder =
     chosen = engine
@@ -105,16 +130,56 @@ final class ClientBuilder extends Configurable[ClientBuilder]:
   /** The engine [[build]] uses: the one set, else the platform's. The CDI module wraps it (11.7). */
   private[client] def engineOrDefault: ClientEngine = if chosen == null then Platform.defaultEngine() else chosen.nn
 
-  def build(): Client = new Client(engineOrDefault, registrations.toVector, timeout, configuration)
+  /** The client; a `DeploymentException` with every problem of its providers and settings. A client built on the
+    * platform's engine closes it when it is closed; an engine set with [[engine]] is its owner's to close.
+    */
+  def build(): Client = build(engineOrDefault)
+
+  private[client] def build(engine: ClientEngine): Client =
+    new Client(engine, registrations.toVector, timeout, configuration, new ClientSettings(connect, proxyAddress, maxResponse, chosen == null))
 
 object ClientBuilder:
   def newBuilder: ClientBuilder = new ClientBuilder
   def newClient(): Client       = newBuilder.build()
 
+/** What a client was built with beside its providers and its read time-out (A-RS3). */
+private[client] final class ClientSettings(val connectTimeoutMillis: Long, val proxy: Option[ProxyAddress], val maxResponseBytes: Long, val ownsEngine: Boolean)
+
+private[client] object ClientSettings:
+  val Default = new ClientSettings(0, None, 0, false)
+
 /** A client: its providers in order and its engine. Immutable; targets are made from it. Every problem of its
   * providers is found when it is built, together.
   */
-final class Client private[client] (val engine: ClientEngine, registrations: Vector[Registration], val readTimeoutMillis: Long, val configuration: Configuration):
+final class Client private[client] (
+    val engine: ClientEngine,
+    registrations: Vector[Registration],
+    val readTimeoutMillis: Long,
+    val configuration: Configuration,
+    settings: ClientSettings
+) extends AutoCloseable:
+  private[client] def this(engine: ClientEngine, registrations: Vector[Registration], readTimeoutMillis: Long, configuration: Configuration) =
+    this(engine, registrations, readTimeoutMillis, configuration, ClientSettings.Default)
+
+  @volatile private var closed = false
+
+  /** Closes the client (Jakarta's `Client.close`, A-RS3): a target or a call made after it fails with an
+    * `IllegalStateException`, and the platform's engine it was built on is closed with it. Calls under way end as the
+    * engine ends them. Closing twice does nothing.
+    */
+  def close(): Unit =
+    if !closed then
+      closed = true
+      if settings.ownsEngine then engine.close()
+
+  def isClosed: Boolean = closed
+
+  /** The connect time-out in milliseconds, 0 for none (A-RS3). */
+  def connectTimeoutMillis: Long = settings.connectTimeoutMillis
+
+  /** The limit on a response's body in bytes, 0 for none (A-RS3). */
+  def maxResponseBytes: Long = settings.maxResponseBytes
+
   private def ordered(pick: AnyRef => Boolean, descending: Boolean = false): Vector[AnyRef] =
     val found = registrations.filter(r => pick(r.component)).sortBy(_.priority)
     (if descending then found.reverse else found).map(_.component)
@@ -134,16 +199,48 @@ final class Client private[client] (val engine: ClientEngine, registrations: Vec
   private val problems  = mutable.ArrayBuffer.empty[String]
   private val providers = EntityProviders(registrations.map(r => r.component -> r.priority), Reflection.registry, problems += _)
 
+  /** The parameter converters by priority: a proxy's parameter becomes text through them first (A-RS3). */
+  private val converters = ordered(_.isInstanceOf[ParamConverterProvider]).map(_.asInstanceOf[ParamConverterProvider])
+
+  /** How a proxy's parameter of this type becomes the strings it is sent as (11.3, 7.2's inverse; A-RS3): through the
+    * converter of a registered `ParamConverterProvider`, else as a built-in type or a described enum's case is
+    * written; alone, or in `Option`, `Seq`, `List`, `Vector`, `Set`, `java.util.Optional`, `java.util.List`,
+    * `java.util.Set` or `java.util.Collection`. `None` where nothing converts it.
+    */
+  private[client] def stringsOf(tpe: Type, annotations: Seq[Annotation]): Option[Any => Seq[String]] =
+    def single(t: Type): Option[Any => String] =
+      converters.iterator.map(_.getConverter(t, annotations)).collectFirst { case Some(c) => c.asInstanceOf[ParamConverter[Any]] } match
+        case Some(c) => Some(v => c.toString(v))
+        case None    => if ClientTypes.textual(t) then Some(v => String.valueOf(v)) else None
+    def each(inner: Type)(items: Any => Iterator[Any]): Option[Any => Seq[String]] =
+      single(inner).map(s => (v: Any) => if v == null then Nil else items(v).filter(_ != null).map(s).toSeq)
+    ClientTypes.container(tpe) match
+      case Some((inner, items)) => each(inner)(items)
+      case None                 => single(tpe).map(s => (v: Any) => if v == null then Nil else Seq(s(v)))
+
   // The chain rule (8.2, RS0 F-RS0-8): a synchronous interceptor before the last waiting one waits inside its own
   // proceed(); a platform that cannot block refuses that here, when the client is built.
   locally {
+    if settings.proxy.isDefined && !engine.proxies then
+      problems += s"the engine '${engine.name}' takes no proxy: a browser uses its own settings, Node.js its environment"
     if !engine.canBlock then
       for i <- 0 until writing.lastWaiting if writing.sync(i) != null do
         problems += s"the writer interceptor ${writing.sync(i).nn.getClass.getSimpleName} is synchronous and comes before ${writing.waiting(writing.lastWaiting).nn.getClass.getSimpleName}, which waits: this platform cannot wait inside proceed()"
     if problems.nonEmpty then throw new DeploymentException(problems.toVector)
   }
 
-  def target(uri: String): WebTarget = new WebTarget(this, uri, Vector.empty)
+  def target(uri: String): WebTarget =
+    if closed then throw new IllegalStateException("the client is closed")
+    new WebTarget(this, uri, Vector.empty)
+
+  /** A target at a URI (Jakarta's `target(URI)`), as its string. Since 1.1. */
+  def target(uri: java.net.URI): WebTarget = target(uri.toString)
+
+  /** A target at a link's URI (Jakarta's `target(Link)`, A-RS3). */
+  def target(link: Link): WebTarget = target(link.uri.toString)
+
+  /** A call along a link: to its URI, accepting its `type` where it names one (Jakarta's `invocation(Link)`, A-RS3). */
+  def invocation(link: Link): InvocationBuilder = target(link).request(link.mediaType.toSeq*)
 
   /** Whether a registered or built-in reader may read the type in the media type. */
   def canRead(tpe: Type, mediaType: MediaType): Boolean = providers.reader(tpe, Nil, mediaType) != null
@@ -161,20 +258,29 @@ final class Client private[client] (val engine: ClientEngine, registrations: Vec
     def read(response: Response, tpe: Type, annotations: Seq[Annotation]): Any =
       val body      = response.bytes
       val mediaType = response.mediaType.getOrElse(MediaType.APPLICATION_OCTET_STREAM_TYPE)
-      val input     = new BodyInput(if body == null then Array.emptyByteArray else body.nn)
+      val streamed  = response.stream
+      val input     = if streamed != null then streamed.nn else new BodyInput(if body == null then Array.emptyByteArray else body.nn)
       new ReaderChain(reading, providers, tpe, annotations, mediaType, response.stringHeaders, input, properties, noReader).read()
 
   // --- A call (11.4)
 
   /** Stages 1 to 5: completes with the response whatever its status; fails with a `ProcessingException`. */
-  private[client] def invoke(context: ClientRequestContext, cancellation: Cancellation | Null, credentials: String, timeoutMillis: Long): Future[Response] =
+  private[client] def invoke(
+      context: ClientRequestContext,
+      cancellation: Cancellation | Null,
+      credentials: String,
+      timeoutMillis: Long,
+      streamResponse: Boolean = false
+  ): Future[Response] =
     val promise = Promise[Response]()
 
     def fail(e: Throwable): Unit = promise.tryFailure(e match
       case f: EngineFailure =>
         f.kind match
-          case "cancelled" => new CancelledException("the call was cancelled")
-          case "timeout"   => new CallTimeoutException(s"no response within $timeoutMillis ms")
+          case "cancelled"       => new CancelledException("the call was cancelled")
+          case "timeout"         => new CallTimeoutException(s"no response within $timeoutMillis ms")
+          case "connect-timeout" => new CallTimeoutException(s"no connection within ${settings.connectTimeoutMillis} ms")
+          case "too-large"       => new ProcessingException(s"the response's body passes the limit of ${settings.maxResponseBytes} bytes", f)
           case "refused"   => new ProcessingException(s"the platform refused the request: ${f.detail}", f)
           case _           => new ProcessingException("no response: the network, the other side, or in a browser the rules for other origins", f)
       case p: ProcessingException => p
@@ -227,6 +333,11 @@ final class Client private[client] (val engine: ClientEngine, registrations: Vec
     def writeStage(): Unit =
       val entity = context.entity
       if entity == null then sendStage(null)
+      else if engine.streams && writing.sync.isEmpty && entity.nn.value.isInstanceOf[java.io.InputStream] then
+        // An InputStream sent as the engine reads it, where no writer interceptor has to see it (A-RS3).
+        val e = entity.nn
+        if !context.headers.containsKey("Content-Type") then context.headers.putSingle("Content-Type", e.mediaType.render)
+        sendStage(null, e.value.asInstanceOf[java.io.InputStream])
       else
         val e   = entity.nn
         val tpe = providers.writtenType(e.value, e.tpe)
@@ -244,24 +355,28 @@ final class Client private[client] (val engine: ClientEngine, registrations: Vec
           written()
         else after(chain.writeWaiting())(written())
 
-    def sendStage(body: BodyOutput | Null): Unit =
+    def sendStage(body: BodyOutput | Null, stream: java.io.InputStream | Null = null): Unit =
       if cancellation != null && cancellation.isCancelled then throw new EngineFailure("cancelled", "before the request was sent")
       if engine.forbidsHeaders then
         context.headers.keys.find(Headers.isForbidden).foreach { n =>
           throw new ProcessingException(s"the header '$n' cannot be set in a browser")
         }
       val bytes = if body == null then None else Some(body.nn.bytes)
-      val call  = engine.send(new EngineRequest(context.method, context.uri, context.headers.pairs.toVector, bytes, timeoutMillis, credentials))
+      val request = new EngineRequest(
+        context.method, context.uri, context.headers.pairs.toVector, bytes, timeoutMillis, credentials, stream, streamResponse && engine.streams,
+        settings.connectTimeoutMillis, settings.proxy, settings.maxResponseBytes
+      )
+      val call = engine.send(request)
       if cancellation != null then cancellation.onCancel(() => call.cancel())
       call.response.onComplete {
         case Success(r) =>
-          try responseStage(r.status, MultivaluedMap.headers(r.headers), r.body)
+          try responseStage(r.status, MultivaluedMap.headers(r.headers), r.body, r.stream)
           catch case NonFatal(e) => fail(e)
         case Failure(e) => fail(e)
       }(using ExecutionContext.parasitic)
 
-    def responseStage(status: Int, headers: MultivaluedMap[String, String], body: Array[Byte]): Unit =
-      val input    = new BodyInput(body)
+    def responseStage(status: Int, headers: MultivaluedMap[String, String], body: Array[Byte], streamed: java.io.InputStream | Null = null): Unit =
+      val input: java.io.InputStream = if streamed != null then streamed.nn else new BodyInput(body)
       val response = new ClientResponseContext(status, headers, input)
       def run(from: Int): Unit =
         var i = from
@@ -277,14 +392,22 @@ final class Client private[client] (val engine: ClientEngine, registrations: Vec
               val next = i + 1
               after(waiting)(run(next))
               return
-        // The body as the filters left it: the one received where none read or replaced it.
-        val kept = if (response.entityStream eq input) && input.available() == body.length then body else Streams.readBytes(response.entityStream)
         val heads = response.headers.pairs.map((n, v) => n.toLowerCase -> v).toVector
-        promise.trySuccess(Response.received(response.status, heads, kept, new CallReading(context.properties)))
+        if streamed != null && (response.entityStream eq input) then
+          // A body asked for as a stream, which no filter replaced: read once, as it arrives (A-RS3).
+          promise.trySuccess(Response.receivedStream(response.status, heads, input, new CallReading(context.properties)))
+        else
+          // The body as the filters left it: the one received where none read or replaced it.
+          val kept =
+            if streamed == null && (response.entityStream eq input) && input.available() == body.length then body
+            else Streams.readBytes(response.entityStream)
+          promise.trySuccess(Response.received(response.status, heads, kept, new CallReading(context.properties)))
       run(0)
 
-    try requestStage(0)
-    catch case NonFatal(e) => fail(e)
+    if closed then promise.tryFailure(new IllegalStateException("the client is closed"))
+    else
+      try requestStage(0)
+      catch case NonFatal(e) => fail(e)
     promise.future
 
   /** Stage 7: the result a caller asked for, by the table of 11.3, read with the annotations of the method that asked. */
@@ -365,7 +488,10 @@ final class InvocationBuilder private[client] (client: Client, uri: String):
 
   /** The call and its result as `tpe`, read with the annotations of the method that asked (11.3). */
   private[client] def callFor(method: String, entity: Entity | Null, tpe: Type, annotations: Seq[Annotation]): Future[Any] =
-    call(method, entity).map(r => client.result(r, tpe, annotations))(using ExecutionContext.parasitic)
+    val context = new ClientRequestContext(method, uri, headers.copy(), entity, mutable.LinkedHashMap.from(properties))
+    // A result typed InputStream is given as the body arrives, where the engine streams (A-RS3).
+    val streamed = Types.is(tpe, Types.InputStreamSym)
+    client.invoke(context, cancel, credentialsMode, timeout, streamed).map(r => client.result(r, tpe, annotations))(using ExecutionContext.parasitic)
 
   /** The invoker whose methods return a `Future`: works on every platform. */
   def rx(): RxInvoker = new RxInvoker(this)

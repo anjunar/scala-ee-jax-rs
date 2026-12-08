@@ -1,0 +1,10 @@
+links: <http://127.0.0.1:47811/service/posts?limit=1>; rel="next"; title="Next, then more" | <http://127.0.0.1:47811/service/echo>; rel="echo"; type="application/json"
+link("next"): uri http://127.0.0.1:47811/service/posts?limit=1, title Next, then more
+link("none"): None
+target(link): the next page: [{"id":"1","title":"First","tags":["scala","rest"],"version":1}]
+invocation(link): the link's type accepted: GET /service/echo accept application/json
+Link.valueOf: uri https://example.org/a?b=1, rels next,prev, title A "quoted", title; here
+  printed again: <https://example.org/a?b=1>; rel="next prev"; title="A \"quoted\", title; here"; parsed again, equal: true
+Link.fromUri(...).build(): </posts?page=3>; rel="next"; title="Third"; type="application/json"
+Link.valueOf("no link"): IllegalArgumentException: not a link: 'no link': a link begins with '<'
+ResponseBuilder.links: </a>; rel="first" | </b>; rel="last"

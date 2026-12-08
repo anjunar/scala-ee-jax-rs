@@ -8,6 +8,8 @@ import com.anjunar.scalaee.reflection.{Reflection, Type}
 import com.anjunar.scalaee.rs.cdi.{RestCdi, RestCdiExtension}
 import com.anjunar.scalaee.rs.client.Client
 import com.anjunar.scalaee.rs.client.cdi.{ContextEngine, RestClientCdiExtension}
+import com.anjunar.scalaee.rs.runtime.memory.MemoryResponse
+import com.anjunar.scalaee.rs.testkit.RestTestKit
 import com.anjunar.scalaee.servlet.cdi.ServletCdi
 import com.anjunar.scalaee.servlet.container.Servlets
 import com.anjunar.scalaee.servlet.testkit.{ServletTestKit, TestServer}
@@ -25,7 +27,8 @@ object Main:
       "cdi-every-order" -> Scenarios.everyOrder,
       "cdi-client-gone" -> Scenarios.clientGone,
       "cdi-auto-start"  -> AutoStart.on,
-      "cdi-rest-client" -> Scenarios.restClient
+      "cdi-rest-client" -> Scenarios.restClient,
+      "cdi-test-kit"    -> Scenarios.testKit
     )
     for (name, body) <- scenarios do
       println(s"=== $name")
@@ -93,6 +96,35 @@ object Scenarios:
       show("L8 GET /api/stats", send(server, "L8", "GET", "/api/stats"))
       println(s"server errors: ${server.errors.size}")
     }
+
+  /** RestTestKit with CDI's contexts (A-RS6): the container's application on the test kit's in-memory floor, without a
+    * servlet container, CDI's request context around each request's turns. A request-scoped bean per request, destroyed
+    * in the turn that answers it; one that waits for another request keeps its own across its turns; the kit's client.
+    */
+  def testKit(): Unit =
+    Ledger.reset()
+    Gate.reset()
+    val container = SeContainerInitializer().initialize()
+    try
+      val rest   = RestCdi(container)
+      val server = RestTestKit.serve(rest.application, rest.turns)
+      def answered(label: String, r: MemoryResponse): Unit =
+        println(s"$label -> ${r.status}${if r.body.nonEmpty then s" '${r.text}'" else ""}")
+        Log.take().foreach(l => println(s"  log: $l"))
+      answered("K1 GET /api/posts/1", server.get("/api/posts/1", "X-Request" -> "K1"))
+      answered("K2 GET /api/posts/9", server.get("/api/posts/9", "X-Request" -> "K2"))
+      answered("K3 PUT /api/posts/2?title=Kit", server.call("PUT", "/api/posts/2?title=Kit", headers = Seq("X-Request" -> "K3")).result.get)
+      val b = server.call("GET", "/api/posts/slow", headers = Seq("X-Request" -> "B"))
+      println(s"B GET /api/posts/slow -> ${b.result.fold("still waiting")(_.status.toString)}")
+      Log.take().foreach(l => println(s"  log: $l"))
+      answered("A POST /api/posts/gate", server.post("/api/posts/gate", "", "text/plain", "X-Request" -> "A"))
+      answered("B", b.result.get)
+      val text = server.client.target(server.baseUri).path("posts/2").request().header("X-Request", "K4").get[String]
+      println(s"K4 through the kit's client: '$text'")
+      Log.take().foreach(l => println(s"  log: $l"))
+      println(s"reports: ${server.reports.size}")
+    finally container.close()
+    Log.take().foreach(l => println(s"  log: $l"))
 
   /** A suspended request whose client goes away (XR-RS1 point 10): the connection callback, then stage 11 releases the
     * dependent instance and the request context ends.

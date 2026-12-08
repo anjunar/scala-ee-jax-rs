@@ -11,9 +11,11 @@ import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.client.*
 import com.anjunar.scalaee.rs.client.internal.Proxies
 import com.anjunar.scalaee.rs.client.spi.{EngineFailure, EngineRequest}
-import com.anjunar.scalaee.rs.core.Response
+import com.anjunar.scalaee.rs.common.Streams
+import com.anjunar.scalaee.rs.core.{Link, Response}
 import com.anjunar.scalaee.rs.json.JsonFeature
 import com.anjunar.scalaee.rs.json.mapper.JsonMapperFeature
+import com.anjunar.scalaee.rs.time.JavaTimeParameters
 
 /** The client's conformance program (docs/ARCHITECTURE.md 18.3), ported from RS0's experiment 8: the client against
   * client-tests/server.mjs. The same program on HotSpot and as a native image through the JDK's client, on Node.js (JavaScript, WebAssembly) and in a headless browser through
@@ -52,6 +54,13 @@ object Main:
     "other-origin"        -> otherOrigin,
     "sync"                -> sync,
     "tls"                 -> tls,
+    "connect-timeout"     -> connectTimeout,
+    "response-limit"      -> responseLimit,
+    "close"               -> closing,
+    "links"               -> links,
+    "proxy-converters"    -> proxyConverters,
+    "streams"             -> streams,
+    "http-proxy"          -> httpProxy,
     "end"                 -> (() => Future.unit)
   )
 
@@ -91,6 +100,16 @@ object Main:
 
   private def line[T](label: String)(call: => Future[T])(shown: T => String): Future[Unit] =
     outcome(call)(shown).map(text => println(s"$label: $text"))
+
+  /** [[line]] with every exception's message, which here says what was passed (A-RS3). */
+  private def told[T](label: String)(call: => Future[T])(shown: T => String): Future[Unit] =
+    val started =
+      try call
+      catch case NonFatal(e) => Future.failed(e)
+    started.map(shown).recover {
+      case e: WebApplicationException => s"${e.getClass.getSimpleName} with status ${e.response.status}"
+      case NonFatal(e)                => s"${e.getClass.getSimpleName}: ${e.getMessage}"
+    }.map(text => println(s"$label: $text"))
 
   private def expect(what: String, condition: Boolean): Unit = println(s"${if condition then "ok" else "FAIL"} $what")
 
@@ -436,3 +455,119 @@ object Main:
             _ <- line("https, the default engine, which does not know the certificate")(mapped().target(secure).request("application/json").rx().get[BlogPost])(show)
           yield ()
     }
+
+  // --- What 1.1 adds to the client (A-RS3)
+
+  /** The JDK's engine bounds the connection; `fetch`, which has no stage of its own for it, the time to the headers. */
+  private def connectTimeout(): Future[Unit] =
+    println("[per-platform]")
+    val c = ClientBuilder.newBuilder.connectTimeout(300.millis).build()
+    println(s"the client's connect time-out: ${c.connectTimeoutMillis} ms")
+    for
+      _ <- told("the server takes 1 s for its answer")(c.target(base + "/service/slow").queryParam("ms", 1000).request().rx().get[String])(identity)
+      _ <- told("the server answers at once")(c.target(base + "/service/slow").queryParam("ms", 10).request().rx().get[String])(identity)
+    yield ()
+
+  private def responseLimit(): Future[Unit] =
+    val c = ClientBuilder.newBuilder.maxResponseBytes(1000).build()
+    println(s"the client's limit: ${c.maxResponseBytes} bytes")
+    val t = c.target(base + "/service/big")
+    for
+      _ <- told("1000 bytes with Content-Length")(t.queryParam("n", 1000).request().rx().get[String])(s => s"${s.length} bytes")
+      _ <- told("1000 bytes in chunks")(t.queryParam("n", 1000).queryParam("chunked", 1).request().rx().get[String])(s => s"${s.length} bytes")
+      _ <- told("1001 bytes with Content-Length")(t.queryParam("n", 1001).request().rx().get[String])(s => s"${s.length} bytes")
+      _ <- told("5000 bytes in chunks, without Content-Length")(t.queryParam("n", 5000).queryParam("chunked", 1).request().rx().get[String])(s => s"${s.length} bytes")
+      _ <- told("get[Response] on 5000 bytes")(t.queryParam("n", 5000).request().rx().get[Response])(r => s"status ${r.status}")
+      _ <- told("a client without a limit, 5000 bytes")(plain().target(base + "/service/big").queryParam("n", 5000).request().rx().get[String])(s => s"${s.length} bytes")
+    yield ()
+
+  private def closing(): Future[Unit] =
+    val c      = plain()
+    val before = c.target(base + "/service/posts/1")
+    expect("a client is open until it is closed", !c.isClosed)
+    c.close()
+    c.close()
+    expect("closed, and a second close does nothing", c.isClosed)
+    try
+      c.target(base + "/service")
+      println("FAIL a target after close: made")
+    catch case e: IllegalStateException => println(s"a target after close: IllegalStateException: ${e.getMessage}")
+    for
+      _ <- told("a call on a target made before close")(before.request().rx().get[String])(identity)
+      _ <- told("a proxy made after close")(c.target(base).proxy[BlogPostApi].read("1"))(show)
+    yield ()
+
+  private def links(): Future[Unit] =
+    val c = plain()
+    for
+      r <- c.target(base + "/service/links").request().rx().get[Response]
+      _    = println(s"links: ${r.links.map(_.render).mkString(" | ")}")
+      next = r.link("next")
+      _    = println(s"link(\"next\"): uri ${next.fold("-")(_.uri.toString)}, title ${next.flatMap(_.title).getOrElse("-")}")
+      _    = println(s"link(\"none\"): ${r.link("none").fold("None")(_.render)}")
+      _ <- line("target(link): the next page")(c.target(next.get).request("application/json").rx().get[String])(identity)
+      _ <- line("invocation(link): the link's type accepted")(c.invocation(r.link("echo").get).rx().get[Json])(e => s"${pick(e, "method")} ${pick(e, "path")} accept ${pick(e, "headers", "accept")}")
+    yield
+      val parsed = Link.valueOf("<https://example.org/a?b=1>; rel=\"next prev\"; title=\"A \\\"quoted\\\", title; here\"")
+      println(s"Link.valueOf: uri ${parsed.uri}, rels ${parsed.rels.mkString(",")}, title ${parsed.title.getOrElse("-")}")
+      println(s"  printed again: ${parsed.render}; parsed again, equal: ${Link.valueOf(parsed.render) == parsed}")
+      println(s"Link.fromUri(...).build(): ${Link.fromUri("/posts?page=3").rel("next").title("Third").mediaType("application/json").build()}")
+      try Link.valueOf("no link")
+      catch case e: IllegalArgumentException => println(s"Link.valueOf(\"no link\"): IllegalArgumentException: ${e.getMessage}")
+      val built = Response.ok().links(Link.of("/a", "first"), Link.of("/b", "last")).build()
+      println(s"ResponseBuilder.links: ${built.links.map(_.render).mkString(" | ")}")
+
+  private def proxyConverters(): Future[Unit] =
+    val c   = ClientBuilder.newBuilder.register(JsonFeature).register(JavaTimeParameters).register(SlugConverters).build()
+    val api = c.target(base).proxy[TypedApi]
+    def saw(e: Json): String = s"query ${pick(e, "query")}, x-shades ${pick(e, "headers", "x-shades")}"
+    val day = java.time.LocalDate.of(2026, 12, 8)
+    for
+      _ <- line("every parameter given")(api.typed(
+        day, Some(java.time.Instant.parse("2026-12-08T14:00:00Z")), new Slug("a b"), List(new Slug("x"), new Slug("y")), Shade.Dark, 0.5, 'q',
+        BigDecimal("12.50"), java.util.Optional.of("n"), java.util.Arrays.asList(1, 2), Set(Shade.Light)
+      ))(saw)
+      _ <- line("the optional ones and the collections empty")(api.typed(
+        day, None, new Slug("z"), Nil, Shade.Light, 2.25, 'w', BigDecimal("0"), java.util.Optional.empty[String](), java.util.Collections.emptyList[Int](), Set.empty
+      ))(saw)
+    yield
+      try
+        plain().target(base).proxy[TypedApi]
+        println("FAIL the trait on a client without its converters: a proxy was made")
+      catch
+        case e: DeploymentException =>
+          println(s"the trait on a client without its converters: ${e.problems.size} problem(s)")
+          e.problems.foreach(p => println(s"  $p"))
+
+  /** The JDK's engine sends an `InputStream` as it reads it and gives one as the body arrives; `fetch` has both whole. */
+  private def streams(): Future[Unit] =
+    println("[per-platform]")
+    val c = plain()
+    println(s"the engine ${c.engine.name} streams: ${c.engine.streams}")
+    val body = new java.io.ByteArrayInputStream("a streamed body".getBytes("UTF-8"))
+    def text(in: java.io.InputStream): String = new String(Streams.readBytes(in), "UTF-8").replace("\n", " / ")
+    val api = c.target(base).proxy[StreamApi]
+    for
+      _ <- line("post an InputStream")(c.target(base + "/service/echo").request().rx().post[Json](Entity.entity[java.io.InputStream](body, "application/octet-stream")))(e =>
+        s"the server saw content-length ${pick(e, "headers", "content-length")}, transfer-encoding ${pick(e, "headers", "transfer-encoding")}, body ${pick(e, "body")}")
+      started = Host.nanoTime()
+      in <- c.target(base + "/service/drip").queryParam("parts", 3).queryParam("ms", 500).request().rx().get[java.io.InputStream]
+      _ = println(s"get[InputStream], three parts 500 ms apart: given before the body was whole ${(Host.nanoTime() - started) / 1e6 < 700}; read: ${text(in)}")
+      _ <- told("a proxy's Future[InputStream]")(api.drip(2, 10))(text)
+      limited = ClientBuilder.newBuilder.maxResponseBytes(10).build()
+      _ <- told("get[InputStream] with a limit of 10 bytes, 14 come")(limited.target(base + "/service/drip").queryParam("parts", 2).queryParam("ms", 10).request().rx().get[java.io.InputStream])(text)
+    yield ()
+
+  /** A proxy: the JDK's engine's; `fetch` takes none, so that its client is not built. */
+  private def httpProxy(): Future[Unit] =
+    println("[per-platform]")
+    val built =
+      try Right(ClientBuilder.newBuilder.register(JsonFeature).proxy("127.0.0.1", 47814).build())
+      catch case e: DeploymentException => Left(e)
+    built match
+      case Left(e) =>
+        println(s"a client with a proxy: not built: ${e.problems.mkString("; ")}")
+        Future.unit
+      case Right(c) =>
+        line("a call through the proxy")(c.target("http://service.invalid/service/echo").queryParam("a", 1).request().rx().get[Json])(e =>
+          s"the proxy was asked for ${pick(e, "proxied")}, host ${pick(e, "host")}")

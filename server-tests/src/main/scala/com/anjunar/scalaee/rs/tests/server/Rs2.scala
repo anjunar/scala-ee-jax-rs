@@ -144,8 +144,8 @@ class PointJson extends MessageBodyWriter[Point]:
       r.status = 200
       r.setEntity(s"audited: ${r.entity.getOrElse("")}")
 
-/** Bound: the body upper-cased, through a stream the filter sets. */
-@Provider @Shout class Upper extends ContainerRequestFilter:
+/** Bound: the body upper-cased, through a stream the filter sets; it reads the entity, so it says so (A-RS1). */
+@Provider @Shout @ReadsEntity class Upper extends ContainerRequestFilter:
   def filter(c: ContainerRequestContext): Unit =
     if c.hasEntity then
       val s = Streams.readText(c.entityStream, c.mediaType.orNull)

@@ -380,7 +380,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     if stage == Stage.PreMatch then
       val pre = d.providers.preMatching
       if pre.length > 0 then
-        if !bodyReady() then return
+        if d.providers.preMatchingRead && !bodyReady() then return
         if !filterRequest(pre, d.providers.preMatchingWaiting, preMatching = true) then return
       stage = Stage.Match
     if stage == Stage.Match then
@@ -392,10 +392,13 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     val p = plan.nn
     if stage == Stage.Filters then
       val filters = p.providers.requestFilters
-      if (filters.length > 0 || p.needsBody) && !bodyReady() then return
-      if filters.length > 0 && !filterRequest(filters, p.providers.waitingRequestFilters, preMatching = false) then return
+      if filters.length > 0 then
+        if p.providers.requestFiltersRead && !bodyReady() then return
+        if !filterRequest(filters, p.providers.waitingRequestFilters, preMatching = false) then return
       stage = Stage.Instance
     if stage == Stage.Instance then
+      // The body for the entity and form parameters: after the filters, unless one that reads it had it read (A-RS1).
+      if p.needsBody && !bodyReady() then return
       val l = d.factory.lease(p.method)
       if l != null then
         lease = l
@@ -451,8 +454,9 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     s.pending = f
     suspend(f)
 
-  /** Whether the body is in memory, read whole (7.3, 8.5): before the first filter, for the entity and for form
-    * parameters. Where it is still arriving, the call waits for it and this answers false.
+  /** Whether the body is in memory, read whole (7.3, 8.5): before the first filter where one reads it (`@ReadsEntity`),
+    * else after the filters, for the entity and for form parameters. Where it is still arriving, the call waits for it
+    * and this answers false.
     */
   private def bodyReady(): Boolean =
     if bodyState == 2 then true
@@ -499,9 +503,13 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
         answered = c.aborted
       while i < sync.length && answered == null do
         val s = sync(i)
-        if s != null then s.filter(c)
+        if s != null then
+          c.filter = s
+          s.filter(c)
         else
-          val w = waiting.nn(i).nn.filter(c).asInstanceOf[Future[Any]]
+          val a = waiting.nn(i).nn
+          c.filter = a
+          val w = a.filter(c).asInstanceOf[Future[Any]]
           if !w.isCompleted then
             waitAt(w, i)
             return false
@@ -509,7 +517,9 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
         requestChanged()
         answered = c.aborted
         i += 1
-    finally c.preMatching = false
+    finally
+      c.preMatching = false
+      c.filter = null
     if answered == null then true
     else
       c.aborted = null
@@ -648,6 +658,8 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     if stage == Stage.Responding then
       val filters = mp.responseFilters
       if filters.length > 0 && !filterResponse(filters, mp.waitingResponseFilters, o, mp) then return
+      val completions = mp.completions
+      if completions.length > 0 then beforeWrite(completions, o)
       stage = Stage.Writing
       if o.hasEntity then
         if !write(o, mp) then return
@@ -693,6 +705,17 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
         w.value.get.get
       i += 1
     true
+
+  /** The request completions' last look at the response before it is written (7.1, A-RS2); an exception is answered
+    * by [[failed]] as one of the method.
+    */
+  private def beforeWrite(completions: Array[RequestCompletion], o: Outgoing): Unit =
+    val c = requestContext
+    c.responding = true
+    var i = 0
+    while i < completions.length do
+      completions(i).beforeWrite(c, o)
+      i += 1
 
   /** 3.8 over the writers (7.5), where neither the method nor its class names `@Produces`: the producible types are
     * those of the writers of the entity's type, the wildcard type where it has none; combined with `Accept` in 3.8's order, the
@@ -818,7 +841,8 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
   /** 7.6: a `WebApplicationException` whose response has an entity is answered with it; one without, and any other
     * exception, by the mapper of the nearest class; one of the runtime's own without a mapper with its message as a
     * `text/plain` body (C76); a `WebApplicationException` without a mapper with its response; anything else goes to the
-    * floor's report and is a 500 without an entity. The response passes the response filters and the writers once; an
+    * floor's report and is a 500 without an entity. The response passes the response filters, the request completions
+    * and the writers once, an unmapped exception's 500 too, so that work a filter began always ends (A-RS2); an
     * exception there, or of a mapper, is a 500 without an entity and is not mapped again. After the response was
     * committed, the floor ends it unfinished (8.5).
     */
@@ -841,9 +865,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
       answering = true
       try
         val r = answer(e)
-        if r == null then
-          bare(500)
-          complete()
+        if r == null then finish(Outgoing(500), true)
         else finish(outgoing(r.nn, Nil), true)
       catch
         case NonFatal(again) =>
@@ -853,12 +875,10 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
           else if floor != null then exchange.response.abort(again)
           complete()
 
-  /** The exception no mapper answered, kept for an `AsyncResponse`'s completion callbacks (7.5); a call without one
-    * keeps nothing.
+  /** The exception no mapper answered, or that ended the response, kept for an `AsyncResponse`'s completion callbacks
+    * (7.5) and the request completions (A-RS2).
     */
-  private def unmappedBy(e: Throwable): Unit =
-    val s = waitState
-    if s != null then s.unmapped = e
+  private def unmappedBy(e: Throwable): Unit = state.unmapped = e
 
   private def answer(e: Throwable): Response | Null =
     val providers = dispatcher.providers
@@ -885,7 +905,9 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
 
   private def bare(status: Int): Unit = send(status, Nil, Call.NoBody)
 
-  /** Stage 11: the instance is released, after the response; the completion callbacks of an `AsyncResponse` run. */
+  /** Stage 11: the instance is released, after the response; the completion callbacks of an `AsyncResponse` run, then
+    * the request completions (A-RS2), of the method where one was matched, else the global ones.
+    */
   private def complete(): Unit =
     stage = Stage.Done
     val l = lease
@@ -897,6 +919,16 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     if s != null then
       val a = s.async
       if a != null then a.complete(s.unmapped, e => exchange.report(e))
+    val p           = plan
+    val completions = (if p == null then dispatcher.providers.global else p.providers).completions
+    if completions.length > 0 then
+      val failure = if s == null then None else Option(s.unmapped)
+      val c       = requestContext
+      var i       = 0
+      while i < completions.length do
+        try completions(i).afterCompletion(c, failure)
+        catch case NonFatal(e) => exchange.report(e)
+        i += 1
 
   /** An exception of the runtime's own for a parameter or a header, with its message as the body. */
   def own(status: Int, message: String): WebApplicationException =
@@ -960,7 +992,17 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     stream = s
     streamReplaced = true
 
-  def hasEntity: Boolean = if stream != null then stream.nn.available() > 0 else body.length > 0
+  /** Whether the body is in memory, or a filter set a stream of its own (7.4). */
+  def entityAvailable: Boolean = bodyState == 2 || streamReplaced
+
+  /** Whether the request filters run, before or after matching (7.1). */
+  def filtering: Boolean = stage == Stage.PreMatch || stage == Stage.Filters
+
+  /** Before the body is read, whether the request announces one (A-RS1). */
+  def hasEntity: Boolean =
+    if stream != null then stream.nn.available() > 0
+    else if bodyState != 2 then exchange.body.present
+    else body.length > 0
 
   /** The body's bytes for form parameters: those of a stream a filter set, read once. */
   private def formBody: Array[Byte] =

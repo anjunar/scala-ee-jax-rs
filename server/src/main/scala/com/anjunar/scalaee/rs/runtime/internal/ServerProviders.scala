@@ -16,13 +16,13 @@ import com.anjunar.scalaee.rs.ext.*
 // the synchronous one and the one that waits, the other null at that place (C37). A request asks no map and tests no
 // provider's type.
 
-/** A filter or an interceptor as deployment holds it: its priority, its place among the registrations, and the
-  * annotation classes that bind it by name (none: it is global).
+/** A filter or an interceptor as deployment holds it: its priority, its place among the registrations, the annotation
+  * classes that bind it by name (none: it is global), and whether its class carries `@ReadsEntity` (7.4, A-RS1).
   */
-final class ProviderMember(val instance: AnyRef, val priority: Int, val index: Int, val name: String, val bindings: Set[String])
+final class ProviderMember(val instance: AnyRef, val priority: Int, val index: Int, val name: String, val bindings: Set[String], val readsEntity: Boolean = false)
 
 /** The filters and interceptors of one resource method, or of a response without one, each in the order it runs (7.4):
-  * request filters and interceptors by ascending priority, response filters by descending. A filter is at its place in
+  * request filters and interceptors by ascending priority, response filters and request completions by descending. A filter is at its place in
   * the synchronous array or in the waiting one; the waiting array is null where no filter of the kind waits (8.2).
   */
 final class MethodProviders(
@@ -41,9 +41,16 @@ final class MethodProviders(
     /** The names of the reader interceptors, which a body reader that waits would make wait (8.2, C41). */
     val readerNames: Seq[String] = Nil,
     /** Where a synchronous writer interceptor comes before one that waits, what says so; null where none does (8.2). */
-    val writerBlocks: String | Null = null
+    val writerBlocks: String | Null = null,
+    /** Whether a request filter reads the entity (`@ReadsEntity`): then the body is read before the filters (7.4). */
+    val requestFiltersRead: Boolean = false,
+    /** The request completions, by descending priority (7.1, A-RS2). */
+    val completions: Array[RequestCompletion] = MethodProviders.NoCompletions
 ):
-  def isEmpty: Boolean = requestFilters.isEmpty && responseFilters.isEmpty && readerInterceptors.isEmpty && writing.isEmpty
+  def isEmpty: Boolean = requestFilters.isEmpty && responseFilters.isEmpty && readerInterceptors.isEmpty && writing.isEmpty && completions.isEmpty
+
+object MethodProviders:
+  val NoCompletions: Array[RequestCompletion] = new Array[RequestCompletion](0)
 
 /** A deployment's providers by kind. */
 final class ServerProviders(
@@ -54,10 +61,13 @@ final class ServerProviders(
     val preMatchingWaiting: Array[AsyncContainerRequestFilter | Null] | Null,
     /** The names of those that wait, for the report. */
     val preMatchingWaits: Seq[String],
+    /** Whether one of them reads the entity (`@ReadsEntity`): then the body is read before them (7.4). */
+    val preMatchingRead: Boolean,
     requestFilters: Vector[ProviderMember],
     responseFilters: Vector[ProviderMember],
     readerInterceptors: Vector[ProviderMember],
     writerInterceptors: Vector[ProviderMember],
+    completions: Vector[ProviderMember],
     /** Ordered so that the first whose class is that of the exception or one of its superclasses is the nearest (7.6). */
     val mappers: Array[ExceptionMapper[?]],
     val dynamicFeatures: Vector[DynamicFeature],
@@ -77,7 +87,7 @@ final class ServerProviders(
 
   /** The bound members that nothing binds (Spec 6.5.2), as warnings for the report. */
   def unbound: Seq[String] =
-    (requestFilters ++ responseFilters ++ readerInterceptors ++ writerInterceptors).filter(m => m.bindings.nonEmpty && !used(m)).distinctBy(_.index).map { m =>
+    (requestFilters ++ responseFilters ++ readerInterceptors ++ writerInterceptors ++ completions).filter(m => m.bindings.nonEmpty && !used(m)).distinctBy(_.index).map { m =>
       s"${m.name}: bound by ${m.bindings.map(simple).mkString(", ")}, which no resource method and no Application carries; it never runs"
     }
 
@@ -99,8 +109,13 @@ final class ServerProviders(
     val resp = pick(responseFilters, ServerProviders.ResponseFilter).sortBy(m => (-m.priority, m.index))
     val rd   = pick(readerInterceptors, ServerProviders.ReaderInterceptor).sortBy(m => (m.priority, m.index))
     val wr   = pick(writerInterceptors, ServerProviders.WriterInterceptor).sortBy(m => (m.priority, m.index))
+    val done = pick(completions, ServerProviders.Completion).sortBy(m => (-m.priority, m.index))
     def names(what: String, ms: Vector[ProviderMember]): Seq[String] =
-      if ms.isEmpty then Nil else Seq(s"$what ${ms.map(m => s"${m.name} (${m.priority}${if ServerProviders.waits(m.instance) then ", waits" else ""})").mkString(", ")}")
+      if ms.isEmpty then Nil
+      else
+        def marks(m: ProviderMember): String =
+          (if ServerProviders.waits(m.instance) then ", waits" else "") + (if m.readsEntity then ", reads the entity" else "")
+        Seq(s"$what ${ms.map(m => s"${m.name} (${m.priority}${marks(m)})").mkString(", ")}")
     val (reqSync, reqWaiting)   = ServerProviders.requestForms(req.map(_.instance))
     val (respSync, respWaiting) = ServerProviders.responseForms(resp.map(_.instance))
     def waiting(ms: Vector[ProviderMember]): Seq[String] = ms.filter(m => ServerProviders.waits(m.instance)).map(_.name)
@@ -116,12 +131,14 @@ final class ServerProviders(
       respWaiting,
       rd.map(_.instance.asInstanceOf[ReaderInterceptor]).toArray,
       if wr.isEmpty then WriterChain.NoMembers else WriterChain.members(wr.map(_.instance)),
-      names("request filters", req) ++ names("response filters", resp) ++ names("reader interceptors", rd) ++ names("writer interceptors", wr),
+      names("request filters", req) ++ names("response filters", resp) ++ names("reader interceptors", rd) ++ names("writer interceptors", wr) ++ names("completions", done),
       waiting(req),
       waiting(resp),
       waiting(wr),
       rd.map(_.name),
-      blocks
+      blocks,
+      req.exists(_.readsEntity),
+      if done.isEmpty then MethodProviders.NoCompletions else done.map(_.instance.asInstanceOf[RequestCompletion]).toArray
     )
 
   /** The mapper of the nearest class (7.6); null where none maps the exception. */
@@ -138,6 +155,7 @@ object ServerProviders:
   final val ResponseFilter    = 1
   final val ReaderInterceptor = 2
   final val WriterInterceptor = 3
+  final val Completion        = 4
 
   /** The places of what dynamic features register: after every registration, each feature's after the one before. */
   final val DynamicStart = 1000000
@@ -164,6 +182,9 @@ object ServerProviders:
     component match
       case _: WriterInterceptor | _: AsyncWriterInterceptor => out += WriterInterceptor
       case _                                                =>
+    component match
+      case _: RequestCompletion => out += Completion
+      case _                    =>
     out.toSeq
 
   /** Whether a filter or interceptor is one that waits (8.2); a provider of both forms of a kind is taken as the one
@@ -241,6 +262,7 @@ final class DynamicFeatureContext(
       else
         val d = registry.forClass(component.getClass).orNull.asInstanceOf[ClassDescriptor[?] | Null]
         val p = if priority >= 0 then priority else EntityProviders.priorityOf(component, registry)
-        val m = new ProviderMember(component, p, start + seen.size, if d == null then component.getClass.getSimpleName.stripSuffix("$") else d.name, Set.empty)
+        val name = if d == null then component.getClass.getSimpleName.stripSuffix("$") else d.name
+        val m    = new ProviderMember(component, p, start + seen.size, name, Set.empty, d != null && d.isAnnotated[ReadsEntity])
         ks.foreach(k => registered += k -> m)
     this

@@ -53,7 +53,8 @@ final class Plans(
     val mp        = providersOf(rm, info)
     val binders   = rm.parameters.map(binder).toArray
     val ctor      = rc.constructorParameters.map(binder).toArray
-    val streams   = blocking && rm.parameters.exists(streamed)
+    // A filter that reads the entity has the body read whole before it (A-RS1): then the stream reads memory.
+    val streams   = blocking && rm.parameters.exists(streamed) && !mp.requestFiltersRead && !providers.preMatchingRead
     val needsBody = rm.parameters.exists(p => readsBody(p) && !(streams && streamed(p)))
     val later     = rm.result.isInstanceOf[ResultKind.Later]
     val suspends  = rm.parameters.exists(_.source == ParameterSource.Suspended)
@@ -69,7 +70,7 @@ final class Plans(
         problem(s"${rm.name}: the reader interceptor${if n.size > 1 then "s" else ""} ${n.mkString(", ")} come${if n.size == 1 then "s" else ""} before a body reader of ${e.tpe.show} that waits; ${if n.size == 1 then "it" else "each"} would have to wait inside ${if n.size == 1 then "its" else "their"} proceed(), and this platform cannot block (8.2, C41)", rm)
     val waitingParameters = rm.parameters.zip(binders).collect { case (p, b) if b.waits => p.name }
     val waits =
-      (if needsBody || mp.requestFilters.nonEmpty then Seq("the body") else Nil) ++
+      (if needsBody || mp.requestFiltersRead then Seq("the body") else Nil) ++
         (if providers.preMatchingWaits.nonEmpty then Seq(s"pre-matching filters (${providers.preMatchingWaits.mkString(", ")})") else Nil) ++
         (if mp.requestWaits.nonEmpty then Seq(s"request filters (${mp.requestWaits.mkString(", ")})") else Nil) ++
         (if waitingParameters.nonEmpty then Seq(s"parameters (${waitingParameters.mkString(", ")})") else Nil) ++

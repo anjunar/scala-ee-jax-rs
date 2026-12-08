@@ -1,0 +1,58 @@
+K1 GET /api/posts/1 -> 200 'First post'
+  log: request filter RequestLog#1: posts/1, X-Request K1, secure false
+  log: BlogPosts#1 created with Clock#1
+  log: Work of K1 made
+  log: read(1) on BlogPosts#1, tick 1, work of K1
+  log: response filter: 200 for posts/1, BlogPosts.read
+  log: BlogPosts#1 destroyed
+  log: Clock#1 destroyed
+  log: Work of K1 destroyed
+K2 GET /api/posts/9 -> 404 'no post 9'
+  log: request filter RequestLog#1: posts/9, X-Request K2, secure false
+  log: BlogPosts#2 created with Clock#2
+  log: Work of K2 made
+  log: read(9) on BlogPosts#2, tick 1, work of K2
+  log: mapper: no post 9 at posts/9
+  log: response filter: 404 for posts/9, BlogPosts.read
+  log: BlogPosts#2 destroyed
+  log: Clock#2 destroyed
+  log: Work of K2 destroyed
+K3 PUT /api/posts/2?title=Kit -> 200 'post 2 is called Kit'
+  log: request filter RequestLog#1: posts/2, X-Request K3, secure false
+  log: BlogPosts#3 created with Clock#3
+  log: Work of K3 made
+  log: interceptor: rename(2, Kit), work of K3
+  log: rename(2, Kit) on BlogPosts#3
+  log: response filter: 200 for posts/2, BlogPosts.rename
+  log: BlogPosts#3 destroyed
+  log: Clock#3 destroyed
+  log: Work of K3 destroyed
+B GET /api/posts/slow -> still waiting
+  log: request filter RequestLog#1: posts/slow, X-Request B, secure false
+  log: BlogPosts#4 created with Clock#4
+  log: Work of B made
+  log: slow() of B waits for the gate
+A POST /api/posts/gate -> 200 'opened'
+  log: request filter RequestLog#1: posts/gate, X-Request A, secure false
+  log: BlogPosts#5 created with Clock#5
+  log: Work of A made
+  log: open() of A opens the gate
+  log: response filter: 200 for posts/gate, BlogPosts.open
+  log: BlogPosts#5 destroyed
+  log: Clock#5 destroyed
+  log: Work of A destroyed
+  log: response filter: 200 for posts/slow, BlogPosts.slow
+  log: BlogPosts#4 destroyed
+  log: Clock#4 destroyed
+  log: Work of B destroyed
+B -> 200 'opened by A; the callback saw the work of B'
+K4 through the kit's client: 'Kit'
+  log: request filter RequestLog#1: posts/2, X-Request K4, secure false
+  log: BlogPosts#6 created with Clock#6
+  log: Work of K4 made
+  log: read(2) on BlogPosts#6, tick 1, work of K4
+  log: response filter: 200 for posts/2, BlogPosts.read
+  log: BlogPosts#6 destroyed
+  log: Clock#6 destroyed
+  log: Work of K4 destroyed
+reports: 0

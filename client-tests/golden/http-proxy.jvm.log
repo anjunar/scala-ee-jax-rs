@@ -1,0 +1,2 @@
+[per-platform]
+a call through the proxy: the proxy was asked for http://service.invalid/service/echo?a=1, host service.invalid

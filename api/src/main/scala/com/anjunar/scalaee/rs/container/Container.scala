@@ -17,6 +17,14 @@ import com.anjunar.scalaee.rs.core.*
   */
 @reflect final class PreMatching extends StaticAnnotation
 
+/** On a request filter's class: it reads the request's entity stream, so the body is read whole before it runs (7.4,
+  * 8.5). Request filters without it run before the body is read, so that a filter may refuse a request without waiting
+  * for its body and an `InputStream` entity still reads as the client sends behind it; such a filter may replace the
+  * entity stream but not read it. One filter of a resource method that reads makes the body be read before all of the
+  * method's filters, one `@PreMatching` filter before all of those. Since 1.1.
+  */
+@reflect final class ReadsEntity extends StaticAnnotation
+
 /** The request as a request filter sees it (Spec 6.2). */
 trait ContainerRequestContext:
   def property(name: String): Option[Any]
@@ -53,9 +61,20 @@ trait ContainerRequestContext:
   def acceptableLanguages: Seq[LanguageTag]
   def cookies: Map[String, Cookie]
 
+  /** The matched resource method; `None` before matching, in a `@PreMatching` filter. A request filter learns through
+    * it the method it runs for without a `@Context` member (10.4), for example to choose how a unit of work begins.
+    * Since 1.1 (A-RS2).
+    */
+  def resourceInfo: Option[ResourceInfo] = None
+
+  /** Whether the request has a body: before it is read, whether the request announces one (`Content-Length` above 0 or
+    * a chunked transfer).
+    */
   def hasEntity: Boolean
 
-  /** The body, a stream over memory (8.5); a filter may replace it for the reader. */
+  /** The body, a stream over memory (8.5); a filter may replace it for the reader. A request filter reads it only where
+    * its class carries [[ReadsEntity]]; any other's read is an `IllegalStateException`.
+    */
   def entityStream: InputStream
   def entityStream_=(stream: InputStream): Unit
 
@@ -110,6 +129,25 @@ trait ContainerRequestFilter:
 /** After the resource method, by descending priority (7.4). */
 trait ContainerResponseFilter:
   def filter(requestContext: ContainerRequestContext, responseContext: ContainerResponseContext): Unit
+
+/** The end of a request's response (7.1, stages 9 and 11), for work that spans the request, such as a unit of work
+  * that commits before the body is written and closes after it. A provider of it is global, or bound to resource
+  * methods by name like a filter (7.4); a response without a resource method gets the global ones. Several run by
+  * descending priority, as response filters do. Since 1.1 (A-RS2).
+  */
+trait RequestCompletion:
+  /** After the response filters, before the status and the headers are sent: the last moment the response may change.
+    * Called for each response about to be written, with an entity or without, a `HEAD`'s too. An exception is answered
+    * as one of the resource method (7.6): its response passes the response filters and this stage again, and an
+    * exception then is a 500 without an entity.
+    */
+  def beforeWrite(requestContext: ContainerRequestContext, responseContext: ContainerResponseContext): Unit = ()
+
+  /** After the response was sent, or ended where writing it failed or the client went away (stage 11): once per
+    * request, with the exception that no mapper answered or that ended the response, or `None`. An exception goes to
+    * the floor's report, and the others still run.
+    */
+  def afterCompletion(requestContext: ContainerRequestContext, failure: Option[Throwable]): Unit = ()
 
 /** Registers providers for the resource methods it chooses, once per method at deployment (7.4). */
 trait DynamicFeature:

@@ -1,0 +1,4 @@
+[per-platform]
+the client's connect time-out: 300 ms
+the server takes 1 s for its answer: CallTimeoutException: no connection within 300 ms
+the server answers at once: slow

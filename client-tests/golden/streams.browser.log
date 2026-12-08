@@ -1,0 +1,6 @@
+[per-platform]
+the engine fetch streams: false
+post an InputStream: the server saw content-length 15, transfer-encoding -, body a streamed body
+get[InputStream], three parts 500 ms apart: given before the body was whole false; read: part 1 / part 2 / part 3 / 
+a proxy's Future[InputStream]: part 1 / part 2 / 
+get[InputStream] with a limit of 10 bytes, 14 come: ProcessingException: the response's body passes the limit of 10 bytes

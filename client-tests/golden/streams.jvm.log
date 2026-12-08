@@ -1,0 +1,6 @@
+[per-platform]
+the engine jdk streams: true
+post an InputStream: the server saw content-length -, transfer-encoding chunked, body a streamed body
+get[InputStream], three parts 500 ms apart: given before the body was whole true; read: part 1 / part 2 / part 3 / 
+a proxy's Future[InputStream]: part 1 / part 2 / 
+get[InputStream] with a limit of 10 bytes, 14 come: TooLarge: the response's body passes the limit of 10 bytes

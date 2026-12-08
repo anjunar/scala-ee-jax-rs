@@ -15,6 +15,8 @@ import com.anjunar.scalaee.rs.runtime.spi.ExchangeKey
 import com.anjunar.scalaee.rs.tests.server.problems as bad
 import com.anjunar.scalaee.rs.tests.server.rs2
 import com.anjunar.scalaee.rs.tests.server.rs3
+import com.anjunar.scalaee.rs.tests.server.rs11
+import com.anjunar.scalaee.rs.time.JavaTimeParameters
 
 /** The server's conformance program (docs/ARCHITECTURE.md 18.3): resources, parameters, results and deployment on the
   * seam's in-memory floor, and experiment 5's corpus through matching. One section per scenario, compared with
@@ -65,7 +67,10 @@ object Main:
     "async-deployment"       -> asyncDeployment,
     "interleaving"           -> interleaving,
     "rs6-readers"            -> readers,
-    "rs6-hardening"          -> hardening
+    "rs6-hardening"          -> hardening,
+    "filters-body"           -> filtersBody,
+    "completion"             -> completion,
+    "parameters-java"        -> javaParameters
   )
 
   def conformance(): Unit =
@@ -326,6 +331,8 @@ object Main:
       "a member with a parameter annotation"                -> (_.resources(d[bad.MemberBinding])),
       "@Context on a field"                                 -> (_.resources(d[bad.ContextField])),
       "@Context on a setter"                                -> (_.resources(d[bad.ContextSetter])),
+      "@Context on a provider's field"                      -> (_.providers(d[bad.ProviderContextField])),
+      "@Context on a provider's setter"                     -> (_.providers(d[bad.ProviderContextSetter])),
       "a val with a parameter annotation in a bean"         -> (_.resources(d[bad.ValInBean])),
       "a sub-resource locator"                              -> (_.resources(d[bad.Locator])),
       "two HTTP methods"                                    -> (_.resources(d[bad.TwoHttpMethods])),
@@ -753,6 +760,89 @@ object Main:
       println(s"  the floor blocked ${f.blocks - blocks} time(s)")
     upload(f, "an upload read as the client sends: each read waits, and the floor runs the queued turns meanwhile")
     upload(waitingFloor(false, d[rs3.StreamResource])(), "the same where nothing blocks: the body is read whole first")
+
+  /** A-RS1 (Q-AS10): request filters run before the body is read unless one of them carries `@ReadsEntity`. A filter
+    * refuses without the body; an upload behind filters reads as the client sends; a filter that reads without saying
+    * so is told so; one that replaces the body need not read it.
+    */
+  private def filtersBody(): Unit =
+    rs3.Gates.reset()
+    def app(blocking: Boolean) =
+      RestApplication.builder
+        .resources(d[rs11.UploadResource])
+        .providers(d[rs11.Note], d[rs11.Guard], d[rs11.Peek], d[rs11.Count], d[rs11.Replace])
+        .blocking(blocking)
+        .build()
+    val a = app(true)
+    println("# the report: the body is waited for where a filter reads it or the method's entity needs it whole")
+    a.report.linesIterator.filter(l => l.contains("POST /") || l.contains("request filters") || l.contains("body:") || l.contains("waits:")).foreach(println)
+    val f = new InMemoryFloor(a, canBlock = true)
+    def upload(f: InMemoryFloor, path: String, label: String, headers: (String, String)*): Unit =
+      val body = new MemoryBody
+      val u    = f.startStreaming(MemoryRequest("POST", path, (("Content-Type" -> "application/octet-stream") +: headers)*), body)
+      f.later(() => body.write("first"))
+      f.later(() => body.write("second"))
+      f.later(() => body.end())
+      val blocks = f.blocks
+      step(f, label)(())
+      answers("upload" -> u)
+      println(s"  the floor blocked ${f.blocks - blocks} time(s)")
+    upload(f, "/rs11/upload", "an upload behind a filter before matching and a bound one, neither reads: read as the client sends", "X-Key" -> "k")
+    upload(f, "/rs11/upload", "the same without a key: the bound filter answers before the body is read")
+    upload(f, "/rs11/upload/counted", "a filter with @ReadsEntity: the body is read whole before the method's filters", "X-Key" -> "k")
+    upload(new InMemoryFloor(app(false), canBlock = false), "/rs11/upload", "where nothing blocks: the body is read whole after the filters", "X-Key" -> "k")
+    println("# a String entity: read after the filters, not at all where one answers")
+    sendTraced(f, MemoryRequest.withBody("POST", "/rs11/upload/text", "hello", "Content-Type" -> "text/plain", "X-Key" -> "k"))
+    sendTraced(f, MemoryRequest.withBody("POST", "/rs11/upload/text", "hello", "Content-Type" -> "text/plain"))
+    println("# a filter that reads the body without @ReadsEntity, and one that replaces it without reading")
+    sendTraced(f, MemoryRequest.withBody("POST", "/rs11/upload/peeked", "hello", "Content-Type" -> "text/plain"))
+    sendTraced(f, MemoryRequest.withBody("POST", "/rs11/upload/replaced", "hello", "Content-Type" -> "text/plain"))
+
+  /** A-RS2: what a unit of work needs of the stages (Scala EE ORM's docs/uow/design.md 5). */
+  private def completion(): Unit =
+    rs3.Trace.clear()
+    val app = RestApplication.builder
+      .resources(d[rs11.WorkResource])
+      .providers(d[rs11.CommitFailedMapper], d[rs11.Work], d[rs11.Seen], d[rs11.Audit], d[rs11.Early])
+      .build()
+    println("# the report: the completions of each method, global or bound by name")
+    app.report.linesIterator.filter(l => l.contains(" /rs11") || l.contains("completions")).foreach(println)
+    val f = new InMemoryFloor(app)
+    def short(request: MemoryRequest): Unit =
+      val r = f.call(request)
+      val headers = r.headers.map((n, v) => s" $n=$v").mkString
+      println(s"${describe(request)} -> ${r.status}$headers | ${r.body.length} bytes")
+      traced()
+      reports(f)
+    println("# a read of 10000 bytes: before the write, before the response is committed; the end after it")
+    short(get("/rs11/work"))
+    println("# HEAD and a 204 reach both stages too")
+    short(MemoryRequest("HEAD", "/rs11/work"))
+    sendTraced(f, MemoryRequest("DELETE", "/rs11/work"))
+    println("# a write commits before the body; a method bound by name has its own completion")
+    sendTraced(f, MemoryRequest("POST", "/rs11/work"))
+    println("# a commit that fails before the body: its mapped answer replaces the response, and passes the stages again")
+    sendTraced(f, MemoryRequest("POST", "/rs11/work", "X-Commit" -> "fails"))
+    println("# a commit that fails with an exception no mapper answers: a 500 through the response filters, the end with it")
+    sendTraced(f, MemoryRequest("POST", "/rs11/work", "X-Commit" -> "lost"))
+    println("# an exception of the method that no mapper answers")
+    sendTraced(f, get("/rs11/work/throws"))
+    println("# no resource method: the global stages, and no method in the filters")
+    sendTraced(f, get("/rs11/nothing"))
+
+  /** A-RS4: java.util.Optional, java.util.List and java.util.Set built in, the java.time types through
+    * scala-ee-jax-rs-time's converters.
+    */
+  private def javaParameters(): Unit =
+    val app = RestApplication.builder.resources(d[rs11.JavaParamsResource]).register(JavaTimeParameters).build()
+    app.report.linesIterator.filter(_.contains("parameters:")).foreach(println)
+    val f = new InMemoryFloor(app)
+    send(f, get("/rs11/params/day/2026-12-08?at=14:30&tag=a&tag=b&n=3&n=1&n=3&limit=5&since=2026-12-08T13:45:19Z", "X-Within" -> "PT90M"))
+    send(f, get("/rs11/params/day/2026-12-08"))
+    send(f, get("/rs11/params/day/2026-13-40"))
+    send(f, get("/rs11/params/day/2026-12-08?at=25:00"))
+    send(f, get("/rs11/params/day/2026-12-08?limit=many"))
+    send(f, get("/rs11/params/day/2026-12-08", "X-Within" -> "soon"))
 
   private def asyncDeployment(): Unit =
     val app = RestApplication.builder

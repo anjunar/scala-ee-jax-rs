@@ -1,5 +1,6 @@
 package com.anjunar.scalaee.rs.client.engine
 
+import scala.collection.mutable
 import scala.concurrent.{ExecutionContext, Future, Promise}
 import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
@@ -20,7 +21,11 @@ trait DirectStyle:
   /** Suspends the calling turn until `promise` settles. Throws what the promise rejects with. */
   def await[T](promise: js.Promise[T]): T
 
-/** The engine on the global `fetch`, looked up at every call (11.4): browsers and Node.js. */
+/** The engine on the global `fetch`, looked up at every call (11.4): browsers and Node.js. Since 1.1 (A-RS3): the
+  * client's connect time-out bounds the time until the response's headers arrive, since `fetch` has no stage of its own
+  * for the connection; a limit on the body is checked against `Content-Length` and while the body arrives. It takes no
+  * proxy and streams nothing: a body is whole in memory.
+  */
 final class FetchEngine extends ClientEngine:
   val name: String            = "fetch"
   def canBlock: Boolean       = FetchEngine.direct != null
@@ -32,11 +37,22 @@ final class FetchEngine extends ClientEngine:
     else d.await(future.toJSPromise(using ExecutionContext.parasitic))
 
   def send(request: EngineRequest): EngineCall =
-    val promise                  = Promise[EngineResponse]()
-    val controller               = js.Dynamic.newInstance(js.Dynamic.global.AbortController)()
-    var reason                   = "network"
-    var timer: js.Dynamic | Null = null
-    def clear(): Unit            = if timer != null then js.Dynamic.global.clearTimeout(timer.nn)
+    val promise                    = Promise[EngineResponse]()
+    val controller                 = js.Dynamic.newInstance(js.Dynamic.global.AbortController)()
+    var reason                     = "network"
+    var timer: js.Dynamic | Null   = null
+    var connect: js.Dynamic | Null = null
+    def clearConnect(): Unit =
+      if connect != null then js.Dynamic.global.clearTimeout(connect.nn)
+      connect = null
+    def clear(): Unit =
+      clearConnect()
+      if timer != null then js.Dynamic.global.clearTimeout(timer.nn)
+    def tooLarge(): Unit =
+      clear()
+      reason = "too-large"
+      promise.tryFailure(new EngineFailure("too-large", s"the response's body passes the limit of ${request.maxResponseBytes} bytes"))
+      controller.abort()
     val rejected: js.Function1[Any, Unit] = e =>
       clear()
       promise.tryFailure(new EngineFailure(reason, String.valueOf(e)))
@@ -48,17 +64,54 @@ final class FetchEngine extends ClientEngine:
       request.body.foreach(b => init.body = byteArray2Int8Array(b))
       if request.readTimeoutMillis > 0 then
         timer = js.Dynamic.global.setTimeout((() => { reason = "timeout"; controller.abort(); () }): js.Function0[Unit], request.readTimeoutMillis.toDouble)
+      if request.connectTimeoutMillis > 0 then
+        connect = js.Dynamic.global.setTimeout((() => { reason = "connect-timeout"; controller.abort(); () }): js.Function0[Unit], request.connectTimeoutMillis.toDouble)
+      val limit = request.maxResponseBytes
       val received: js.Function1[js.Dynamic, Unit] = response =>
-        val bytes: js.Function1[ArrayBuffer, Unit] = buffer =>
+        clearConnect()
+        def deliver(body: Array[Byte]): Unit =
           clear()
-          val body                                     = int8Array2ByteArray(new Int8Array(buffer))
           val seen                                     = Vector.newBuilder[(String, String)]
           val each: js.Function2[String, String, Unit] = (value, name) => seen += name.toLowerCase -> value
           response.headers.forEach(each)
           promise.trySuccess(new EngineResponse(response.status.asInstanceOf[Int], seen.result().sortBy(_._1), body, response.url.asInstanceOf[String]))
           ()
-        // Dynamic calls: Reflection's TASTy inspector cannot read a call of js.Promise#then (RS0 F-RS0-10, R111).
-        response.arrayBuffer().`then`(bytes, rejected)
+        val declared = (response.headers.get("content-length"): Any) match
+          case s: String => s.trim.toLongOption.getOrElse(-1L)
+          case _         => -1L
+        if limit > 0 && declared > limit then tooLarge()
+        else if limit > 0 && !js.isUndefined(response.body) && response.body != null then
+          // The body piece by piece, so that one past the limit is cut where it passes it.
+          val reader = response.body.getReader()
+          val parts  = mutable.ArrayBuffer.empty[Array[Byte]]
+          var total  = 0L
+          def next(): Unit =
+            val chunk: js.Function1[js.Dynamic, Unit] = r =>
+              if r.done.asInstanceOf[Boolean] then
+                val all = new Array[Byte](total.toInt)
+                var at  = 0
+                parts.foreach { p =>
+                  System.arraycopy(p, 0, all, at, p.length)
+                  at += p.length
+                }
+                deliver(all)
+              else
+                val v     = r.value
+                val bytes = int8Array2ByteArray(new Int8Array(v.buffer.asInstanceOf[ArrayBuffer], v.byteOffset.asInstanceOf[Int], v.byteLength.asInstanceOf[Int]))
+                total += bytes.length
+                if total > limit then tooLarge()
+                else
+                  parts += bytes
+                  next()
+              ()
+            reader.read().`then`(chunk, rejected)
+            ()
+          next()
+        else
+          val bytes: js.Function1[ArrayBuffer, Unit] = buffer =>
+            deliver(int8Array2ByteArray(new Int8Array(buffer)))
+          // Dynamic calls: Reflection's TASTy inspector cannot read a call of js.Promise#then (RS0 F-RS0-10, R111).
+          response.arrayBuffer().`then`(bytes, rejected)
         ()
       js.Dynamic.global.fetch(request.uri, init).`then`(received, rejected)
     catch

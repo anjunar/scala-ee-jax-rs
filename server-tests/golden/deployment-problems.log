@@ -29,13 +29,17 @@
 # a generic resource method
   Generic.get: a generic resource method [class Generic, method get]
 # a provider that implements no provider trait
-  NoProviderTrait: a provider that implements no provider trait the runtime uses (MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator, ParameterBinder, ParameterValidator and the counterparts that wait) [class NoProviderTrait]
+  NoProviderTrait: a provider that implements no provider trait the runtime uses (MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, RequestCompletion, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator, ParameterBinder, ParameterValidator and the counterparts that wait) [class NoProviderTrait]
 # a member with a parameter annotation
   MemberBinding: the member 'q' carries @QueryParam; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4) [class MemberBinding]
 # @Context on a field
   ContextField: the member 'info' carries @Context; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4) [class ContextField]
 # @Context on a setter
   ContextSetter.setInfo: a method without an HTTP method carries @Context; a resource class gets its values through parameters, and what CDI injects through its constructor (10.4) [class ContextSetter, method setInfo]
+# @Context on a provider's field
+  ProviderContextField: the member 'info' carries @Context; a provider is made once and nothing is injected into it: the request's context types come to it through the context its method is given, and what CDI makes through @Inject (10.4, 12.3) [class ProviderContextField]
+# @Context on a provider's setter
+  ProviderContextSetter: the method 'setInfo' carries @Context; a provider is made once and nothing is injected into it: the request's context types come to it through the context its method is given, and what CDI makes through @Inject (10.4, 12.3) [class ProviderContextSetter]
 # a val with a parameter annotation in a bean
   ValBean: the val 'b' carries a parameter annotation, and only a var or a constructor's parameter can take a value (7.2) [class ValInBean, method get]
 # a sub-resource locator

@@ -6,9 +6,9 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.annotation.Priority
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.{ApplicationPath, DeploymentException, Path}
-import com.anjunar.scalaee.rs.common.{Blocking, EntityProviders}
-import com.anjunar.scalaee.rs.container.{DynamicFeature, PreMatching}
-import com.anjunar.scalaee.rs.core.{Application, Configuration, Feature, FeatureContext}
+import com.anjunar.scalaee.rs.common.{Annotated, Blocking, EntityProviders}
+import com.anjunar.scalaee.rs.container.{DynamicFeature, PreMatching, ReadsEntity}
+import com.anjunar.scalaee.rs.core.{Application, Configuration, Context, Feature, FeatureContext}
 import com.anjunar.scalaee.rs.ext.*
 import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.internal.*
@@ -75,12 +75,31 @@ object RestApplication:
   /** The priority of a provider without `@Priority`: Jakarta's `Priorities.USER`. */
   final val DefaultPriority = 5000
 
-  /** The provider traits the server's runtime uses, for the problem of a provider that implements none. */
+  /** The provider traits the server's runtime used in 1.0, for the problem of a provider that implements none. A constant
+    * of the frozen API, kept as it was; since 1.1 the problem names `RequestCompletion` too.
+    */
   final val ProviderTraits =
     "MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator, ParameterBinder, ParameterValidator and the counterparts that wait"
 
+  /** The provider traits the runtime uses since 1.1, as the problem names them. */
+  private[runtime] val providerTraits: String =
+    ProviderTraits.replace("WriterInterceptor, ", "WriterInterceptor, RequestCompletion, ")
+
   /** The property that sets the threshold past which a response body is committed and streamed (8.5), in bytes. */
   final val ResponseBuffer = "com.anjunar.scalaee.rs.response.buffer"
+
+  /** A provider's members and methods that carry `@Context` (10.4, A-RS5): a provider is made once and nothing is
+    * injected into it, so such a member would stay empty. A member of its primary constructor is left to the check of
+    * the constructor without parameters.
+    */
+  private[runtime] def contextInjection(d: ClassDescriptor[?]): Seq[String] =
+    def context(as: Seq[Annotation]): Boolean = as.exists(_.instance.exists(_.isInstanceOf[Context]))
+    val members = d.properties.filter(p => p.constructorParameter.isEmpty && context(p.declaredAnnotations)).map(p => s"the member '${p.name}'")
+    val setters = d.methods.filter { m =>
+      val r = Annotated.read(m)
+      context(r.method) || r.parameters.exists(context)
+    }.map(m => s"the method '${m.name}'")
+    (members ++ setters).map(_ + " carries @Context; a provider is made once and nothing is injected into it: the request's context types come to it through the context its method is given, and what CDI makes through @Inject (10.4, 12.3)")
 
 /** 9.2. Discovery and lists may be combined; an `Application` whose `classes` is not empty replaces both (9.1). */
 final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
@@ -237,6 +256,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
           if known == null then instancesGiven += p
           val d    = if known != null then known else registry.forClass(p.getClass).orNull.asInstanceOf[ClassDescriptor[?] | Null]
           val name = if d == null then p.getClass.getSimpleName.stripSuffix("$") else d.name
+          if d != null then RestApplication.contextInjection(d).foreach(m => problem(s"$name: $m", d))
           p match
             case f: Feature =>
               val context = new DeployContext(new ConfigurationValue(appProps ++ props ++ featureProps, Nil, instancesGiven.toSeq, enabled.toSeq))
@@ -263,7 +283,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
       // 7.3, 7.4, 7.6: the providers by kind.
       val entityList  = mutable.ArrayBuffer.empty[(AnyRef, Int)]
       val preMatching = mutable.ArrayBuffer.empty[ProviderMember]
-      val byKind      = Array.fill(4)(mutable.ArrayBuffer.empty[ProviderMember])
+      val byKind      = Array.fill(5)(mutable.ArrayBuffer.empty[ProviderMember])
       val mapperList  = mutable.ArrayBuffer.empty[(ExceptionMapper[?], Int, Int)]
       val dynamic     = mutable.ArrayBuffer.empty[DynamicFeature]
       val converters  = mutable.ArrayBuffer.empty[ParamConverterProvider]
@@ -288,7 +308,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
           used = true
           val d   = f.descriptor
           val pre = d != null && d.isAnnotated[PreMatching]
-          val m   = new ProviderMember(p, f.priority, f.index, f.name, if d == null || pre then Set.empty else ServerProviders.bindingsOf(d.annotations))
+          val m   = new ProviderMember(p, f.priority, f.index, f.name, if d == null || pre then Set.empty else ServerProviders.bindingsOf(d.annotations), d != null && d.isAnnotated[ReadsEntity])
           for k <- kinds do if pre && k == ServerProviders.RequestFilter then preMatching += m else byKind(k) += m
         p match
           case m: ExceptionMapper[?] =>
@@ -315,7 +335,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
             checks += ((v, f.priority, f.index))
             used = true
           case _ =>
-        if !used then problem(s"${f.name}: a provider that implements no provider trait the runtime uses (${RestApplication.ProviderTraits})", f.descriptor)
+        if !used then problem(s"${f.name}: a provider that implements no provider trait the runtime uses (${RestApplication.providerTraits})", f.descriptor)
       val entities = EntityProviders(entityList.toSeq, registry, problem(_), waitingReaders = true)
       val preSorted                 = preMatching.sortBy(m => (m.priority, m.index)).toSeq
       val (preSync, preWaiting)     = ServerProviders.requestForms(preSorted.map(_.instance))
@@ -324,10 +344,12 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
         preSync,
         preWaiting,
         preSorted.filter(m => ServerProviders.waits(m.instance)).map(_.name),
+        preSorted.exists(_.readsEntity),
         byKind(ServerProviders.RequestFilter).toVector,
         byKind(ServerProviders.ResponseFilter).toVector,
         byKind(ServerProviders.ReaderInterceptor).toVector,
         byKind(ServerProviders.WriterInterceptor).toVector,
+        byKind(ServerProviders.Completion).toVector,
         ServerProviders.orderMappers(mapperList.toSeq),
         dynamic.toVector,
         if appDescriptor == null then Set.empty else ServerProviders.bindingsOf(appDescriptor.nn.annotations)

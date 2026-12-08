@@ -51,6 +51,8 @@
   | flush y: 200
 # y's flush fails
   1 turn
+  | flush y: 500
+  reported: IllegalStateException: the flush failed
   reported: IllegalStateException: the flush failed
   y -> 500 content-length=0
   turns: y 2

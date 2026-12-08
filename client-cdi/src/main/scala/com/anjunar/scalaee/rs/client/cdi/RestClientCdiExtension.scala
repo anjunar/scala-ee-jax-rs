@@ -44,7 +44,13 @@ final class RestClientCdiExtension extends Extension:
   @volatile private var skipped: Seq[String] = Nil
 
   def afterDiscovery(@Observes event: AfterBeanDiscovery): Unit =
-    event.addBean[Client]().types(Reflection.typeOf[Client]).scope[Singleton].produceWith[Client](i => RestClientCdiExtension.client(i))
+    // The client is closed with the container, and with it the engine it made itself (A-RS3).
+    event
+      .addBean[Client]()
+      .types(Reflection.typeOf[Client])
+      .scope[Singleton]
+      .produceWith[Client](i => RestClientCdiExtension.client(i))
+      .destroyWith((client, _) => client.close())
     for d <- RestClientCdiExtension.traits do
       event
         .addBean[Any]()
@@ -94,7 +100,8 @@ object RestClientCdiExtension:
     beans.select[ClientCustomizer].foreach(_.customize(builder))
     beans.select[ClientRequestFilter].foreach(f => builder.register(f))
     beans.select[ClientResponseFilter].foreach(f => builder.register(f))
-    builder.engine(new ContextEngine(builder.engineOrDefault)).build()
+    // Closing the client closes the wrapper and the platform's engine in it; an engine a customizer set is its owner's (A-RS3).
+    builder.build(new ContextEngine(builder.engineOrDefault))
 
   /** The engine of the client a validation bootstrap plans the traits with: it sends nothing. */
   private object NoEngine extends ClientEngine:
@@ -114,6 +121,9 @@ final class ContextEngine(val engine: ClientEngine) extends ClientEngine:
   def canBlock: Boolean              = engine.canBlock
   def forbidsHeaders: Boolean        = engine.forbidsHeaders
   def await[T](future: Future[T]): T = engine.await(future)
+  override def streams: Boolean      = engine.streams
+  override def proxies: Boolean      = engine.proxies
+  override def close(): Unit         = engine.close()
 
   def send(request: EngineRequest): EngineCall =
     val snapshot =

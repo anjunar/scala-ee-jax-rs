@@ -109,7 +109,7 @@ GET /api/streams/large: 200 content-type=text/plain;charset=UTF-8 transfer-encod
 HEAD /api/streams/large: 200 content-type=text/plain;charset=UTF-8 x-content-type-options=nosniff
   no body
   bytes after the response: 0
-GET /api/streams/fails-early: 500 content-length=0
+GET /api/streams/fails-early: 500 content-length=0 x-content-type-options=nosniff
   no body
 GET /api/streams/fails-late: 200 content-type=text/plain;charset=UTF-8 transfer-encoding=chunked x-content-type-options=nosniff
   body 114688 bytes fnv1a 6259dd3c

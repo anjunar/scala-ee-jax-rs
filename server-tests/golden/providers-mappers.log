@@ -1,6 +1,6 @@
 GET /rs2/mappers/argument -> 400 content-type=text/plain;charset=UTF-8 x-stamp=400 content-length=16 | bad argument: no
 GET /rs2/mappers/state -> 500 content-type=application/octet-stream x-stamp=500 content-length=30 | runtime: IllegalStateException
-GET /rs2/mappers/checked -> 500 content-length=0
+GET /rs2/mappers/checked -> 500 x-stamp=500 content-length=0
   reported: IOException: disk
 GET /rs2/mappers/arithmetic -> 500 content-length=0
   reported: IllegalStateException: the mapper broke

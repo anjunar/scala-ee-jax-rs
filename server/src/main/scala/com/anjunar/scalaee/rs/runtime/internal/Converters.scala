@@ -16,8 +16,10 @@ import com.anjunar.scalaee.rs.ext.{AsyncParamConverter, ParamConverter, ParamCon
 //   2. the built-in conversions;
 //   3. a described class with a constructor of one String parameter, or a companion's valueOf(String) or
 //      fromString(String) (fromString first for an enum), a Scala enum's cases by name, a companion's parse(String);
-//   4. Option, Seq, List, Vector and Set of any of these.
-// Absent values: Option is None, a collection empty, @DefaultValue converted as if sent, anything else required.
+//   4. Option, Seq, List, Vector and Set of any of these, and since 1.1 java.util.Optional, java.util.List and
+//      java.util.Set (A-RS4).
+// Absent values: Option is None, java.util.Optional empty, a collection empty, @DefaultValue converted as if sent,
+// anything else required. The java.time types come from scala-ee-jax-rs-time's converter provider (A-RS4).
 
 /** One string to one value; to a `Future` of it where the converter waits (8.2). */
 final class Converter(val describe: String, val from: String => Any, val later: Boolean = false)
@@ -25,7 +27,9 @@ final class Converter(val describe: String, val from: String => Any, val later: 
 /** Why a value does not convert: answered 404 for a path, query or matrix parameter, 400 for the others (Spec 3.2). */
 final class ConversionFailure(val value: String, val target: String, cause: Throwable | Null) extends RuntimeException(s"'$value' does not convert to $target", cause)
 
-/** How a parameter's strings, as many as the request has for its name, become its value. */
+/** How a parameter's strings, as many as the request has for its name, become its value: `collect` makes the
+  * container of the converted values, of at most one for an optional one.
+  */
 final class Conversion(val describe: String, val element: Converter, kind: Int, collect: Seq[Any] => Any):
   def isOptional: Boolean = kind == Conversion.Optional
   def isMany: Boolean     = kind == Conversion.Many
@@ -41,7 +45,7 @@ final class Conversion(val describe: String, val element: Converter, kind: Int, 
     if values.isEmpty then Future.successful(convert(values))
     else
       kind match
-        case Conversion.Optional => later(values.head).map(Some(_))
+        case Conversion.Optional => later(values.head).map(v => collect(v :: Nil))
         case Conversion.Many     => Future.sequence(values.map(later)).map(collect)
         case _                   => later(values.head)
 
@@ -51,12 +55,11 @@ final class Conversion(val describe: String, val element: Converter, kind: Int, 
   def convert(values: Seq[String]): Any =
     if values.isEmpty then
       kind match
-        case Conversion.Optional => None
-        case Conversion.Many     => collect(Nil)
-        case _                   => null
+        case Conversion.Optional | Conversion.Many => collect(Nil)
+        case _                                     => null
     else
       kind match
-        case Conversion.Optional => Some(element.from(values.head))
+        case Conversion.Optional => collect(element.from(values.head) :: Nil)
         case Conversion.Many     => collect(values.map(element.from))
         case _                   => element.from(values.head)
 
@@ -64,6 +67,22 @@ object Conversion:
   final val Single   = 0
   final val Optional = 1
   final val Many     = 2
+
+object Converters:
+  /** `java.util.Optional` of at most one value (A-RS4). */
+  val javaOptional: Seq[Any] => Any = s => if s.isEmpty then java.util.Optional.empty[Any]() else java.util.Optional.ofNullable[Any](s.head)
+
+  /** `java.util.List` of the values in their order, an `ArrayList` as RESTEasy gives (A-RS4). */
+  val javaList: Seq[Any] => Any = s =>
+    val l = new java.util.ArrayList[Any](s.size)
+    s.foreach(v => l.add(v))
+    l
+
+  /** `java.util.Set` of the values in their first order, a `LinkedHashSet` (A-RS4). */
+  val javaSet: Seq[Any] => Any = s =>
+    val l = new java.util.LinkedHashSet[Any]()
+    s.foreach(v => l.add(v))
+    l
 
 /** The converters of one deployment: the application's providers, then the built-in rules. */
 final class Converters(registry: ClassRegistry, providers: Seq[ParamConverterProvider]):
@@ -73,11 +92,14 @@ final class Converters(registry: ClassRegistry, providers: Seq[ParamConverterPro
   def plan(tpe: Type, annotations: Seq[Annotation]): Either[String, Conversion] =
     def container(symbol: SymbolId, kind: Int, collect: Seq[Any] => Any, name: String): Option[Either[String, Conversion]] =
       argumentOf(tpe, symbol).map(inner => single(inner, annotations).map(c => new Conversion(s"$name of ${c.describe}", c, kind, collect)))
-    container(OptionSym, Conversion.Optional, identity, "Option")
+    container(OptionSym, Conversion.Optional, _.headOption, "Option")
       .orElse(container(SeqSym, Conversion.Many, _.toSeq, "Seq"))
       .orElse(container(ListSym, Conversion.Many, _.toList, "List"))
       .orElse(container(VectorSym, Conversion.Many, _.toVector, "Vector"))
       .orElse(container(SetSym, Conversion.Many, _.toSet, "Set"))
+      .orElse(container(JavaOptionalSym, Conversion.Optional, Converters.javaOptional, "java.util.Optional"))
+      .orElse(container(JavaListSym, Conversion.Many, Converters.javaList, "java.util.List"))
+      .orElse(container(JavaSetSym, Conversion.Many, Converters.javaSet, "java.util.Set"))
       .getOrElse(single(tpe, annotations).map(c => new Conversion(c.describe, c, Conversion.Single, identity)))
 
   /** One value's converter by the order of 7.2's first three rules. */

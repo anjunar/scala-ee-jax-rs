@@ -1,0 +1,7 @@
+the client's limit: 1000 bytes
+1000 bytes with Content-Length: 1000 bytes
+1000 bytes in chunks: 1000 bytes
+1001 bytes with Content-Length: ProcessingException: the response's body passes the limit of 1000 bytes
+5000 bytes in chunks, without Content-Length: ProcessingException: the response's body passes the limit of 1000 bytes
+get[Response] on 5000 bytes: ProcessingException: the response's body passes the limit of 1000 bytes
+a client without a limit, 5000 bytes: 5000 bytes

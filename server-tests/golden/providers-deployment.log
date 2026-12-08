@@ -8,28 +8,28 @@ Routes
     instance: one per request; call: Reflection's dispatcher
     request filters Guard (1000), TraceA (2000)
     response filters TraceA (2000)
-    waits: the body
+    waits: no
   GET /rs2/filters/secret  FilterResource.secret
     consumes any; produces any
     result: String
     instance: one per request; call: Reflection's dispatcher
     request filters Guard (1000), TraceA (2000)
     response filters TraceA (2000)
-    waits: the body
+    waits: no
   GET /rs2/filters/audited  FilterResource.audited
     consumes any; produces any
     result: String
     instance: one per request; call: Reflection's dispatcher
     request filters Guard (1000), TraceA (2000)
     response filters Audit (5000), TraceA (2000)
-    waits: the body
+    waits: no
   GET /rs2/filters/accepted  FilterResource.accepted
     consumes any; produces any
     result: Response
     instance: one per request; call: Reflection's dispatcher
     request filters Guard (1000), TraceA (2000)
     response filters Audit (5000), TraceA (2000)
-    waits: the body
+    waits: no
   POST /rs2/filters/shout  FilterResource.shout
     consumes text/plain; produces any
     parameters: body = entity: String
@@ -45,7 +45,7 @@ Routes
     request filters Guard (1000), TraceA (2000)
     response filters TraceA (2000)
     writer interceptors Brackets (5000)
-    waits: the body
+    waits: no
   GET /rs2/filters/loud  FilterResource.loudly
     consumes any; produces any
     result: String
@@ -53,7 +53,7 @@ Routes
     request filters Guard (1000), TraceA (2000)
     response filters Named (5000), TraceA (2000)
     writer interceptors Loud (5000)
-    waits: the body
+    waits: no
   POST /rs2/filters/trimmed  FilterResource.trimmed
     consumes text/plain; produces any
     parameters: body = entity: String
@@ -68,7 +68,7 @@ Routes
     instance: one per request; call: Reflection's dispatcher
     request filters Guard (1000), TraceA (2000)
     response filters Audit (5000), TraceA (2000)
-    waits: the body
+    waits: no
 Providers that never run (1)
   NeverRuns: bound by Unused, which no resource method and no Application carries; it never runs
 warning: NeverRuns: bound by Unused, which no resource method and no Application carries; it never runs

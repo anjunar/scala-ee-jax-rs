@@ -35,7 +35,11 @@ trait EntityReading:
     /** Whether `location` was given a relative URI, which the server resolves against the base URI when it sends the
       * response (Jakarta's `ResponseBuilder.location`); a `Location` set as a header is sent as it is.
       */
-    private[rs] val relativeLocation: Boolean = false
+    private[rs] val relativeLocation: Boolean = false,
+    /** The body as a client receives it, where the call asked for an `InputStream` and the engine streams (11.4,
+      * A-RS3): read once, as it arrives; null otherwise.
+      */
+    private[rs] val stream: java.io.InputStream | Null = null
 ):
   /** The status with its reason phrase: Jakarta's, or the one the response was given. */
   def statusInfo: Response.StatusType =
@@ -52,7 +56,7 @@ trait EntityReading:
   def entityType: Option[Type] = if value == null then None else Option(valueType)
 
   /** Whether there is an entity: one a program gave, or a body a client received. */
-  def hasEntity: Boolean = value != null || (bytes != null && bytes.nn.length > 0)
+  def hasEntity: Boolean = value != null || (bytes != null && bytes.nn.length > 0) || stream != null
 
   /** The body a client received, read as `T` through the client's readers; again as often as asked (11.6). */
   def readEntity[T](using t: TypeToken[T]): T = readEntity(t.tpe, Nil).asInstanceOf[T]
@@ -66,6 +70,12 @@ trait EntityReading:
 
   /** The first value of a header. */
   def header(name: String): Option[String] = headers.collectFirst { case (n, v) if n.equalsIgnoreCase(name) => v }
+
+  /** The links of its `Link` headers (RFC 8288); a value that does not parse is left out. Since 1.1 (A-RS3). */
+  def links: Seq[Link] = headerValues("link").flatMap(v => Try(Link.parseAll(v)).getOrElse(Nil))
+
+  /** The first link whose relation types include `rel`. Since 1.1 (A-RS3). */
+  def link(rel: String): Option[Link] = links.find(_.rels.exists(_.equalsIgnoreCase(rel)))
 
   /** Every value of a header. */
   def headerValues(name: String): Seq[String] = headers.collect { case (n, v) if n.equalsIgnoreCase(name) => v }
@@ -242,6 +252,14 @@ object Response:
       else heads += name.toLowerCase -> Response.render(value)
       this
 
+    /** Adds a `Link` header for each link (RFC 8288). Since 1.1 (A-RS3). */
+    def links(links: Link*): ResponseBuilder =
+      links.foreach(l => heads += "link" -> l.render)
+      this
+
+    /** Adds a `Link` header to `uri` with the relation type `rel`. Since 1.1 (A-RS3). */
+    def link(uri: String, rel: String): ResponseBuilder = links(Link.of(uri, rel))
+
     /** Replaces every header; null removes them all. */
     def replaceAll(headers: MultivaluedMap[String, String] | Null): ResponseBuilder =
       heads.clear()
@@ -352,6 +370,10 @@ object Response:
   /** A response a client received: its body in memory, read through the client's readers (11.6). */
   private[rs] def received(status: Int, headers: Vector[(String, String)], body: Array[Byte], reading: EntityReading): Response =
     new Response(status, null, headers, null, null, Nil, body, reading)
+
+  /** A response a client receives as a stream (A-RS3): its body read once, as it arrives. */
+  private[rs] def receivedStream(status: Int, headers: Vector[(String, String)], body: java.io.InputStream, reading: EntityReading): Response =
+    new Response(status, null, headers, null, null, Nil, null, reading, false, body)
 
   private[rs] def vary(variants: Seq[Variant]): String | Null =
     val names = Seq(

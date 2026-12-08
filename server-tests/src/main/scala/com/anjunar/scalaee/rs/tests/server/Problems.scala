@@ -5,6 +5,7 @@ import scala.annotation.StaticAnnotation
 import com.anjunar.scalaee.reflection.PrivateAccess
 import com.anjunar.scalaee.reflection.annotation.reflect
 import com.anjunar.scalaee.rs.*
+import com.anjunar.scalaee.rs.container.{ContainerRequestContext, ContainerRequestFilter, ContainerResponseContext, ContainerResponseFilter}
 import com.anjunar.scalaee.rs.core.{Context, Cookie, UriInfo}
 import com.anjunar.scalaee.rs.ext.Provider
 import com.anjunar.scalaee.rs.model.{DeploymentProblem, ModelValidator, ResourceModel}
@@ -66,6 +67,16 @@ final case class Thing(n: Int)
   @GET def get[T](): String = ""
 
 @Provider class NoProviderTrait
+
+// A-RS5: a provider is made once and nothing is injected into it.
+@Provider class ProviderContextField extends ContainerRequestFilter:
+  @Context var info: UriInfo = scala.compiletime.uninitialized
+  def filter(c: ContainerRequestContext): Unit = ()
+
+@Provider class ProviderContextSetter extends ContainerResponseFilter:
+  private var info: UriInfo = scala.compiletime.uninitialized
+  @Context def setInfo(value: UriInfo): Unit = info = value
+  def filter(c: ContainerRequestContext, r: ContainerResponseContext): Unit = ()
 
 @Path("bad/member") class MemberBinding:
   @QueryParam("q") var q: String = ""

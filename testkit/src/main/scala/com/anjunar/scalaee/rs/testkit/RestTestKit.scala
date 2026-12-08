@@ -8,7 +8,7 @@ import scala.concurrent.{Future, Promise}
 import com.anjunar.scalaee.rs.client.{Client, ClientBuilder}
 import com.anjunar.scalaee.rs.client.spi.{ClientEngine, EngineCall, EngineFailure, EngineRequest, EngineResponse}
 import com.anjunar.scalaee.rs.runtime.{RestApplication, RestApplicationBuilder}
-import com.anjunar.scalaee.rs.runtime.memory.{InMemoryFloor, MemoryExchange, MemoryRequest, MemoryResponse}
+import com.anjunar.scalaee.rs.runtime.memory.{InMemoryFloor, MemoryExchange, MemoryRequest, MemoryResponse, TurnScope}
 
 /** The test kit (docs/ARCHITECTURE.md 18.2 RS4): an application on the in-memory floor of 9.5, requests and responses as
   * values, and a client whose engine sends to that floor in the same process. No socket, no thread and no test
@@ -23,6 +23,14 @@ import com.anjunar.scalaee.rs.runtime.memory.{InMemoryFloor, MemoryExchange, Mem
   * The floor runs a request's turns when the test lets it: `autoRun` (the default) runs them before a call returns, and a
   * client's synchronous call runs them while it waits, on every platform, since nothing here waits for a thread. Without
   * `autoRun` the test runs them with [[RestTestServer.runQueued]] and moves the clock with [[RestTestServer.advance]].
+  *
+  * An application of a CDI container runs on it with CDI's request context around each request's turns (A-RS6):
+  *
+  * {{{
+  * val container = SeContainerInitializer().initialize()
+  * val rest      = RestCdi(container)
+  * val server    = RestTestKit.serve(rest.application, rest.turns)
+  * }}}
   */
 object RestTestKit:
   /** Builds the application (throwing with every problem) and puts it on a floor. */
@@ -33,12 +41,23 @@ object RestTestKit:
   def serve(application: RestApplication, canBlock: Boolean = true, autoRun: Boolean = true): RestTestServer =
     new RestTestServer(application, canBlock, autoRun)
 
+  /** An application already built, each turn of a request inside `turns`: `RestCdi(container).turns` for CDI's
+    * request context (A-RS6).
+    */
+  def serve(application: RestApplication, turns: TurnScope): RestTestServer = serve(application, turns, true, true)
+
+  def serve(application: RestApplication, turns: TurnScope, canBlock: Boolean, autoRun: Boolean): RestTestServer =
+    new RestTestServer(application, canBlock, autoRun, turns)
+
   /** The authority of the floor's base URI; a request to another one fails with `refused`. */
   final val Origin = "http://localhost"
 
 /** An application on the in-memory floor. One execution: a test drives it from one thread. */
-final class RestTestServer private[testkit] (val application: RestApplication, canBlock: Boolean, autoRun: Boolean):
-  val floor: InMemoryFloor = new InMemoryFloor(application, RestTestKit.Origin, canBlock)
+final class RestTestServer private[testkit] (val application: RestApplication, canBlock: Boolean, autoRun: Boolean, turns: TurnScope):
+  private[testkit] def this(application: RestApplication, canBlock: Boolean, autoRun: Boolean) =
+    this(application, canBlock, autoRun, TurnScope.Plain)
+
+  val floor: InMemoryFloor = new InMemoryFloor(application, RestTestKit.Origin, canBlock, turns)
 
   private final class Pending(val exchange: MemoryExchange, val promise: Promise[EngineResponse], val uri: String):
     var cancelled = false

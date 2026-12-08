@@ -1,0 +1,7 @@
+every parameter given: query ?day=2026-12-08&at=2026-12-08T14%3A00%3A00Z&slug=slug-a%20b&slug=slug-x&slug=slug-y&shade=Dark&ratio=0.5&letter=q&amount=12.50&note=n&ids=1&ids=2, x-shades Light
+the optional ones and the collections empty: query ?day=2026-12-08&slug=slug-z&shade=Light&ratio=2.25&letter=w&amount=0, x-shades -
+the trait on a client without its converters: 4 problem(s)
+  TypedApi.typed: the parameter 'day' of type LocalDate has no conversion to a string: register a ParamConverterProvider for it
+  TypedApi.typed: the parameter 'at' of type Option[Instant] has no conversion to a string: register a ParamConverterProvider for it
+  TypedApi.typed: the parameter 'slug' of type Slug has no conversion to a string: register a ParamConverterProvider for it
+  TypedApi.typed: the parameter 'more' of type List[Slug] has no conversion to a string: register a ParamConverterProvider for it

@@ -1,0 +1,74 @@
+# the report: the completions of each method, global or bound by name
+  GET /rs11/work  WorkResource.read
+    completions Work (5000)
+  POST /rs11/work  WorkResource.write
+    completions Work (5000), Audit (5000)
+  DELETE /rs11/work  WorkResource.remove
+    completions Work (5000)
+  GET /rs11/work/throws  WorkResource.throws
+    completions Work (5000)
+# a read of 10000 bytes: before the write, before the response is committed; the end after it
+GET /rs11/work -> 200 content-type=application/octet-stream | 10000 bytes
+  | pre-matching: method unknown
+  | work begins: read, read
+  | response filter: 200
+  | work before write: 200, entity true, read
+  | work ends: read, no failure
+# HEAD and a 204 reach both stages too
+HEAD /rs11/work -> 200 content-type=application/octet-stream | 0 bytes
+  | pre-matching: method unknown
+  | work begins: read, read
+  | response filter: 200
+  | work before write: 200, entity true, read
+  | work ends: read, no failure
+DELETE /rs11/work -> 204
+  | pre-matching: method unknown
+  | work begins: remove, write
+  | response filter: 204
+  | work before write: 204, entity false, write
+  | work commits
+  | work ends: write, no failure
+# a write commits before the body; a method bound by name has its own completion
+POST /rs11/work -> 200 content-type=application/octet-stream content-length=5 | saved
+  | pre-matching: method unknown
+  | work begins: write, write
+  | response filter: 200
+  | work before write: 200, entity true, write
+  | work commits
+  | work ends: write, no failure
+  | audit ends
+# a commit that fails before the body: its mapped answer replaces the response, and passes the stages again
+POST /rs11/work [X-Commit: fails] -> 409 content-type=text/plain;charset=UTF-8 content-length=27 | commit failed: a constraint
+  | pre-matching: method unknown
+  | work begins: write, write
+  | response filter: 200
+  | work before write: 200, entity true, write
+  | response filter: 409
+  | work before write: 409, entity true, write
+  | work ends: write, no failure
+  | audit ends
+# a commit that fails with an exception no mapper answers: a 500 through the response filters, the end with it
+POST /rs11/work [X-Commit: lost] -> 500 content-length=0
+  reported: IllegalStateException: the connection was lost
+  | pre-matching: method unknown
+  | work begins: write, write
+  | response filter: 200
+  | work before write: 200, entity true, write
+  | response filter: 500
+  | work before write: 500, entity false, write
+  | work ends: write, IllegalStateException: the connection was lost
+  | audit ends
+# an exception of the method that no mapper answers
+GET /rs11/work/throws -> 500 content-length=0
+  reported: IllegalArgumentException: the method failed
+  | pre-matching: method unknown
+  | work begins: throws, read
+  | response filter: 500
+  | work before write: 500, entity false, read
+  | work ends: read, IllegalArgumentException: the method failed
+# no resource method: the global stages, and no method in the filters
+GET /rs11/nothing -> 404 content-length=0
+  | pre-matching: method unknown
+  | response filter: 404
+  | work before write: 404, entity false, none
+  | work ends: never began, no failure

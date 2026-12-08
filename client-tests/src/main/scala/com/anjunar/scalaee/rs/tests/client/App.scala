@@ -145,3 +145,46 @@ final class Wrap extends WriterInterceptor:
     Events.add("wrap before")
     context.proceed()
     Events.add(s"wrap after, body written ${written(context.outputStream)}")
+
+// --- What 1.1 adds to proxies (A-RS3): parameters through the client's converters, and wider containers.
+
+/** An enum: its case is sent by name, without a converter. */
+enum Shade:
+  case Light, Dark
+
+/** A type of the program's own, sent through the converter it registers. */
+final class Slug(val value: String)
+
+object SlugConverters extends ParamConverterProvider:
+  private val slug = summon[com.anjunar.scalaee.reflection.TypeToken[Slug]].tpe.classSymbol
+
+  def getConverter(tpe: com.anjunar.scalaee.reflection.Type, annotations: Seq[com.anjunar.scalaee.reflection.Annotation]): Option[ParamConverter[?]] =
+    if tpe.classSymbol == slug then
+      Some(new ParamConverter[Slug]:
+        def fromString(value: String): Slug = new Slug(value.stripPrefix("slug-"))
+        def toString(value: Slug): String   = "slug-" + value.value
+      )
+    else None
+
+@RestClient @Path("/service")
+trait TypedApi:
+  @GET @Path("/echo") @Produces("application/json")
+  def typed(
+      @QueryParam day: java.time.LocalDate,
+      @QueryParam at: Option[java.time.Instant],
+      @QueryParam slug: Slug,
+      @QueryParam("slug") more: List[Slug],
+      @QueryParam shade: Shade,
+      @QueryParam ratio: Double,
+      @QueryParam letter: Char,
+      @QueryParam amount: BigDecimal,
+      @QueryParam note: java.util.Optional[String],
+      @QueryParam ids: java.util.List[Int],
+      @HeaderParam("X-Shades") shades: Set[Shade]
+  ): Future[Json]
+
+/** A body read as it arrives, where the engine streams (A-RS3). */
+@RestClient @Path("/service")
+trait StreamApi:
+  @GET @Path("/drip") @Produces("text/plain")
+  def drip(@QueryParam parts: Int, @QueryParam ms: Int): Future[java.io.InputStream]

@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.1.0 (unreleased)
+
+The stack's package A-RS1 to A-RS7 of 2026-12-08 (`docs/stack-1.1/report.md`, `docs/ARCHITECTURE.md` draft 0.14). The
+API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
+
+* Request filters run before the body is read (A-RS1): a filter that reads it says so with `@ReadsEntity`; an
+  `InputStream` parameter reads as the client sends behind any other filter (DR-40).
+* The stages of a unit of work (A-RS2), as the ORM's design of it asks: `RequestCompletion` with `beforeWrite`, before
+  the status and the headers go out, and `afterCompletion`, once per request; `ContainerRequestContext.resourceInfo`;
+  an exception no mapper answers passes the response filters too (DR-18).
+* The client (A-RS3): `ClientBuilder.connectTimeout`, `proxy` (the JDK's engine) and `maxResponseBytes` (DR-43);
+  `Client.close()`; `core.Link`, `Response.links`, `ResponseBuilder.links`, `Client.target(Link)` and
+  `invocation(Link)`; a proxy's parameters through the client's `ParamConverterProvider`s, enums, Java's containers
+  (DR-42); an `InputStream` entity sent and a response given as a stream on the JDK's engine.
+* Parameters (A-RS4): `java.util.Optional`, `java.util.List` and `java.util.Set`; the `java.time` types through the new
+  module `scala-ee-jax-rs-time` (`JavaTimeParameters`), on the server and in a client's proxies.
+* `@Context` on a provider's field or setter is a deployment problem (A-RS5, DR-41).
+* The test kit with CDI's request context around each request's turns: `RestTestKit.serve(rest.application,
+  rest.turns)` (A-RS6).
+* The client's CDI module closes the `Client` bean when the container shuts down.
+* Documents (A-RS7): the stale statements of 12.7, 12.9 and 14 corrected, the requests this project received recorded
+  (17.4), the guide's and `differences-from-resteasy.md`'s sections for 1.1.
+
 ## 1.0.0 (2026-12-08)
 
 * `scala-ee-jax-rs-api`, `scala-ee-jax-rs-common`, `scala-ee-jax-rs-client` and `scala-ee-jax-rs-json` (CL1 and CL2,

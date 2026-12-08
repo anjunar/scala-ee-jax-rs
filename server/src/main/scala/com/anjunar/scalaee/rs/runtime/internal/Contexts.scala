@@ -6,7 +6,7 @@ import java.net.URI
 import scala.util.Try
 
 import com.anjunar.scalaee.reflection.{Annotation, Type}
-import com.anjunar.scalaee.rs.container.{ContainerRequestContext, ContainerResponseContext}
+import com.anjunar.scalaee.rs.container.{ContainerRequestContext, ContainerResponseContext, ResourceInfo}
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.{ExceptionMapper, MessageBodyReader, MessageBodyWriter, Providers}
 
@@ -132,6 +132,9 @@ final class RequestContext(call: Call) extends ContainerRequestContext:
   /** The response a filter answered with (`abortWith`). */
   var aborted: Response | Null = null
 
+  /** The request filter that runs, for the message of a read it may not make (A-RS1). */
+  var filter: AnyRef | Null = null
+
   private def beforeMatching(what: String): Unit =
     if !preMatching then throw new IllegalStateException(s"$what is only possible in a @PreMatching request filter")
 
@@ -172,7 +175,19 @@ final class RequestContext(call: Call) extends ContainerRequestContext:
 
   def hasEntity: Boolean = call.hasEntity
 
-  def entityStream: InputStream                = call.entityStream
+  override def resourceInfo: Option[ResourceInfo] =
+    val p = call.plan
+    if p == null then None else Some(p.info)
+
+  /** A request filter reads the body only where its class carries `@ReadsEntity`, or where a filter before it set a
+    * stream of its own; any other read would come before the body is read (7.4, A-RS1).
+    */
+  def entityStream: InputStream =
+    if call.filtering && !call.entityAvailable then
+      val who = if filter == null then "a request filter" else filter.nn.getClass.getSimpleName.stripSuffix("$")
+      throw new IllegalStateException(s"$who reads the request's entity, and its class carries no @ReadsEntity: the body is not read before it (7.4)")
+    call.entityStream
+
   def entityStream_=(stream: InputStream): Unit = call.entityStream = stream
 
   def securityContext: SecurityContext                 = call.securityContext

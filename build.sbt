@@ -158,6 +158,19 @@ lazy val jsonMapper = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
+// 1.1 (A-RS4, 7.2): parameters of the java.time types, a converter provider for the server and the client's proxies; on
+// Scala.js through scala-java-time, as the JSON mapper's -time module. No 1.0 to compare its API with.
+lazy val scalaJavaTime = "io.github.cquiroz" %% "scala-java-time" % "2.6.0"
+
+lazy val time = projectMatrix
+  .in(file("time"))
+  .withId("time")
+  .dependsOn(api)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(name := "scala-ee-jax-rs-time", reflectionScope := ReflectionScope.Annotated)
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(libraryDependencies += scalaJavaTime))
+
 // RS5 (12.5): object validation of a request object at stage 6, violations as a problem document. Scala EE Validation
 // from the local Ivy repository.
 lazy val validationV = "1.0.0"
@@ -209,7 +222,7 @@ lazy val wasmLinking = Seq(
 lazy val clientTests = projectMatrix
   .in(file("client-tests"))
   .withId("clientTests")
-  .dependsOn(jsonMapper)
+  .dependsOn(jsonMapper, time)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(
     name := "scala-ee-jax-rs-client-tests",
@@ -236,7 +249,7 @@ lazy val clientTestsWasm = project
 lazy val serverTests = projectMatrix
   .in(file("server-tests"))
   .withId("serverTests")
-  .dependsOn(servlet)
+  .dependsOn(servlet, time)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(
     name := "scala-ee-jax-rs-server-tests",
@@ -339,7 +352,7 @@ lazy val clientCdi = projectMatrix
 lazy val cdiTests = projectMatrix
   .in(file("cdi-tests"))
   .withId("cdiTests")
-  .dependsOn(cdi, clientCdi)
+  .dependsOn(cdi, clientCdi, testkit)
   .enablePlugins(ScalaEeCdiPlugin)
   .settings(
     name                := "scala-ee-jax-rs-cdi-tests",
@@ -586,14 +599,14 @@ lazy val serverCheck = taskKey[Unit]("The server's conformance program on HotSpo
 
 lazy val clientCheck = taskKey[Unit]("The client against client-tests/server.mjs on HotSpot, as a native image, on Node.js (JavaScript, WebAssembly) and in a headless browser, compared with client-tests/golden/.")
 
-lazy val product = Seq(api, common, client, server, json, jsonMapper, validation, servlet, cdi, clientCdi, testkit)
+lazy val product = Seq(api, common, client, server, json, jsonMapper, validation, servlet, cdi, clientCdi, testkit, time)
 
 // RS7 (18.2): the published rows, the product's eleven modules on both platforms, for publishAllLocal and
 // publishAllSigned (docs/release.md).
 lazy val publishedProjects = Seq(
   "api", "apiJS", "common", "commonJS", "client", "clientJS", "server", "serverJS", "json", "jsonJS",
   "jsonMapper", "jsonMapperJS", "validation", "validationJS", "servlet", "servletJS", "cdi", "cdiJS",
-  "clientCdi", "clientCdiJS", "testkit", "testkitJS"
+  "clientCdi", "clientCdiJS", "testkit", "testkitJS", "time", "timeJS"
 )
 
 // RS7 (18.2): the program that runs MiMa and TASTy-MiMa for `apiCheck` (project/ApiCheck.scala), in its own JVM, copied
@@ -662,7 +675,10 @@ lazy val root = project
         ("client-cdi", (clientCdi.jvm(scalaV) / Compile / compile).value, (clientCdi.jvm(scalaV) / Compile / classDirectory).value,
           files((clientCdi.jvm(scalaV) / Compile / dependencyClasspath).value), (clientCdi.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
         ("testkit", (testkit.jvm(scalaV) / Compile / compile).value, (testkit.jvm(scalaV) / Compile / classDirectory).value,
-          files((testkit.jvm(scalaV) / Compile / dependencyClasspath).value), (testkit.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq)
+          files((testkit.jvm(scalaV) / Compile / dependencyClasspath).value), (testkit.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        // Since 1.1: no release to compare with.
+        ("time", (time.jvm(scalaV) / Compile / compile).value, (time.jvm(scalaV) / Compile / classDirectory).value,
+          files((time.jvm(scalaV) / Compile / dependencyClasspath).value), Seq.empty[File])
       )
       val same     = modules.map { case (n, _, dir, cp, _) => ApiCheck.compare(tool, s"$n-itself", dir, dir, cp, notApi, out, log) }
       // A released JAR without what Reflection's plug-in generates (ApiCheck.withoutGenerated, Servlet's F-S7-2).
@@ -966,7 +982,7 @@ lazy val root = project
         log,
         title = "Scala EE JAX-RS client conformance: the client against client-tests/server.mjs on five hosts, its log per scenario compared with client-tests/golden/",
         extra = Seq("browser" -> Seq("node", (base / "client-tests" / "browser-run.mjs").getAbsolutePath, playwright)),
-        beside = Some(Seq("node", (base / "client-tests" / "server.mjs").getAbsolutePath, (jsDir / "main.js").getAbsolutePath, p12.getAbsolutePath, pem.getAbsolutePath) -> Seq(47811, 47812, 47813))
+        beside = Some(Seq("node", (base / "client-tests" / "server.mjs").getAbsolutePath, (jsDir / "main.js").getAbsolutePath, p12.getAbsolutePath, pem.getAbsolutePath) -> Seq(47811, 47812, 47813, 47814))
       )
     }
   )

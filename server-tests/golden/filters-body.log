@@ -1,0 +1,60 @@
+# the report: the body is waited for where a filter reads it or the method's entity needs it whole
+  POST /rs11/upload  UploadResource.upload
+    body: read as the client sends
+    request filters Guard (5000)
+    waits: no
+  POST /rs11/upload/counted  UploadResource.counted
+    body: read whole first; the stream reads memory
+    request filters Guard (5000), Count (5000, reads the entity)
+    waits: the body
+  POST /rs11/upload/text  UploadResource.text
+    request filters Guard (5000)
+    waits: the body
+  POST /rs11/upload/peeked  UploadResource.peeked
+    request filters Peek (5000)
+    waits: the body
+  POST /rs11/upload/replaced  UploadResource.replaced
+    request filters Replace (5000)
+    waits: the body
+# an upload behind a filter before matching and a bound one, neither reads: read as the client sends
+  1 turn
+  | pre-matching: POST, entity true
+  | guard: k
+  | read 'first'
+  | read 'second'
+  upload -> 200 content-type=application/octet-stream content-length=12 | first|second
+  the floor blocked 3 time(s)
+# the same without a key: the bound filter answers before the body is read
+  4 turns
+  | pre-matching: POST, entity true
+  | guard: no key
+  upload -> 401 content-length=0
+  the floor blocked 0 time(s)
+# a filter with @ReadsEntity: the body is read whole before the method's filters
+  5 turns
+  | pre-matching: POST, entity true
+  | guard: k
+  | count: 11 bytes
+  | read 'firstsecond'
+  upload -> 200 content-type=application/octet-stream content-length=11 | firstsecond
+  the floor blocked 0 time(s)
+# where nothing blocks: the body is read whole after the filters
+  5 turns
+  | pre-matching: POST, entity true
+  | guard: k
+  | read 'firstsecond'
+  upload -> 200 content-type=application/octet-stream content-length=11 | firstsecond
+  the floor blocked 0 time(s)
+# a String entity: read after the filters, not at all where one answers
+POST /rs11/upload/text [Content-Type: text/plain] [X-Key: k] <5 bytes> -> 200 content-type=application/octet-stream content-length=5 | hello
+  | pre-matching: POST, entity true
+  | guard: k
+POST /rs11/upload/text [Content-Type: text/plain] <5 bytes> -> 401 content-length=0
+  | pre-matching: POST, entity true
+  | guard: no key
+# a filter that reads the body without @ReadsEntity, and one that replaces it without reading
+POST /rs11/upload/peeked [Content-Type: text/plain] <5 bytes> -> 500 content-length=0
+  reported: IllegalStateException: Peek reads the request's entity, and its class carries no @ReadsEntity: the body is not read before it (7.4)
+  | pre-matching: POST, entity true
+POST /rs11/upload/replaced [Content-Type: text/plain] <5 bytes> -> 200 content-type=application/octet-stream content-length=8 | replaced
+  | pre-matching: POST, entity true

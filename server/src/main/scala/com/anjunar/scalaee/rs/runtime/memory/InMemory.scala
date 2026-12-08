@@ -179,7 +179,20 @@ final class MemoryExchange private[memory] (
 
   private[memory] def turn(task: () => Unit): Unit =
     turnCount += 1
-    task()
+    floor.turns.turn(this, turnCount == 1)(task)
+
+/** What runs around each turn of a request on the in-memory floor (A-RS6): CDI's request context, for one, which a
+  * servlet container's CDI integration binds around a servlet request's turns. `first` is the request's first turn;
+  * after a turn, `exchange.result` says whether the request was answered in it. A turn of the test's own
+  * (`InMemoryFloor.later`) belongs to no request and runs without it.
+  */
+trait TurnScope:
+  def turn(exchange: MemoryExchange, first: Boolean)(body: () => Unit): Unit
+
+object TurnScope:
+  /** Each turn as it is. */
+  val Plain: TurnScope = new TurnScope:
+    def turn(exchange: MemoryExchange, first: Boolean)(body: () => Unit): Unit = body()
 
 /** A floor in memory for one application. `base` is the scheme and the authority; the application's path is the
   * application's own. A target outside the application's path is answered 404 by the floor, as a servlet container
@@ -187,6 +200,16 @@ final class MemoryExchange private[memory] (
   * application decides at deployment what may block, and the two are meant to agree.
   */
 final class InMemoryFloor(val application: RestApplication, base: String = "http://localhost", val canBlock: Boolean = true):
+  private var scope: TurnScope = TurnScope.Plain
+
+  /** A floor whose requests' turns run inside `turns` (A-RS6). */
+  def this(application: RestApplication, base: String, canBlock: Boolean, turns: TurnScope) =
+    this(application, base, canBlock)
+    scope = turns
+
+  /** What runs around each turn of a request (A-RS6); [[TurnScope.Plain]] unless the floor was made with one. */
+  def turns: TurnScope = scope
+
   private val queue    = mutable.Queue.empty[(MemoryExchange | Null, () => Unit)]
   private val problems = mutable.ArrayBuffer.empty[Throwable]
   private val timers   = mutable.ArrayBuffer.empty[Timer]

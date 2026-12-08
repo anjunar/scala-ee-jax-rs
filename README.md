@@ -11,7 +11,8 @@ How to use it is [docs/guide.md](docs/guide.md); what differs from RESTEasy is
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Status: 1.0.0 (phases RS0 to RS7, `CHANGELOG.md`), the tag `v1.0.0` on the branch `1.0.x`, the API frozen; on Maven
-Central with the rest of the family (`docs/release.md`). MIT licence.
+Central with the rest of the family (`docs/release.md`). MIT licence. `master` builds 1.1.0-SNAPSHOT: the stack's
+package of 2026-12-08 (`CHANGELOG.md`, `docs/stack-1.1/report.md`).
 
 ```scala
 // project/plugins.sbt
@@ -42,6 +43,7 @@ only the JSON tree depends on `scala-ee-jax-rs-client` and `scala-ee-jax-rs-json
 | `cdi` | `scala-ee-jax-rs-cdi` | resource classes and providers as beans, the context types as beans, the deployment's problems as CDI's |
 | `client-cdi` | `scala-ee-jax-rs-client-cdi` | a `Client` bean, `@RestClient` traits as beans, the answer in the contexts of the call |
 | `testkit` | `scala-ee-jax-rs-testkit` | `RestTestKit`: the application on the in-memory floor with a client that calls it in the same process; `ClientContracts` |
+| `time` | `scala-ee-jax-rs-time` | since 1.1: `JavaTimeParameters`, the `java.time` types as parameters on the server and in a client's proxies |
 
 ## A client in a frontend
 
@@ -99,7 +101,8 @@ synchronous interceptor before one that waits is a problem there. On a server, `
 Node.js (`scala-ee-jax-rs-servlet`); with CDI, `SeContainerInitializer().initialize()` starts Servlet's server, to whose
 deployment `scala-ee-jax-rs-cdi` adds the REST servlet (a server built by hand produces `ServerStartup.Disabled` and calls
 `RestCdi(container).install(ServletCdi(container).install(info))`); in tests, `RestTestKit.deploy(builder)` serves it
-on the in-memory floor with a client that calls it in the same process (`scala-ee-jax-rs-testkit`).
+on the in-memory floor with a client that calls it in the same process (`scala-ee-jax-rs-testkit`), and since 1.1
+`RestTestKit.serve(rest.application, rest.turns)` serves a CDI container's application there with CDI's request context.
 
 ## Checking
 
@@ -129,7 +132,7 @@ files, and compares what RESTEasy's proxies and this project's (`sbt "clientComp
 `sbt pilotCheck` runs RS7's pilot, the application's blog REST module on this server, on four hosts against
 `pilot/golden/`; it needs the copy that `sh pilot/copy.sh` makes from the application's checkout (`pilot/README.md`).
 `sbt apiCheck` runs MiMa and TASTy-MiMa on the published modules, against the release `SCALA_EE_API_BASELINE` names
-once there is one; `sbt publishAllLocal` publishes the 22 published rows to the local Ivy repository.
+once there is one; `sbt publishAllLocal` publishes the published rows to the local Ivy repository, 24 since 1.1.
 
 Scala EE Reflection, scala-ee-json, scala-ee-json-mapper, Validation, Servlet and CDI come from the local Ivy repository
 until the family is published together (`docs/release.md`).

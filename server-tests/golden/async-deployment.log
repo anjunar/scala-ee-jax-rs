@@ -8,7 +8,7 @@ Routes
     instance: one per request; call: Reflection's dispatcher
     request filters Begin (100, waits), Admit (200)
     response filters Flush (5000, waits)
-    waits: the body, request filters (Begin), response filters (Flush)
+    waits: request filters (Begin), response filters (Flush)
   GET /rs3/items/{id}  ItemResource.get
     consumes any; produces any
     parameters: id = path 'id': Item by ItemLoader's converter, which waits
@@ -112,7 +112,7 @@ Routes
     request filters MixBegin (5000, waits), MixCheck (6000)
     response filters MixFlush (5000, waits)
     writer interceptors MixEnd (5000, waits)
-    waits: the body, request filters (MixBegin), parameters (id), the result, a Future, response filters (MixFlush), writer interceptors (MixEnd)
+    waits: request filters (MixBegin), parameters (id), the result, a Future, response filters (MixFlush), writer interceptors (MixEnd)
 # an InputStream entity where nothing blocks
     body: read whole first; the stream reads memory
 # a synchronous writer interceptor before one that waits, where nothing blocks
