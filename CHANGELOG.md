@@ -45,6 +45,10 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
 * A document the mapper finds `stale` (a declared version, `Builder.version`) is answered 409 with the conflict type,
   no longer 400.
 * `MediaType.APPLICATION_JSON` and the other names are `final val`s, constants an annotation may name (F-C2-1).
+* `cdiValidate` no longer reports what a provider with injected dependencies, which a validation bootstrap cannot make,
+  would have served: a parameter no converter makes or no binder takes, an entity no reader reads, a result no writer
+  writes, where the provider is of that kind and, for a reader or a writer, of a type that fits (F-C2-2). They are in
+  `skippedInValidation`; the deployment at the start reports them if they are real.
 * Documents (A-RS7): the stale statements of 12.7, 12.9 and 14 corrected, the requests this project received recorded
   (17.4), the guide's and `differences-from-resteasy.md`'s sections for 1.1.
 

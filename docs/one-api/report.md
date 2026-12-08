@@ -6,7 +6,7 @@
 | Branch | `master`, 1.1.0-SNAPSHOT. `1.0.x` holds 1.0 and is not touched here |
 | Asked by | The owner's decision of 2026-12-08 for one JAX-RS API, "nur eine einzige und nicht 2" and "Ja, umstellen": one trait that the server's resource class implements and a client calls, no second copy of the contract for the client (`ANJUNAR-STACK-PLAN.md`, Q-AS14 and the items A-RS8 to A-RS12). The project's coordinator passed the items on in the order proposed, A-RS8 first. The owner's word of the same day stands: decide as much as possible without him, ask only where a decision is really hard |
 | Evidence before | `_stack/lab/one-rest-contract` (README, `Contracts.scala`, the sketch of a deferred call in `support/`): a trait with plain parameters serves both sides on 1.0.0 already |
-| Architecture | `docs/ARCHITECTURE.md` draft 0.20, the changes C155 to C160 of section 8 |
+| Architecture | `docs/ARCHITECTURE.md` draft 0.21, the changes C155 to C161 of section 8 |
 
 The stack's plan names its items A-RS8 to A-RS12. `docs/ARCHITECTURE.md` uses some of the same ids for its assumptions
 (17.2), so there they are written "the stack plan's A-RS*n*".
@@ -194,12 +194,14 @@ built.
 | F-ER-1 | From the audit thread's run 11: an object read with a narrower view and saved whole with a wider one sends the client's defaults for what it never received, and the server writes them; strict rules do not refuse it, both properties being writable | The guide's rule, save with the view an object was read with or a narrower one; whether the client refuses the other case is the owner's question, which the audit thread put to him |
 | F-ER-2 | From the audit thread's run with the ORM's version hook on a client's mapper: a declared version is never written from a document, so the client never takes the server's and every save is stale | The guide: a client's mapper declares no version, with the ORM `OrmJson.configureClient(builder)` |
 | F-C2-1 | From the stack's port: `MediaType`'s names were no constants, so an annotation could not name them | `final val`s (C159) |
+| F-C2-2 | From the stack's port: `cdiValidate` reported problems that a provider with an injected constructor and none without parameters would have prevented ("no body writer writes …", "no converter makes …", "no body reader reads …"). A validation bootstrap leaves such a provider out (F-RS4-7), and skipped only the provider's own problems | The model marks the problems a missing provider may cause, with the kinds of provider and, for a reader or a writer, the type (`ModelBuilder`, `Wanted`); CDI's extension leaves out those that a left-out provider of that kind may have served, in `skippedInValidation`. `cdi-broken` has a reader and writer, a converter and a binder with an injected dependency, whose problems `cdiValidateCheck` must not find, and a result no left-out writer can write, which it must; without the change it finds the four (C161) |
 | F-OA-1 | CDI's extension made no invoker for a method whose HTTP method is on the trait: CDI's annotated type carries the class's own annotations only | `RestCdiExtension.managedBean` takes the model's reading (`Annotated.read`) and the class's effective `@Path` as well |
 
 ## 8. Changes
 
 | Id | Section | Change |
 |---|---|---|
+| C161 | Status, 12.3 | A validation bootstrap leaves out the problems a left-out provider's absence may cause (F-C2-2) |
 | C160 | Status, 10.7, 11.3, 11.6, 12.4, 18.2, App. C | The entity itself as the body of a save, the stored object with the document applied under strict input rules; `stale` is 409; `MethodBinder`; DR-47 |
 | C159 | Status, App. C | `MediaType`'s names are constants (F-C2-1) |
 | C158 | Status, 5.3, 11.3, 11.6, 18.2, App. A, App. C | One trait on both sides; an entity as a client's parameter sent as its identity; option B decided in 11.3; a deferred call fails its `Future` for a value it cannot send; DR-42 revised |

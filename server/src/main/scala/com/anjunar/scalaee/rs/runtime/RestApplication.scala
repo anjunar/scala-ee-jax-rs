@@ -60,10 +60,21 @@ final class Deployment private[runtime] (
     val problems: Seq[DeploymentProblem],
     val warnings: Seq[String],
     val report: String,
-    app: RestApplication | Null
+    app: RestApplication | Null,
+    wanting: java.util.IdentityHashMap[DeploymentProblem, Wanted] = new java.util.IdentityHashMap()
 ):
   def isValid: Boolean                     = problems.isEmpty
   def application: Option[RestApplication] = Option(app)
+
+  /** Whether the problem may come from the provider class's absence (F-C2-2): a resource's parameter that no converter
+    * makes or that is read as the entity, where the provider is a converter or a binder; an entity that no reader reads
+    * or a result that no writer writes, where it is a reader or a writer whose type may be chosen for it; any of these,
+    * where it is a feature, which may register providers of every kind. CDI's validation bootstrap leaves out a provider
+    * that it cannot make without the container, and does not report what this says that provider may have served.
+    */
+  private[rs] def mayLack(problem: DeploymentProblem, provider: ClassDescriptor[?]): Boolean =
+    val wanted = wanting.get(problem)
+    wanted != null && wanted.mayBe(provider)
 
 object RestApplication:
   /** A builder over the registry the runtime assembles. */
@@ -414,7 +425,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
             case _               => Dispatcher.DefaultResponseBuffer
           val dispatcher = new Dispatcher(new Tree(routes), configuration, if application == null then Report.NoApplication else application.nn, factory, serverProviders, buffer)
           new RestApplication(model, warnings, report, configuration, blockingPossible, dispatcher, planned.toSeq, new LinkResolver(model, converters.toSeq, registry))
-      new Deployment(model, problems.toSeq, warnings, report, deployed)
+      new Deployment(model, problems.toSeq, warnings, report, deployed, built.wanting)
 
   /** A provider as deployment found it: its priority, its place among the registrations, its class's descriptor. */
   private final class Found(val instance: AnyRef, val priority: Int, val name: String, val descriptor: ClassDescriptor[?] | Null, val index: Int)

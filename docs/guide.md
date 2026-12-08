@@ -313,7 +313,9 @@ final class NotFoundMapper(uri: UriInfo) extends ExceptionMapper[NotFound]:   //
   `Configuration`, a singleton.
 * Interceptors and decorators of CDI apply to resource methods, which are called through CDI's method invoker.
 * Every problem of the deployment is a CDI deployment problem, so `cdiValidate` fails the build of a module with a wrong
-  resource method (`cdi-broken`).
+  resource method (`cdi-broken`). A provider that is a bean with injected dependencies and no constructor without
+  parameters is not made in that check, nor are the problems its absence may cause reported, such as a result that
+  only it writes; the deployment at the application's start has it and reports what is still wrong.
 
 Authentication and authorisation are not this layer's: `SecurityContext` shows what the floor established, and a
 request filter is the seam for a check (Q-RS10).

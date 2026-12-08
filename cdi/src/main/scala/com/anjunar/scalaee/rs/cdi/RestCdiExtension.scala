@@ -3,6 +3,7 @@ package com.anjunar.scalaee.rs.cdi
 import java.util.concurrent.ConcurrentHashMap
 
 import scala.annotation.StaticAnnotation
+import scala.jdk.CollectionConverters.*
 
 import com.anjunar.scalaee.cdi.context.{ApplicationScoped, Dependent, RequestScoped, SessionScoped}
 import com.anjunar.scalaee.cdi.event.Observes
@@ -58,7 +59,10 @@ final class CurrentRestRequestSlot extends CurrentRestRequest:
   *
   * In a validation bootstrap (`cdiValidate`) CDI creates no instance. The deployment then runs with the providers made
   * through their constructors without parameters, as the runtime makes them without CDI; a provider that is a bean
-  * with injected dependencies is left out of that check, and the problems its absence would cause are not reported.
+  * with injected dependencies is left out of that check, and the problems its absence may cause are not reported: its
+  * own, and a resource's parameter that no converter makes or that is read as the entity, an entity that no reader
+  * reads, a result that no writer writes, where the provider is of that kind or a feature (F-C2-2). They are in
+  * [[skippedInValidation]]; the deployment at the application's start, with every provider, reports what is left.
   */
 final class RestCdiExtension extends Extension:
   private val invokers                      = new ConcurrentHashMap[String, Invoker[Any, Any]]
@@ -120,7 +124,7 @@ final class RestCdiExtension extends Extension:
     val validating = manager.bootstrapMode == BootstrapMode.Validate
     val instances  = new RestInstances(manager, this, validating)
     val deployment = RestApplication.builder.discover().instances(instances).deploy()
-    val (left, kept) = deployment.problems.partition(p => validating && instances.injectedProvider(p))
+    val (left, kept) = deployment.problems.partition(p => validating && instances.leftOut(p, deployment))
     skipped = left.map(_.message)
     kept.foreach(p => event.addDeploymentProblem(new DeploymentException(Seq(RestCdiExtension.describe(p)))))
     deployed = deployment
@@ -175,19 +179,23 @@ final class RestInstaller(extension: RestCdiExtension, options: RestServletOptio
   */
 final class RestInstances(manager: BeanManager, extension: RestCdiExtension, validating: Boolean) extends InstanceFactory:
   private val beans   = new ConcurrentHashMap[String, Option[Bean[Any]]]
-  private val omitted = ConcurrentHashMap.newKeySet[String]()
+  private val omitted = new ConcurrentHashMap[String, ClassDescriptor[?]]
   @volatile private var current: CurrentRestRequest | Null = null
 
   def beanOf(d: ClassDescriptor[?]): Option[Bean[Any]] =
     beans.computeIfAbsent(d.id.value, _ => manager.getBeans(Type.Class(d.id)).find(_.beanClass.id == d.id).map(_.asInstanceOf[Bean[Any]]))
 
   /** Whether the problem belongs to a provider that CDI would have made and a validation bootstrap could not. */
-  def injectedProvider(p: DeploymentProblem): Boolean = p.resource.exists(d => omitted.contains(d.id.value))
+  def injectedProvider(p: DeploymentProblem): Boolean = p.resource.exists(d => omitted.containsKey(d.id.value))
+
+  /** Whether the problem belongs to such a provider, or may come from its absence (F-C2-2). */
+  private[cdi] def leftOut(p: DeploymentProblem, deployment: Deployment): Boolean =
+    injectedProvider(p) || omitted.values.asScala.exists(d => deployment.mayLack(p, d))
 
   override def provider(descriptor: ClassDescriptor[?]): AnyRef | Null =
     beanOf(descriptor) match
       case Some(bean) if validating =>
-        if !descriptor.constructors.exists(_.parameters.isEmpty) then omitted.add(descriptor.id.value)
+        if !descriptor.constructors.exists(_.parameters.isEmpty) then omitted.put(descriptor.id.value, descriptor)
         null
       case Some(bean) => manager.getReference(bean, Type.Class(descriptor.id), manager.createCreationalContext(Some(bean))).asInstanceOf[AnyRef]
       case None       => null

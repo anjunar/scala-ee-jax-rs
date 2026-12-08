@@ -382,7 +382,8 @@ lazy val cdiTestsWasm = project
   )
 
 // Wrong on purpose (12.3, 18.2 RS4): a resource method whose @PathParam names no template variable. Not in the root
-// aggregate, whose build would fail with it; cdiValidateCheck runs its cdiValidate and expects it to fail.
+// aggregate, whose build would fail with it; cdiValidateCheck runs its cdiValidate and expects it to fail. Since 1.1
+// also providers with injected dependencies, whose absence in the validation must not be reported (F-C2-2).
 lazy val cdiBroken = project
   .in(file("cdi-broken"))
   .dependsOn(cdi.jvm(scalaV), clientCdi.jvm(scalaV))
@@ -790,11 +791,15 @@ lazy val root = project
         case Result.Value(problems) => sys.error("cdiValidateCheck: cdiValidate of cdi-broken passed: " + problems.mkString("; "))
         case Result.Inc(inc) =>
           val text     = Incomplete.allExceptions(inc).map(_.getMessage).mkString("\n")
-          val expected = Seq("Broken.read", "'missing'", "WrongContract's calls")
+          val expected = Seq("Broken.read", "'missing'", "WrongContract's calls", "Sounds.quiet: no body writer writes the result of type Silence")
+          // F-C2-2: what only the providers with injected dependencies serve, which the validation leaves out.
+          val unexpected = Seq("which no converter makes", "entity parameter 'listener'", "entity parameter 'audio'", "of type Audio")
           IO.write(out, text + "\n")
           val missing = expected.filterNot(text.contains)
           if (missing.nonEmpty) sys.error("cdiValidateCheck: cdiValidate failed, but without " + missing.mkString(", ") + "; see " + out)
-          log.info(s"[cdi] cdiValidate of cdi-broken fails as expected, with the resource method's problem and the contract's ($out)")
+          val wrong = unexpected.filter(text.contains)
+          if (wrong.nonEmpty) sys.error("cdiValidateCheck: cdiValidate reported what a left-out provider serves: " + wrong.mkString(", ") + "; see " + out)
+          log.info(s"[cdi] cdiValidate of cdi-broken fails as expected, with the resource method's problem, the contract's and the one no left-out provider serves ($out)")
       }
     },
     testkitCheck := Def.uncached {

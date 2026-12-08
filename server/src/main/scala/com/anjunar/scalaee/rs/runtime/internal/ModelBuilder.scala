@@ -5,10 +5,10 @@ import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.*
-import com.anjunar.scalaee.rs.common.{Annotated, EntityProviders, Types => Shared}
+import com.anjunar.scalaee.rs.common.{Annotated, EntityProviders, Nearness, Types => Shared}
 import com.anjunar.scalaee.rs.container.Suspended
-import com.anjunar.scalaee.rs.core.{Context, MediaType}
-import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, DeclaredParameter, MethodBinder, ParameterBinder}
+import com.anjunar.scalaee.rs.core.{Context, Feature, MediaType}
+import com.anjunar.scalaee.rs.ext.{AsyncMessageBodyReader, AsyncParameterBinder, DeclaredParameter, MessageBodyReader, MessageBodyWriter, MethodBinder, ParamConverterProvider, ParameterBinder}
 import com.anjunar.scalaee.rs.model.*
 
 // The resource model built from Reflection's registry (docs/ARCHITECTURE.md 5.2, 5.3) and checked while it is built
@@ -16,14 +16,55 @@ import com.anjunar.scalaee.rs.model.*
 // from being found.
 
 /** The model with what deployment decided for it: each converted parameter's conversion, each bound parameter's
-  * binder, the problems.
+  * binder, the problems, and for those that a missing provider may cause, what they want (F-C2-2).
   */
 final class BuiltModel(
     val model: ResourceModel,
     val problems: Vector[DeploymentProblem],
     val conversions: java.util.IdentityHashMap[ResourceParameter, Conversion],
-    val binders: java.util.IdentityHashMap[ResourceParameter, AnyRef]
+    val binders: java.util.IdentityHashMap[ResourceParameter, AnyRef],
+    val wanting: java.util.IdentityHashMap[DeploymentProblem, Wanted] = new java.util.IdentityHashMap()
 )
+
+/** A kind of provider whose absence a problem of the model may come from (F-C2-2): a parameter that no converter makes
+  * or that is read as the entity, an entity that no reader reads, a result that no writer writes. CDI's validation
+  * bootstrap leaves out a provider that it cannot make without the container, and with it what that provider serves.
+  */
+enum ProviderKind:
+  case Reader, Writer, Converter, Binder
+
+object ProviderKind:
+  private def sym[T](using t: TypeToken[T]): SymbolId = t.tpe.classSymbol.getOrElse(sys.error("no class symbol: " + t.tpe.show))
+  private val kinds: Seq[(SymbolId, Set[ProviderKind])] = Seq(
+    sym[MessageBodyReader[Any]]      -> Set(Reader),
+    sym[AsyncMessageBodyReader[Any]] -> Set(Reader),
+    sym[MessageBodyWriter[Any]]      -> Set(Writer),
+    sym[ParamConverterProvider]      -> Set(Converter),
+    sym[ParameterBinder[Any]]        -> Set(Binder),
+    sym[AsyncParameterBinder[Any]]   -> Set(Binder),
+    // A feature registers providers of any kind.
+    sym[Feature] -> ProviderKind.values.toSet
+  )
+
+  /** The kinds a provider class is, by its base types. */
+  def of(d: ClassDescriptor[?]): Set[ProviderKind] =
+    val symbols = d.baseTypes.flatMap(_.classSymbol).toSet
+    kinds.collect { case (s, k) if symbols.contains(s) => k }.flatten.toSet
+
+/** What a problem that a missing provider may cause wants (F-C2-2): a provider of one of the kinds; a body reader or
+  * writer only where its type is the entity's or the result's, or one of their base types, or says nothing (7.3), as
+  * deployment chooses one. A converter or a binder answers by the type it is asked about, so any may be the one.
+  */
+final class Wanted(val kinds: Set[ProviderKind], entity: Type | Null, lookup: TypeLookup):
+  def mayBe(provider: ClassDescriptor[?]): Boolean =
+    def fits(arguments: Option[Seq[Type]]): Boolean =
+      entity == null || arguments.flatMap(_.headOption).forall(t => Nearness.distance(entity.nn, t, lookup) != Nearness.No)
+    ProviderKind.of(provider).exists { k =>
+      kinds.contains(k) && (k match
+        case ProviderKind.Reader => fits(provider.typeArgumentsOf[MessageBodyReader[Any]].orElse(provider.typeArgumentsOf[AsyncMessageBodyReader[Any]]))
+        case ProviderKind.Writer => fits(provider.typeArgumentsOf[MessageBodyWriter[Any]])
+        case _                   => true)
+    }
 
 /** A parameter binder as deployment holds it (10.7): the instance, in either form, and its name for the report. */
 final class BinderMember(val instance: AnyRef, val name: String):
@@ -46,9 +87,16 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
   private val problems    = mutable.ArrayBuffer.empty[DeploymentProblem]
   private val conversions = new java.util.IdentityHashMap[ResourceParameter, Conversion]()
   private val bound       = new java.util.IdentityHashMap[ResourceParameter, AnyRef]()
+  private val wanting     = new java.util.IdentityHashMap[DeploymentProblem, Wanted]()
 
   private def problem(message: String, resource: ClassDescriptor[?] | Null = null, method: Method[?] | Null = null): Unit =
     problems += new DeploymentProblem(message, Option(resource), Option(method))
+
+  /** A problem that a missing provider of one of the kinds may cause (F-C2-2). */
+  private def lacking(kinds: Set[ProviderKind], entity: Type | Null, message: String, resource: ClassDescriptor[?], method: Method[?] | Null): Unit =
+    val p = new DeploymentProblem(message, Option(resource), Option(method))
+    problems += p
+    wanting.put(p, new Wanted(kinds, entity, registry))
 
   /** Whether the class is a root resource class: a concrete class that declares `@Path`, or inherits it from a base
     * class or, since 1.1, from a trait it implements (this project's additions to Spec 3.6, which inherits no annotation
@@ -72,7 +120,7 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
 
   def build(applicationPath: String, candidates: Seq[ClassDescriptor[?]]): BuiltModel =
     val classes = candidates.filter(isRoot).map(resourceClass)
-    new BuiltModel(new ResourceModel(applicationPath, classes), problems.toVector, conversions, bound)
+    new BuiltModel(new ResourceModel(applicationPath, classes), problems.toVector, conversions, bound, wanting)
 
   /** Problems of a class that the deployment lists as a resource but that is none. */
   def notARoot(d: ClassDescriptor[?]): Unit =
@@ -227,7 +275,7 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
         if default.isDefined then problem(s"$at: a Cookie has no default value", d, m)
       case ParameterSource.Path(_) | ParameterSource.Query(_) | ParameterSource.Header(_) | ParameterSource.Cookie(_) | ParameterSource.Matrix(_) | ParameterSource.Form(_) =>
         converters.plan(tpe, annotations) match
-          case Left(why) => problem(s"$at (${source.describe}) is $why", d, m)
+          case Left(why) => lacking(Set(ProviderKind.Converter, ProviderKind.Binder), null, s"$at (${source.describe}) is $why", d, m)
           case Right(c) =>
             conversions.put(rp, c)
             // A converter that waits is not asked at deployment: it loads what the value names (8.2).
@@ -281,10 +329,11 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
     for p <- rm.parameters; n <- pathNames(p) if !names.contains(n) do
       problem(s"${rm.name}: the path parameter '$n' names no variable of the template '${rm.path.text}'", d, m)
     val bodies = rm.parameters.filter(_.source == ParameterSource.Entity)
-    if bodies.size > 1 then problem(s"${rm.name}: more than one entity parameter (${bodies.map(_.name).mkString(", ")})", d, m)
+    // A parameter without a binding annotation that no binder takes is the entity (7.2, 10.7).
+    if bodies.size > 1 then lacking(Set(ProviderKind.Binder), null, s"${rm.name}: more than one entity parameter (${bodies.map(_.name).mkString(", ")})", d, m)
     val forms = rm.parameters.flatMap(formNames)
     if bodies.nonEmpty && forms.nonEmpty then
-      problem(s"${rm.name}: the entity parameter '${bodies.head.name}' beside form parameters (${forms.mkString(", ")})", d, m)
+      lacking(Set(ProviderKind.Binder), null, s"${rm.name}: the entity parameter '${bodies.head.name}' beside form parameters (${forms.mkString(", ")})", d, m)
     // 7.5: an AsyncResponse answers instead of the result.
     val suspended = rm.parameters.filter(_.source == ParameterSource.Suspended)
     if suspended.size > 1 then problem(s"${rm.name}: more than one @Suspended parameter (${suspended.map(_.name).mkString(", ")})", d, m)
@@ -292,7 +341,7 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
       problem(s"${rm.name}: takes a @Suspended AsyncResponse and returns ${rm.result.describe}; it answers through the AsyncResponse and returns Unit (7.5)", d, m)
     // 7.3: a reader whose type the entity's conforms to; which one reads it decides the media type at the request.
     for e <- bodies.headOption if entities.readersFor(e.tpe).isEmpty do
-      problem(s"${rm.name}: no body reader reads the entity parameter '${e.name}' of type ${e.tpe.show}${consumed(rm)}", d, m)
+      lacking(Set(ProviderKind.Reader, ProviderKind.Binder), e.tpe, s"${rm.name}: no body reader reads the entity parameter '${e.name}' of type ${e.tpe.show}${consumed(rm)}", d, m)
     def entityOf(k: ResultKind): Option[Type] = k match
       case ResultKind.Entity(t)   => Some(t)
       case ResultKind.Optional(t) => Some(t)
@@ -300,6 +349,6 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
       case _                      => None
     // A top type is written by the value's class (7.5), which only the request knows.
     for t <- entityOf(rm.result) if !Shared.isTop(t) && entities.writersFor(t).isEmpty do
-      problem(s"${rm.name}: no body writer writes the result of type ${t.show}${if rm.produces.isEmpty then "" else s", as ${rm.produces.map(_.render).mkString(", ")}"}", d, m)
+      lacking(Set(ProviderKind.Writer), t, s"${rm.name}: no body writer writes the result of type ${t.show}${if rm.produces.isEmpty then "" else s", as ${rm.produces.map(_.render).mkString(", ")}"}", d, m)
 
   private def consumed(rm: ResourceMethod): String = if rm.consumes.isEmpty then "" else s", as ${rm.consumes.map(_.render).mkString(", ")}"
