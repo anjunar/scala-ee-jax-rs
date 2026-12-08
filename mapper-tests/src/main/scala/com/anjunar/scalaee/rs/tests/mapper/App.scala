@@ -261,6 +261,14 @@ trait PostContract extends PostPaths:
   @GET @Path("/{id}/later") @Public @UseView(PostSummary)
   def later(@PathParam("id") post: BlogPost): Future[BlogPost]
 
+  /** A new post: no path parameter of its type, so the body is read new, as in 1.0. */
+  @POST @Consumes(MediaType.APPLICATION_JSON) @Public @UseView(FullPost)
+  def create(@UseView(NewPost) post: BlogPost): BlogPost
+
+  /** The owner's form (A-RS11): the stored post the path names, the body applied to it under strict rules. */
+  @PUT @Path("/{id}") @Consumes(MediaType.APPLICATION_JSON) @Public @UseView(FullPost)
+  def save(@PathParam("id") post: BlogPost, body: BlogPost): Future[BlogPost]
+
   @DELETE @Path("/{id}") @AdminOnly
   def delete(@PathParam("id") post: BlogPost): Unit
 
@@ -274,6 +282,11 @@ class PostResource extends PostContract:
     val t = Store.posts.get(id).fold(throw new NotFoundException(s"no post '$id'"))(_.title)
     if upper then t.toUpperCase else t
   def later(post: BlogPost): Future[BlogPost] = Future.successful(post)
+  def create(post: BlogPost): BlogPost = Store.add(post)
+  def save(post: BlogPost, body: BlogPost): Future[BlogPost] =
+    Events.add(s"save post ${body.id}, the path's object: ${post eq body}")
+    body.version += 1
+    Future.successful(body)
   def delete(post: BlogPost): Unit = BlogPostProcess.delete(post)
 
 @Path("/commands")

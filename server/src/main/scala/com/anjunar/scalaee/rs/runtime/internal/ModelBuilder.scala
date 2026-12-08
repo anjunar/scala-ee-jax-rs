@@ -8,7 +8,7 @@ import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.common.{Annotated, EntityProviders, Types => Shared}
 import com.anjunar.scalaee.rs.container.Suspended
 import com.anjunar.scalaee.rs.core.{Context, MediaType}
-import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ParameterBinder}
+import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, DeclaredParameter, MethodBinder, ParameterBinder}
 import com.anjunar.scalaee.rs.model.*
 
 // The resource model built from Reflection's registry (docs/ARCHITECTURE.md 5.2, 5.3) and checked while it is built
@@ -31,6 +31,14 @@ final class BinderMember(val instance: AnyRef, val name: String):
     case b: ParameterBinder[?]      => b.binds(tpe, annotations)
     case b: AsyncParameterBinder[?] => b.binds(tpe, annotations)
     case _                          => false
+
+  /** A resource method's parameter (since 1.1): a [[MethodBinder]] sees the method, any other binder the parameter. */
+  def binds(offer: Offer): Boolean = instance match
+    case b: MethodBinder => b.binds(offer.httpMethod, offer.parameter, offer.parameters)
+    case _               => binds(offer.parameter.tpe, offer.parameter.annotations)
+
+/** A resource method's parameter as deployment offers it to the binders, with its method (10.7, since 1.1). */
+final class Offer(val httpMethod: String, val parameter: DeclaredParameter, val parameters: Seq[DeclaredParameter])
 
 final class ModelBuilder(registry: ClassRegistry, converters: Converters, entities: EntityProviders, runtimeMakesResources: Boolean, binders: Seq[BinderMember] = Nil):
   import Types.*
@@ -155,7 +163,10 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
       val produces = instances(own) { case p: Produces => p.value }.headOption.map(mediaTypes(_, "@Produces", d, m)).getOrElse(rc.produces)
       val consumes = instances(own) { case c: Consumes => c.value }.headOption.map(mediaTypes(_, "@Consumes", d, m)).getOrElse(rc.consumes)
       val encoded  = classEncoded || own.exists(_.instance.exists(_.isInstanceOf[Encoded]))
-      val params   = m.parameters.zip(read.parameters).map((p, anns) => parameter(p.index, p.name, p.tpe, anns, encoded, d, m, constructor = false))
+      val declared = m.parameters.zip(read.parameters).map((p, anns) => new DeclaredParameter(p.index, p.name, p.tpe, anns))
+      val params   = m.parameters.zip(read.parameters).zip(declared).map { case ((p, anns), dp) =>
+        parameter(p.index, p.name, p.tpe, anns, encoded, d, m, constructor = false, new Offer(verbs.head, dp, declared))
+      }
       val result   = resultKind(m.returnType)
       val bindings = (own ++ rc.annotations).filter(_.metaAnnotations.exists(_.instance.exists(_.isInstanceOf[NameBinding])))
         .map(_.annotationType).distinct.flatMap(registry.bySymbol)
@@ -172,7 +183,7 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
         case None        => argumentOf(tpe, OptionSym).fold(ResultKind.Entity(tpe))(ResultKind.Optional(_))
 
   /** A parameter's source from its annotations (7.2); its conversion where it is a converted string. */
-  private def parameter(index: Int, name: String, tpe: Type, annotations: Seq[Annotation], encodedAround: Boolean, d: ClassDescriptor[?], m: Method[?] | Null, constructor: Boolean): ResourceParameter =
+  private def parameter(index: Int, name: String, tpe: Type, annotations: Seq[Annotation], encodedAround: Boolean, d: ClassDescriptor[?], m: Method[?] | Null, constructor: Boolean, offer: Offer | Null = null): ResourceParameter =
     val at       = if constructor then s"${d.name}: the constructor's parameter '$name'" else s"${where(d, m)}: the parameter '$name'"
     val values   = annotations.flatMap(_.instance)
     val bindings = values.filter(isBinding)
@@ -184,7 +195,11 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
     val offered = bindings.headOption match
       case Some(_: Context) | Some(_: BeanParam) | Some(_: Suspended) => false
       case _                                                          => true
-    val binder = if offered then binders.find(_.binds(tpe, annotations)).orNull else null
+    // A resource method's parameter is offered with its method, so that a MethodBinder sees the others (since 1.1).
+    val binder =
+      if !offered then null
+      else if offer == null then binders.find(_.binds(tpe, annotations)).orNull
+      else binders.find(_.binds(offer.nn)).orNull
     val source: ParameterSource = if binder != null then ParameterSource.Bound(binder.nn.name) else bindings.headOption match
       case Some(_: Suspended) =>
         if constructor then problem(s"$at carries @Suspended, which only a resource method's parameter may (7.5)", d, m)

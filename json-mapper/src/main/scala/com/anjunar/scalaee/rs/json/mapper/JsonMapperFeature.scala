@@ -8,7 +8,7 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.json.Json
 import com.anjunar.scalaee.json.mapper.*
 import com.anjunar.scalaee.reflection.*
-import com.anjunar.scalaee.rs.{NotFoundException, PathParam}
+import com.anjunar.scalaee.rs.{BeanParam, CookieParam, FormParam, HeaderParam, MatrixParam, NotFoundException, PathParam, QueryParam}
 import com.anjunar.scalaee.rs.client.InvocationBuilder
 import com.anjunar.scalaee.rs.common.{DeclaresMediaTypes, Streams, Text, Types}
 import com.anjunar.scalaee.rs.container.*
@@ -30,6 +30,10 @@ import com.anjunar.scalaee.rs.model.*
   * parameter of a trait, is sent as its identity, which the server's loader loads it by, so that one trait serves both
   * sides with `@PathParam("id") post: BlogPost`.
   *
+  * The server, since 1.1 (A-RS11): an entity parameter of a loaded type, in a method with exactly one path or query
+  * parameter of the same type, is the stored object that parameter names with the document applied, under strict input
+  * rules, `save(@PathParam("id") user: User, body: User)`; a document the mapper finds `stale` is a conflict (409).
+  *
   * The mapper's policy is the application's: the feature takes the mapper as it is built, in a browser
   * `JsonMapper.permitAll` (JM Q-J4). Registers the JSON tree's provider too, which nearness puts first for `Json`
   * itself (7.3).
@@ -43,7 +47,8 @@ final class JsonMapperFeature private (
     preparations: Vector[CallPreparation],
     asyncPreparations: Vector[AsyncCallPreparation],
     validationFailed: String,
-    conflict: String
+    conflict: String,
+    rules: InputRules
 ) extends Feature:
   import JsonMapperFeature.*
 
@@ -55,9 +60,10 @@ final class JsonMapperFeature private (
       preparations: Vector[CallPreparation] = preparations,
       asyncPreparations: Vector[AsyncCallPreparation] = asyncPreparations,
       validationFailed: String = validationFailed,
-      conflict: String = conflict
+      conflict: String = conflict,
+      rules: InputRules = rules
   ): JsonMapperFeature =
-    new JsonMapperFeature(mapper, loaders, asyncLoaders, checks, asyncChecks, preparations, asyncPreparations, validationFailed, conflict)
+    new JsonMapperFeature(mapper, loaders, asyncLoaders, checks, asyncChecks, preparations, asyncPreparations, validationFailed, conflict, rules)
 
   /** Loads entities for path and query parameters and for the targets of prepared changes (server). */
   def loader(loader: EntityLoader): JsonMapperFeature           = copy(loaders = loaders :+ loader)
@@ -73,6 +79,11 @@ final class JsonMapperFeature private (
     */
   def problemTypes(validationFailed: String, conflict: String): JsonMapperFeature =
     copy(validationFailed = validationFailed, conflict = conflict)
+  /** The input rules a body is applied to its stored object with (server; since 1.1, A-RS11): `InputRules.strict`
+    * unless set, since the method does not see the mapper's notes, and a property the view does not take would be lost
+    * without a word.
+    */
+  def inputRules(rules: InputRules): JsonMapperFeature = copy(rules = rules)
 
   private def handles(tpe: Type, mediaType: MediaType): Boolean = MediaType.isJson(mediaType) && throughMapper(tpe)
 
@@ -139,9 +150,14 @@ final class JsonMapperFeature private (
 
   // --- The server
 
+  /** A document the mapper refuses, 400; one it finds `stale`, a declared version that is not the object's (JM 6.8),
+    * a conflict, 409, with the problems as `errors` (since 1.1, A-RS11).
+    */
   private object MappingProblems extends ExceptionMapper[JsonMappingException]:
     def toResponse(exception: JsonMappingException): Response =
-      new ProblemDetails(400, validationFailed, "", Some(ProblemTypes.InvalidValues), None, Some(exception.problems.toJson)).response
+      if exception.problems.all.exists(_.code == "stale") then
+        new ProblemDetails(409, conflict, "", Some(StaleDocument), None, Some(exception.problems.toJson)).response
+      else new ProblemDetails(400, validationFailed, "", Some(ProblemTypes.InvalidValues), None, Some(exception.problems.toJson)).response
 
   private object StaleChanges extends ExceptionMapper[StaleChangeException]:
     def toResponse(exception: StaleChangeException): Response =
@@ -212,17 +228,73 @@ final class JsonMapperFeature private (
     def bind(context: BindingContext): Future[Any] =
       val element = context.parameter.tpe.typeArguments.head
       val id      = idOf(context, pathOf(context.parameter.annotations).getOrElse(""))
-      val target: Future[Any] = loaders.find(_.handles(element)) match
-        case Some(l) => Future.fromTry(scala.util.Try(l.load(element, id).getOrElse(throw missing(element, id))))
-        case None =>
-          asyncLoaders.find(_.handles(element)) match
-            case Some(l) => l.load(element, id).map(_.getOrElse(throw missing(element, id)))
-            case None    => Future.failed(new IllegalStateException(s"no EntityLoader loads ${element.show}"))
-      target.flatMap { t =>
+      loadLater(element, id).flatMap { t =>
         val json = document(context)
         checks.foreach(_.check(t, json, context))
         asyncChecks.foldLeft(Future.unit)((f, c) => f.flatMap(_ => c.check(t, json, context)))
           .map(_ => mapper.prepare(json, t, element, viewOf(context), MergeOptions.default))
+      }
+
+  /** The target through a loader that answers now, else one that waits; none is 404. */
+  private def loadLater(tpe: Type, id: String): Future[Any] =
+    given ExecutionContext = ExecutionContext.parasitic
+    loaders.find(_.handles(tpe)) match
+      case Some(l) => Future.fromTry(scala.util.Try(l.load(tpe, id).getOrElse(throw missing(tpe, id))))
+      case None =>
+        asyncLoaders.find(_.handles(tpe)) match
+          case Some(l) => l.load(tpe, id).map(_.getOrElse(throw missing(tpe, id)))
+          case None    => Future.failed(new IllegalStateException(s"no EntityLoader loads ${tpe.show}"))
+
+  // --- A body applied to the stored object another parameter names (since 1.1, A-RS11; 12.4)
+
+  private def loadsNow(tpe: Type): Boolean   = asyncChecks.isEmpty && loaders.exists(_.handles(tpe))
+  private def loadsLater(tpe: Type): Boolean = !loadsNow(tpe) && (loaders.exists(_.handles(tpe)) || asyncLoaders.exists(_.handles(tpe)))
+
+  /** Whether the model's parameter is such a body, bound by [[Entities]] or [[WaitingEntities]]. */
+  private def changesStored(p: ResourceParameter, method: ResourceMethod): Boolean =
+    p.source.isInstanceOf[ParameterSource.Bound] && (loadsNow(p.tpe) || loadsLater(p.tpe)) &&
+      namer(Declared.of(p), method.parameters.map(Declared.of)).isDefined
+
+  /** The id of the stored object, from the parameter that names it. */
+  private def storedId(context: BindingContext): String =
+    val all = context.resourceInfo.resource.parameters.map(Declared.of)
+    namer(Declared.of(context.parameter), all) match
+      case Some(Left(name))  => context.uriInfo.pathParameters.get(name).flatMap(_.headOption).getOrElse("")
+      case Some(Right(name)) => context.uriInfo.queryParameters.get(name).flatMap(_.headOption).getOrElse("")
+      case None              => ""
+
+  /** The document applied: the parameter's view, else the method's, the feature's input rules; problems are thrown. */
+  private def applied(json: Json, target: Any, context: BindingContext): Any =
+    mapper.prepare(json, target, context.parameter.tpe, viewOf(context), MergeOptions.default.withRules(rules)).orThrow().apply().target
+
+  private object Entities extends ParameterBinder[Any], MethodBinder:
+    def binds(tpe: Type, annotations: Seq[Annotation]): Boolean = false
+
+    def binds(httpMethod: String, parameter: DeclaredParameter, parameters: Seq[DeclaredParameter]): Boolean =
+      loadsNow(parameter.tpe) && namer(Declared.of(parameter), parameters.map(Declared.of)).isDefined
+
+    def bind(context: BindingContext): Any =
+      val tpe    = context.parameter.tpe
+      val id     = storedId(context)
+      val loader = loaders.find(_.handles(tpe)).getOrElse(throw new IllegalStateException(s"no EntityLoader loads ${tpe.show}"))
+      val target = loader.load(tpe, id).getOrElse(throw missing(tpe, id))
+      val json   = document(context)
+      checks.foreach(_.check(target, json, context))
+      applied(json, target, context)
+
+  private object WaitingEntities extends AsyncParameterBinder[Any], MethodBinder:
+    private given ExecutionContext = ExecutionContext.parasitic
+
+    def binds(tpe: Type, annotations: Seq[Annotation]): Boolean = false
+
+    def binds(httpMethod: String, parameter: DeclaredParameter, parameters: Seq[DeclaredParameter]): Boolean =
+      loadsLater(parameter.tpe) && namer(Declared.of(parameter), parameters.map(Declared.of)).isDefined
+
+    def bind(context: BindingContext): Future[Any] =
+      loadLater(context.parameter.tpe, storedId(context)).flatMap { t =>
+        val json = document(context)
+        checks.foreach(_.check(t, json, context))
+        asyncChecks.foldLeft(Future.unit)((f, c) => f.flatMap(_ => c.check(t, json, context))).map(_ => applied(json, t, context))
       }
 
   /** Per resource method (7.4): the method's view for an entity parameter that names none, since a reader is given
@@ -236,6 +308,7 @@ final class JsonMapperFeature private (
       for a <- methodView; p <- entity if Views.of(p.annotations) == null do context.register(new MethodView(a))
       if preparations.nonEmpty || asyncPreparations.nonEmpty then
         val read = entity.map(p => (p.tpe, Views.of(p.annotations)))
+          .orElse(rm.parameters.find(p => changesStored(p, rm)).map(p => (p.tpe, Views.of(p.annotations))))
           .orElse(rm.parameters.find(p => isChange(p.tpe)).map(p => (p.tpe.typeArguments.head, Views.of(p.annotations))))
         for (tpe, own) <- read do
           val call = (request: ContainerRequestContext) =>
@@ -307,7 +380,7 @@ final class JsonMapperFeature private (
           if !conforms(tpe, v.view.root.tpe) then problem(s"the view ${v.name} is a view of ${v.view.root.tpe.show}, $what a ${tpe.show}")
         val mv = Views.of(m.annotations)
         if mv != null && resolves(mv) then resultElement(m.result).foreach(fits(mv, _, "its result"))
-        for p <- m.parameters if (p.source == ParameterSource.Entity && throughMapper(p.tpe)) || isChange(p.tpe) do
+        for p <- m.parameters if (p.source == ParameterSource.Entity && throughMapper(p.tpe)) || isChange(p.tpe) || changesStored(p, m) do
           val own     = Views.of(p.annotations)
           val element = if isChange(p.tpe) then p.tpe.typeArguments.head else elementOf(p.tpe).getOrElse(p.tpe)
           val v       = if own != null then own else mv
@@ -332,13 +405,44 @@ final class JsonMapperFeature private (
       if loaders.nonEmpty || asyncLoaders.nonEmpty then context.register(Loaded)
       context.register(WaitingChanges)
       context.register(Changes)
+      if loaders.nonEmpty || asyncLoaders.nonEmpty then
+        context.register(WaitingEntities)
+        context.register(Entities)
       context.register(PerMethod)
       context.register(Check)
     true
 
 object JsonMapperFeature:
   def apply(mapper: JsonMapper): JsonMapperFeature =
-    new JsonMapperFeature(mapper, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, ProblemTypes.ValidationFailed, ProblemTypes.Conflict)
+    new JsonMapperFeature(mapper, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, ProblemTypes.ValidationFailed, ProblemTypes.Conflict, InputRules.strict)
+
+  /** The `detail` of a conflict the mapper found: a declared version that is not the object's (JM 6.8). */
+  private final val StaleDocument = "The document was written against an older state"
+
+  /** A parameter as the rule of A-RS11 reads it: deployment's `DeclaredParameter` or the model's `ResourceParameter`. */
+  private final class Declared(val index: Int, val name: String, val tpe: Type, val annotations: Seq[Annotation])
+  private object Declared:
+    def of(p: DeclaredParameter): Declared = new Declared(p.index, p.name, p.tpe, p.annotations)
+    def of(p: ResourceParameter): Declared = new Declared(p.index, p.name, p.tpe, p.annotations)
+
+  private def isBinding(a: Any): Boolean = a match
+    case _: PathParam | _: QueryParam | _: HeaderParam | _: CookieParam | _: MatrixParam | _: FormParam | _: BeanParam | _: Context | _: Suspended => true
+    case _                                                                                                                                        => false
+
+  /** What names the stored object a body changes (A-RS11; 12.4): for an entity parameter without a binding annotation,
+    * read by the mapper, the one path or query parameter of the same type its method has; `Left` a path's variable,
+    * `Right` a query's name. None with no such parameter or with more than one.
+    */
+  private def namer(p: Declared, all: Seq[Declared]): Option[Either[String, String]] =
+    if !throughMapper(p.tpe) || p.annotations.exists(_.instance.exists(isBinding)) then None
+    else
+      val named = all.filter(o => o.index != p.index && o.tpe == p.tpe).flatMap { o =>
+        o.annotations.iterator.flatMap(_.instance).collectFirst {
+          case a: PathParam  => Left(if a.value.isEmpty then o.name else a.value)
+          case a: QueryParam => Right(if a.value.isEmpty then o.name else a.value)
+        }
+      }
+      if named.size == 1 then named.headOption else None
 
   private def missing(tpe: Type, id: String): NotFoundException = new NotFoundException(s"no ${tpe.show} '$id'")
 

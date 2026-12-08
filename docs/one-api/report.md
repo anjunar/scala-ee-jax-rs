@@ -6,7 +6,7 @@
 | Branch | `master`, 1.1.0-SNAPSHOT. `1.0.x` holds 1.0 and is not touched here |
 | Asked by | The owner's decision of 2026-12-08 for one JAX-RS API, "nur eine einzige und nicht 2" and "Ja, umstellen": one trait that the server's resource class implements and a client calls, no second copy of the contract for the client (`ANJUNAR-STACK-PLAN.md`, Q-AS14 and the items A-RS8 to A-RS12). The project's coordinator passed the items on in the order proposed, A-RS8 first. The owner's word of the same day stands: decide as much as possible without him, ask only where a decision is really hard |
 | Evidence before | `_stack/lab/one-rest-contract` (README, `Contracts.scala`, the sketch of a deferred call in `support/`): a trait with plain parameters serves both sides on 1.0.0 already |
-| Architecture | `docs/ARCHITECTURE.md` draft 0.19, the changes C155 to C159 of section 7 |
+| Architecture | `docs/ARCHITECTURE.md` draft 0.20, the changes C155 to C160 of section 8 |
 
 The stack's plan names its items A-RS8 to A-RS12. `docs/ARCHITECTURE.md` uses some of the same ids for its assumptions
 (17.2), so there they are written "the stack plan's A-RS*n*".
@@ -18,8 +18,8 @@ The stack's plan names its items A-RS8 to A-RS12. `docs/ARCHITECTURE.md` uses so
 | A-RS8 | `@Path` on a trait counts for the class that implements it | Built (2) |
 | A-RS9 | `@BeanParam` in a client's call | Built (3) |
 | A-RS10 | Deferred calls, `calls(_.read(id)): Future[R]`, with Scala EE UI's A-U6 | Built (4); A-U6 is Scala EE UI's |
-| A-RS11 | One type for a change on both sides, a design for the mapper first; since the owner's decision of 18:35 the entity itself as the parameter on both sides, no change type | `Change[T]` designed (`change-design.md`, the mapper's answers in its section 5) and not built: the owner decided at 18:35 that a contract's methods take the entity itself (`def save(user: User): User`, "Ja, umstellen"). Its new design is settled with the mapper's and the ORM's threads before it is built. Its client half of `EntityLoader` is built with A-RS12 |
-| A-RS12 | One trait on both sides on five hosts; 11.3's table; the guide | Built (5), but for an entity as the body of a create and of a save, which comes with A-RS11 |
+| A-RS11 | One type for a change on both sides, a design for the mapper first; since the owner's decision of 18:35 the entity itself as the parameter on both sides, no change type | Built (6) in the owner's form, `save(@PathParam("id") user: User, body: User): Future[User]` (`entity-design.md`); `Change[T]` (`change-design.md`) is not built |
+| A-RS12 | One trait on both sides on five hosts; 11.3's table; the guide | Built (5), the create and the save with A-RS11 (6) |
 
 ## 2. A-RS8: a class takes `@Path` from its trait
 
@@ -135,23 +135,72 @@ trait carries no `@RestClient` either, which would make it a client bean on the 
 * **Five hosts.** The test kit's client and server run in one program on HotSpot, in a native image and on Node.js with
   both backends; a browser has no server of this runtime, so the fifth host is `client-tests`' `deferred-calls`, the
   same kind of trait called in Chromium against the recording server.
-* **Not run: an entity as the body** of a create and of a save. The owner decided at 18:35 that a contract takes the
-  entity itself and names no change type; it comes with A-RS11's new design.
+* **An entity as the body** of a create and of a save is A-RS11's (6), run in the same scenario.
 * **F-C2-1 (from the stack's port).** `MediaType.APPLICATION_JSON` and the other names were plain `val`s, which an
   annotation cannot name for Reflection (R102), so the port wrote string literals. They are `final val`s now, constants;
   `one-contract`'s parent trait names `MediaType.APPLICATION_JSON` with no warning, and `apiCheck` against 1.0.0 passes.
 
-## 6. Findings
+## 6. A-RS11: the entity itself as the body of a save
+
+The owner decided on 2026-12-08: at 18:35 that a contract's methods take the entity itself and name no change type
+("Ja, umstellen"), at 18:48 that the client sends the whole object and the server loads the entity and applies the
+document ("Ja so ist richtig"), at 18:49 the signature, `save(@PathParam("id") user: User, body: User): Future[User]`
+("Übrigens ist die Signatur so richtig"). The design is `entity-design.md`; `change-design.md`'s `Change[T]` is not
+built.
+
+* **The rule** (`JsonMapperFeature`'s binders `Entities` and `WaitingEntities`): an entity parameter without a binding
+  annotation, of a type a loader loads, in a method with exactly one path or query parameter of the same type, is the
+  stored object that parameter names with the document applied. The loader loads it by that parameter's value, none
+  is 404; the checks see it as loaded, with the document; `mapper.prepare` with the parameter's view, else the
+  method's, then `orThrow()` and `apply()`. A loader or a check that waits makes it the binder that waits. Every other
+  entity parameter is read new, as in 1.0: a create, a body of a type no loader loads, a body beside two parameters of
+  its type. The read's `CallPreparation` and the view's check at deployment cover such a parameter too.
+* **A binder that sees its method.** A binder was offered a parameter's type and annotations only (10.7), and this rule
+  needs the method's other parameters. The API gains `MethodBinder`, mixed into a `ParameterBinder` or an
+  `AsyncParameterBinder`, and `DeclaredParameter`: the model builder offers a resource method's parameter with the
+  HTTP method and every declared parameter, and asks `binds(tpe, annotations)` of any other binder as before. Additive;
+  `apiCheck` against 1.0.0 passes.
+* **Strict input rules** by default for such a body, `inputRules` sets others. A whole document sent back unchanged
+  passes, since a property that may not be written asks for nothing where its value is the current one (JM 9.2): the
+  run's saves send `id`, `slug` and `version` back.
+* **`stale` is 409.** A `JsonMappingException` whose problems include the mapper's `stale` (a declared version that is
+  not the object's, JM 6.8) is answered with the conflict type and the problems as `errors`, for a `PreparedChange`
+  too; any other stays 400. The ORM's `StaleProblemsMapper` becomes optional.
+* **The client** is A-RS12's: the path parameter goes as the object's identity, the body whole with its view, and the
+  answer is a new object.
+* **The run** (`one-contract`, the same log on four hosts): the model shows `body: bound by Entities`; a create is read
+  new; the client reads its own copy of post 2, changes the title and saves it whole: the stored post changes, the
+  test's `ChangeCheck` saw version 4, and the path's parameter and the body are one object; the answer saved again
+  with its author cleared clears it on the server; the first copy saved again is 409 from the check; a document with
+  a property the view does not take is 400 `unknown-property` and one with another post's identity 400
+  `identity-mismatch`, nothing applied; a second deployment whose mapper declares the version (`Builder.version`) and
+  has no check answers a stale document 409 with the problem `stale` and applies one in time.
+* **Traps** from the audit thread's lab (`_stack/lab/entity-as-parameter`, runs 7, 10 and 11 and a client with the
+  version hook), in the guide: a rule on the state before a change belongs in a check, since the method sees the
+  document's state; an object read with a narrower view and saved whole with a wider one sends defaults for what the
+  client never received, which the server writes (F-ER-1); a client's mapper that declares the version never takes
+  the server's from an answer, so every save is stale (F-ER-2).
+* **Not built: the request for a loader** (the ORM's request with 5ca6b9e, `EntityLoader.load` with the
+  `BindingContext`). A path parameter's entity is loaded by a parameter converter, which has no request in this API, as
+  in Jakarta's; giving the body's binder the context alone would give one loader a request in one place and none in the
+  other, and making path parameters binders would read the body before the method, against an `InputStream`
+  parameter's streaming. No seam is needed: the ORM's loader takes its session through CDI's `CurrentSession`, and without
+  CDI through the request thread's unit of work (`OrmEntityLoader.onThread`, the ORM's 57c7e1a).
+
+## 7. Findings
 
 | Id | Finding | Done |
 |---|---|---|
+| F-ER-1 | From the audit thread's run 11: an object read with a narrower view and saved whole with a wider one sends the client's defaults for what it never received, and the server writes them; strict rules do not refuse it, both properties being writable | The guide's rule, save with the view an object was read with or a narrower one; whether the client refuses the other case is the owner's question, which the audit thread put to him |
+| F-ER-2 | From the audit thread's run with the ORM's version hook on a client's mapper: a declared version is never written from a document, so the client never takes the server's and every save is stale | The guide: a client's mapper declares no version, with the ORM `OrmJson.configureClient(builder)` |
 | F-C2-1 | From the stack's port: `MediaType`'s names were no constants, so an annotation could not name them | `final val`s (C159) |
 | F-OA-1 | CDI's extension made no invoker for a method whose HTTP method is on the trait: CDI's annotated type carries the class's own annotations only | `RestCdiExtension.managedBean` takes the model's reading (`Annotated.read`) and the class's effective `@Path` as well |
 
-## 7. Changes
+## 8. Changes
 
 | Id | Section | Change |
 |---|---|---|
+| C160 | Status, 10.7, 11.3, 11.6, 12.4, 18.2, App. C | The entity itself as the body of a save, the stored object with the document applied under strict input rules; `stale` is 409; `MethodBinder`; DR-47 |
 | C159 | Status, App. C | `MediaType`'s names are constants (F-C2-1) |
 | C158 | Status, 5.3, 11.3, 11.6, 18.2, App. A, App. C | One trait on both sides; an entity as a client's parameter sent as its identity; option B decided in 11.3; a deferred call fails its `Future` for a value it cannot send; DR-42 revised |
 | C157 | Status, 11.3, 11.7, 18.2, App. A, App. C | Deferred calls of a trait written without `Future`, and their bean with CDI; DR-46 |

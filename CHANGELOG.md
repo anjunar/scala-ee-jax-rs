@@ -37,7 +37,13 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
   `ClientTargets` bean names (A-RS10, DR-46). With the mapper's feature a client sends an object of a class with an
   identity, as a path or query parameter, as that identity (`identityJson`), which the server's `EntityLoader` loads, so
   `@PathParam("id") post: BlogPost` is one parameter of one trait on both sides (A-RS12). A deferred call fails its
-  `Future`, not its caller, for a value it cannot send.
+  `Future`, not its caller, for a value it cannot send. A contract's save takes the entity itself,
+  `save(@PathParam("id") user: User, body: User): Future[User]` (A-RS11, DR-47): with the mapper's feature and a loader, a body beside a path or
+  query parameter of its type is the stored object that parameter names with the document applied, under strict input
+  rules (`JsonMapperFeature.inputRules`); other entity parameters are read new as before. `MethodBinder`: a parameter
+  binder that decides with the parameter's method in view.
+* A document the mapper finds `stale` (a declared version, `Builder.version`) is answered 409 with the conflict type,
+  no longer 400.
 * `MediaType.APPLICATION_JSON` and the other names are `final val`s, constants an annotation may name (F-C2-1).
 * Documents (A-RS7): the stale statements of 12.7, 12.9 and 14 corrected, the requests this project received recorded
   (17.4), the guide's and `differences-from-resteasy.md`'s sections for 1.1.

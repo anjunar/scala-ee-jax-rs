@@ -119,6 +119,8 @@ What is added (10.7):
   provider has to wait for something, a database for example; on Node.js nothing may block.
 * **Parameter binders.** A `ParameterBinder[T]` supplies a parameter from the whole request, chosen by its type and
   annotations: the matched path values, the headers, the body. The mapper's `PreparedChange[T]` is bound this way.
+  Since 1.1 a binder that also extends `MethodBinder` is asked with the parameter's method in view, its HTTP method and
+  its other parameters, as the mapper's feature binds a save's body (section 6).
 * **The resource model as values.** `ResourceInfo.resource` gives the matched `ResourceMethod` with its template,
   parameters and annotations; `application.model` gives them all.
 
@@ -240,6 +242,34 @@ posts(_.read(post))                                        // GET /blog/posts/7,
 ```
 
 `MediaType`'s names are constants since 1.1, so an annotation may name them, `@Produces(MediaType.APPLICATION_JSON)`.
+
+Since 1.1 a contract's save takes the entity itself. A body beside a path or query parameter of its type is, on the
+server, the stored object that parameter names with the document applied; the client sends the whole object, written
+with its view (`one-contract`):
+
+```scala
+  @PUT @Path("/{id}") @Consumes(MediaType.APPLICATION_JSON) @UseView(FullPost)
+  def save(@PathParam("id") post: BlogPost, body: BlogPost): Future[BlogPost]
+
+class Posts(session: Session) extends PostApi:
+  def save(post: BlogPost, body: BlogPost): Future[BlogPost] = Future.successful(session.save(body))
+
+posts(_.save(post, post))                                  // PUT /blog/posts/7 with the whole post
+```
+
+The input rules are strict there (`JsonMapperFeature.inputRules` sets others): a document that names a property the
+view does not take is 400, another object's identity is 400, and a stale version is 409, from a `ChangeCheck` or from
+the mapper's declared version (`Builder.version`). The method sees the object as the document left it, so a rule on
+the state before the change belongs in a `ChangeCheck`, which sees it as loaded. With a loader that keeps one object
+per identity, as the ORM's unit of work, `post` and `body` are one object. A create is a body without such a
+parameter and is read new. The answer is a new object: a caller that saves again saves the answer, whose version the
+server raised. A client mapper built with `Inclusion.NonNull` or `NonEmpty` does not send an emptied value, which then
+keeps its stored one.
+
+Two rules for the client. Save an object with the view it was read with, or a narrower one: a wider view writes what
+the client never received, its defaults, and the server takes them as changes, which no input rule refuses. And a
+client's mapper declares no version (`Builder.version`; with the ORM, `OrmJson.configureClient(builder)`):
+a declared version is never read from a document, so the client would keep its own and every save would be stale.
 
 ## 7. Validation
 

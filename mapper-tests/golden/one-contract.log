@@ -1,8 +1,10 @@
-server: GET /one/posts/{id} PostResource.read
-server: GET /one/posts PostResource.list
-server: GET /one/posts/{id}/title PostResource.title
-server: GET /one/posts/{id}/later PostResource.later
-server: DELETE /one/posts/{id} PostResource.delete
+server: GET /one/posts/{id} PostResource.read (post: path 'id')
+server: GET /one/posts PostResource.list (tag: query 'tag', paging: bean Paging)
+server: GET /one/posts/{id}/title PostResource.title (id: path 'id', upper: query 'upper')
+server: GET /one/posts/{id}/later PostResource.later (post: path 'id')
+server: POST /one/posts PostResource.create (post: entity)
+server: PUT /one/posts/{id} PostResource.save (post: path 'id', body: bound by Entities)
+server: DELETE /one/posts/{id} PostResource.delete (post: path 'id')
 read(post 2), the entity as path parameter -> BlogPost(id=2, title=Second, slug=second, text=More, tags=[scala], author=Grace, version=4)
   events: load BlogPost 2; prepare write BlogPost for PostResource.read with a view; resolve User u2
 list(Some(scala), Paging(1, 1)), a bean parameter -> BlogPost(id=1, title=First, slug=, text=, tags=[], author=-, version=0)
@@ -15,3 +17,27 @@ later(post 1), a Future on both sides -> BlogPost(id=1, title=First, slug=, text
 title(9), no such post -> NotFoundException: HTTP 404
 delete(post 1) without a user -> ForbiddenException: HTTP 403
 read(an object without an identity) -> IllegalArgumentException: a BlogPost without an identity cannot be sent as a parameter
+create(a new post), the body read new -> BlogPost(id=3, title=Third, slug=third, text=New, tags=[rest], author=-, version=1)
+  events: prepare read BlogPost for PostResource.create with a view; prepare write BlogPost for PostResource.create with a view
+read(post 2), the client's own copy -> BlogPost(id=2, title=Second, slug=second, text=More, tags=[scala], author=Grace, version=4)
+  events: load BlogPost 2; prepare write BlogPost for PostResource.read with a view; resolve User u2
+save(post 2, its title changed), the whole object -> BlogPost(id=2, title=Second, edited, slug=second, text=More, tags=[scala], author=Grace, version=5)
+  events: prepare read BlogPost for PostResource.save with a view; load BlogPost 2; load BlogPost 2; version 4 checked; resolve User u2; save post 2, the path's object: true; prepare write BlogPost for PostResource.save with a view; resolve User u2
+  stored -> BlogPost(id=2, title=Second, edited, slug=second, text=More, tags=[scala], author=Grace, version=5)
+save(the answer, its author cleared) -> BlogPost(id=2, title=Second, edited, slug=second, text=More, tags=[scala], author=-, version=6)
+  events: prepare read BlogPost for PostResource.save with a view; load BlogPost 2; load BlogPost 2; version 5 checked; save post 2, the path's object: true; prepare write BlogPost for PostResource.save with a view
+save(the first copy again), a stale version -> ClientErrorException: HTTP 409
+  events: prepare read BlogPost for PostResource.save with a view; load BlogPost 2; load BlogPost 2
+PUT /api/one/posts/2 {"title":"Strict","version":6,"rating":5}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/api/one/posts/2","errors":[{"path":["rating"],"code":"unknown-property","message":"rating is not a property of BlogPost","parameters":{"class":"BlogPost","property":"rating"}}]}
+  events: prepare read BlogPost for PostResource.save with a view; load BlogPost 2; load BlogPost 2; version 6 checked
+PUT /api/one/posts/2 {"id":"1","version":6}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/api/one/posts/2","errors":[{"path":["id"],"code":"identity-mismatch","message":"the document names another object than the target (6.8, rule 2)","parameters":{}}]}
+  events: prepare read BlogPost for PostResource.save with a view; load BlogPost 2; load BlogPost 2; version 6 checked
+  stored -> BlogPost(id=2, title=Second, edited, slug=second, text=More, tags=[scala], author=-, version=6)
+PUT /api/one/posts/2 {"title":"Late","version":1}
+  -> 409 [application/problem+json] {"type":"/problems/conflict","title":"Conflict","status":409,"detail":"The document was written against an older state","instance":"/api/one/posts/2","errors":[{"path":["version"],"code":"stale","message":"version: the document was written against 1, the object is at 6 (6.8)","parameters":{"current":6,"property":"version","version":1}}]}
+  events: load BlogPost 2; load BlogPost 2
+PUT /api/one/posts/2 {"title":"In time","version":6}
+  -> 200 [application/json] {"id":"2","title":"In time","slug":"second","text":"More","tags":["scala"],"author":null,"version":7}
+  events: load BlogPost 2; load BlogPost 2; save post 2, the path's object: true

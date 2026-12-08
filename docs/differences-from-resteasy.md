@@ -96,7 +96,8 @@ request, and `ContainerRequestContext.resourceInfo` in a request filter, for a u
 parameters through the client's `ParamConverterProvider`s (A-RS3); the test kit with CDI's request context (A-RS6);
 a resource class's `@Path`, media types and name bindings from a trait it implements, so that one trait declares a
 service for the server and a client (A-RS8, DR-44); `@BeanParam` in a client's call (A-RS9, DR-45); deferred calls
-of such a trait, written without `Future`, and their bean with CDI (A-RS10, DR-46).
+of such a trait, written without `Future`, and their bean with CDI (A-RS10, DR-46); a body beside a parameter of its
+type applied to the stored object that parameter names (A-RS11, DR-47).
 
 **Scala's types for Jakarta's** (10.1): an `Option[T]` parameter is absent as `None`, a `Seq`, `List`, `Set` or
 `Vector` as empty; a result of `None` is 204, as RESTEasy's `null`; `Future[T]` where RESTEasy has
@@ -316,6 +317,11 @@ out. Only the JVM was compared; in a browser `fetch` decides those headers and r
   trait with `@Path` and no `@RestClient`, the one its server implements; with CDI every such trait's calls are a bean
   `DeferredCalls[T]`. RESTEasy has no such call: its proxies of a synchronous method wait, and MicroProfile Rest
   Client's asynchronous methods return a `CompletionStage` in the trait itself. **[D]**
+* **DR-47 A body beside a parameter of its type changes the stored object** (since 1.1, A-RS11; 10.7, 12.4): with the
+  JSON mapper's feature and a loader for its type, an entity parameter in a method with exactly one path or query
+  parameter of the same type is the stored object that parameter names with the document applied, under strict input
+  rules; a stale document is 409. RESTEasy reads a body into a new object whatever the other parameters are, and its
+  `ContextInjector` sees one parameter only. **[D]**
 * **DR-42 A proxy's parameter needs a conversion** (since 1.1, A-RS3; 11.3): a registered `ParamConverterProvider`'s
   `toString`, else a built-in type or an enum's case name, alone or in `Option`, a Scala collection,
   `java.util.Optional` or a `java.util` collection. Any other type is a problem when the trait is planned, which names

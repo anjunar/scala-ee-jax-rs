@@ -260,7 +260,7 @@ object Main:
     val client = s.clientBuilder.register(JsonMapperFeature(mapper)).build()
     val posts  = client.target(s.baseUri.toString).calls[PostContract]
     def done[T](f: Future[T]): T = client.engine.await(f)
-    for m <- s.application.model.methods do println(s"server: $m")
+    for m <- s.application.model.methods do println(s"server: $m (${m.parameters.map(p => s"${p.name}: ${p.source.describe}").mkString(", ")})")
     line("read(post 2), the entity as path parameter")(post(done(posts(_.read(Store.posts("2"))))))
     line("list(Some(scala), Paging(1, 1)), a bean parameter")(done(posts(_.list(Some("scala"), new Paging(1, 1)))).map(post).mkString("; "))
     line("list(None, Paging(2, 1))")(done(posts(_.list(None, new Paging(2, 1)))).map(post).mkString("; "))
@@ -270,6 +270,29 @@ object Main:
     line("delete(post 1) without a user")(done(posts(_.delete(Store.posts("1")))))
     val unsaved = new BlogPost("", "Unsaved", "", "", Vector.empty, None, 0)
     line("read(an object without an identity)")(post(done(posts(_.read(unsaved)))))
+    // A-RS11: a create, and a save in the owner's form, the client working on its own copy of what it read.
+    line("create(a new post), the body read new")(post(done(posts(_.create(new BlogPost("", "Third", "", "New", Vector("rest"), None, 0))))))
+    val copy = done(posts(_.read(Store.posts("2"))))
+    line("read(post 2), the client's own copy")(post(copy))
+    copy.title = "Second, edited"
+    val saved = done(posts(_.save(copy, copy)))
+    line("save(post 2, its title changed), the whole object")(post(saved))
+    line("  stored")(post(Store.posts("2")))
+    saved.author = None
+    line("save(the answer, its author cleared)")(post(done(posts(_.save(saved, saved)))))
+    line("save(the first copy again), a stale version")(done(posts(_.save(copy, copy))))
+    val now = Store.posts("2").version
+    call(s, "PUT", "/api/one/posts/2", s"""{"title":"Strict","version":$now,"rating":5}""")
+    call(s, "PUT", "/api/one/posts/2", s"""{"id":"1","version":$now}""")
+    line("  stored")(post(Store.posts("2")))
+    // The mapper's own version (JM 6.8, Builder.version): a stale document is its problem stale, a conflict.
+    val versioned = JsonMapper.builder.access(AccessControl.permitAll).resolver(new StoreResolver)
+      .identity[BlogPost](_.id).identity[User](_.id).version[BlogPost](_.version).build()
+    val v = RestTestKit.deploy(RestApplication.builder.path("api").resources(descriptor[PostResource])
+      .providers(descriptor[HeaderAuthentication], descriptor[Policies], descriptor[OnePolicy])
+      .register(JsonMapperFeature(versioned).loader(new StoreLoader)))
+    call(v, "PUT", "/api/one/posts/2", """{"title":"Late","version":1}""")
+    call(v, "PUT", "/api/one/posts/2", s"""{"title":"In time","version":$now}""")
 
   /** A resource method called outside HTTP (10.7 [E]): by position, with stage 6, without filters or mappers. */
   private def invoker(): Unit =

@@ -30,6 +30,24 @@ trait AsyncParameterBinder[T]:
 
   def bind(context: BindingContext): Future[T]
 
+/** A resource method's parameter as declared, before deployment decides where its value comes from (since 1.1;
+  * 10.7): what a [[MethodBinder]] is offered. Its annotations are the effective ones (5.3).
+  */
+final class DeclaredParameter private[rs] (val index: Int, val name: String, val tpe: Type, val annotations: Seq[Annotation]):
+  override def toString: String = s"$name: ${tpe.show}"
+
+/** Mixed into a [[ParameterBinder]] or an [[AsyncParameterBinder]] that decides with the parameter's method in view
+  * (since 1.1; 10.7): a resource method's parameter is offered with the method's HTTP method and every parameter the
+  * method declares, and this is asked instead of `binds(tpe, annotations)`, which still decides for a constructor's
+  * and a bean's parameters. The JSON mapper's feature binds the body that changes a stored entity this way, where
+  * another parameter of the method names the entity (12.4; the stack plan's A-RS11).
+  */
+trait MethodBinder:
+  /** Whether this binder supplies `parameter`, one of `parameters`, of a method of `httpMethod`; asked once, at
+    * deployment.
+    */
+  def binds(httpMethod: String, parameter: DeclaredParameter, parameters: Seq[DeclaredParameter]): Boolean
+
 /** What a binder sees: the parameter, the matched resource method, the request with its body read whole (8.5). */
 trait BindingContext:
   /** The parameter to bind: its name, its type, its annotations; a `@PathParam` on it names the variable it reads. */
