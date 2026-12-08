@@ -20,7 +20,7 @@ import com.anjunar.scalaee.validation.{ValidatorFactory, Validator}
 
 // RS5's conformance program (docs/ARCHITECTURE.md 18.2, mapperCheck): the mapper's glue and the validation module on
 // the test kit, the application's BlogPostController as a test, the client's half with @UseView and problems read back,
-// the experimental invoker and typed links, the comparison of a client trait with the model, and a document of 10 MB.
+// the invoker and typed links (10.7), the comparison of a client trait with the model, and a document of 10 MB.
 // One section per scenario; the same log on HotSpot, in a native image and on Node.js (JavaScript, WebAssembly).
 
 /** The client's copy of the controller's contract (11.3): the views it reads and writes with (11.6). */

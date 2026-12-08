@@ -10,17 +10,18 @@ import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.internal.{ArgumentCheck, MethodPlan}
 import com.anjunar.scalaee.rs.runtime.spi.InstanceFactory
 
-// The two experimental additions of docs/ARCHITECTURE.md 10.7 [E], built in RS5 as prototypes and to be decided with
-// the pilot (RS7): a resource method called outside HTTP, and links typed by a method reference. Both outside the
-// API freeze while experimental.
+// The two additions of docs/ARCHITECTURE.md 10.7 that Jakarta REST does not have: a resource method called outside
+// HTTP, and links typed by a method reference. Built in RS5 as experimental prototypes; part of the frozen API since
+// the pilot of RS7 carried them, the application's MCP tools and its LinkBuilder (Q-RS16, docs/rs7/report.md 3).
 
-/** **Experimental** (10.7 [E]). A resource method called outside HTTP, as the application's MCP tools call
+/** A resource method called outside HTTP (10.7), as the application's MCP tools call
   * `RestActions`: the instance as a request would make it (the instance factory's lease, else the class's constructor
   * where it takes no parameter), the arguments by position, stage 6's object validation, then the method through the
   * same dispatcher or CDI invoker, so with the same interceptors. No matching, no filters, no entity providers, no
   * exception mappers: an exception is thrown to the caller, and the result is returned as the method returns it (a
-  * `Future` stays one). What a call outside a request means for request-scoped beans is open (A-RS7): with CDI the
-  * call runs in whatever contexts the caller has active.
+  * `Future` stays one). With CDI the call runs in the contexts the caller has active (A-RS7): inside a request that
+  * request's; outside every request the caller activates a request context (CDI's `RequestContextController`), in which
+  * the REST request's own beans, `SecurityContext`, `UriInfo` and the like, are not there.
   */
 final class ResourceInvoker private[runtime] (plan: MethodPlan, factory: InstanceFactory):
   def method: ResourceMethod = plan.method
@@ -40,7 +41,7 @@ final class ResourceInvoker private[runtime] (plan: MethodPlan, factory: Instanc
 
   override def toString: String = s"ResourceInvoker(${plan.method.name})"
 
-/** **Experimental** (10.7 [E]). What [[Links.to]] captured of a call: the resource class, the method's name, the
+/** What [[Links.to]] captured of a call: the resource class, the method's name, the
   * arguments in order; and values for path variables that no argument gives, such as the `id` of a prepared change on
   * a path parameter, which a link names by its target: `.variable("id", post)`.
   */
@@ -53,7 +54,7 @@ object LinkCall:
   /** What the macro of [[Links.to]] makes. */
   def apply(resource: TypeToken[?], methodName: String, arguments: Vector[Any]): LinkCall = new LinkCall(resource, methodName, arguments, Map.empty)
 
-/** **Experimental** (10.7 [E]). A link to a resource method: its HTTP method and its address below the application's
+/** A link to a resource method (10.7): its HTTP method and its address below the application's
   * origin, `/service/blog/posts/post/1`. Whether a link is offered at all, by what the caller may do, stays the
   * application's (12.8): `method.annotations` carries its policy annotations.
   */
@@ -61,7 +62,7 @@ final class Link(val method: ResourceMethod, val href: String):
   def httpMethod: String        = method.httpMethod
   override def toString: String = s"$httpMethod $href"
 
-/** **Experimental** (10.7 [E]). Typed links: `application.link(Links.to[BlogPostController](_.read(post)))`. The macro
+/** Typed links (10.7): `application.link(Links.to[BlogPostController](_.read(post)))`. The macro
   * takes the method reference apart at compile time; the application expands the method's template at run time with
   * the arguments of its path parameters and adds those of its query parameters, a bean parameter's among them, each as
   * text through the converter its parameter has (so an entity becomes the id its `EntityLoader` gives), else through a

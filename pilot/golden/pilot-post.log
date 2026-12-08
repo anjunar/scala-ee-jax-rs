@@ -1,0 +1,47 @@
+GET /blog/posts/post/00000000-0000-0000-0000-000000000007
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000007","title":"First post","slug":"first","teaser":"Hello","locale":"en","status":"PUBLISHED","discussionOpen":true,"author":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"tags":[{"id":"00000000-0000-0000-0000-000000000004","slug":"scala","name":"Scala","version":0},{"id":"00000000-0000-0000-0000-000000000005","slug":"rest","name":"REST","version":0}],"version":0}
+  events: entity graph BlogPost.full
+GET /blog/posts/post/00000000-0000-0000-0000-000000000009
+  -> 404 [application/problem+json] {"type":"/problems/not-found","title":"Not Found","status":404,"detail":"no post 00000000-0000-0000-0000-000000000009","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000009"}
+  events: entity graph BlogPost.full; rollback if active
+GET /blog/posts/post/00000000-0000-0000-0000-000000000009 [as ada]
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000009","title":"A draft","slug":"draft","teaser":"Soon","locale":"en","status":"DRAFT","discussionOpen":true,"author":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"tags":[],"version":0}
+  events: entity graph BlogPost.full
+GET /blog/posts/post/00000000-0000-0000-0000-000000000063
+  -> 404
+  events: entity graph BlogPost.full
+GET /blog/posts/post/not-an-id
+  -> 404
+  events: entity graph BlogPost.full
+GET /blog/posts/post/00000000-0000-0000-0000-00000000000a
+  -> 404
+  events: entity graph BlogPost.full
+GET /blog/posts/post/slug/second
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000008","title":"Second post","slug":"second","teaser":"More","locale":"de","status":"PUBLISHED","discussionOpen":false,"author":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"tags":[{"id":"00000000-0000-0000-0000-000000000004","slug":"scala","name":"Scala","version":0}],"version":0}
+  events: entity graph BlogPost.full
+GET /blog/posts/post/00000000-0000-0000-0000-000000000007/editor [as bob]
+  -> 403 [application/problem+json] {"type":"/problems/forbidden","title":"Forbidden","status":403,"detail":"this needs administrators","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/editor"}
+POST /blog/posts/post [as ada] {"title":"Third post","teaser":"New","tags":[{"id":"00000000-0000-0000-0000-000000000004"}]}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000010","title":"Third post","slug":"third-post","teaser":"New","locale":"en","status":"DRAFT","discussionOpen":true,"author":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"tags":[{"id":"00000000-0000-0000-0000-000000000004","slug":"scala","name":"Scala","version":0}],"version":0}
+  events: entity graph BlogPost.full
+POST /blog/posts/post [as ada] {"title":"Untagged","tags":[{"id":"nope"}]}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/service/blog/posts/post","errors":[{"path":["tags",0,"id"],"code":"type-mismatch","message":"expected a canonical UUID, found a string","parameters":{}}]}
+  events: entity graph BlogPost.full
+PUT /blog/posts/post/00000000-0000-0000-0000-000000000007 [as ada] {"title":"First post, changed","version":0}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000007","title":"First post, changed","slug":"first","teaser":"Hello","locale":"en","status":"PUBLISHED","discussionOpen":true,"author":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"tags":[{"id":"00000000-0000-0000-0000-000000000004","slug":"scala","name":"Scala","version":0},{"id":"00000000-0000-0000-0000-000000000005","slug":"rest","name":"REST","version":0}],"version":1}
+  events: entity graph BlogPost.full; version 0 checked
+PUT /blog/posts/post/00000000-0000-0000-0000-000000000007 [as ada] {"title":"Stale","version":0}
+  -> 409 [application/problem+json] {"type":"/problems/version-conflict","title":"Conflict","status":409,"detail":"version 0, but the stored one is 1","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007"}
+  events: entity graph BlogPost.full; rollback if active
+PUT /blog/posts/post/00000000-0000-0000-0000-000000000007 [as ada] {"title":"Without a version"}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"a change names the version it was made on","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007"}
+  events: entity graph BlogPost.full; rollback if active
+PUT /blog/posts/post/00000000-0000-0000-0000-000000000063 [as ada] {"title":"Nobody's","version":0}
+  -> 404
+  events: entity graph BlogPost.full
+DELETE /blog/posts/post/00000000-0000-0000-0000-000000000008 [as ada]
+  -> 204
+  events: entity graph BlogPost.full
+GET /blog/posts/post/00000000-0000-0000-0000-000000000008
+  -> 404
+  events: entity graph BlogPost.full

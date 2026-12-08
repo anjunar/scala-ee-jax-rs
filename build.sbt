@@ -26,9 +26,16 @@
 //                                             native image and Node.js (JavaScript, WebAssembly) (serverCheck); B-RS3
 //                                             and B-RS5 with its argument bench.
 //
+// RS7 (18.2): `apiCheck` runs MiMa and TASTy-MiMa on the published modules (project/ApiCheck.scala,
+// api-check/exclusions.txt); `pilotCheck` runs the pilot, the application's blog REST module (pilot/README.md).
+//
+// Release (docs/release.md): the version is in version.sbt; `publishAllLocal` publishes the 22 published rows to the
+// local Ivy repository, `publishAllSigned` stages them signed for Maven Central, which only the owner runs.
+//
 // Scala EE Reflection 1.0.0, scala-ee-json and scala-ee-json-mapper 1.0.0-SNAPSHOT come from the local Ivy repository
 // until the family is on Maven Central (4.4); the mapper was published there with the owner's OK on 2026-12-07.
 
+import com.jsuereth.sbtpgp.PgpKeys.gpgCommand
 import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
 
 lazy val scalaV      = "3.9.0"
@@ -39,13 +46,42 @@ lazy val annotationV = "1.0.0-SNAPSHOT"
 ThisBuild / organization         := "com.anjunar"
 ThisBuild / organizationName     := "Anjunar"
 ThisBuild / organizationHomepage := Some(uri("https://github.com/anjunar"))
-ThisBuild / version              := "1.0.0-SNAPSHOT"
-ThisBuild / versionScheme        := Some("early-semver")
-ThisBuild / scalaVersion         := scalaV
-ThisBuild / licenses             := List(License.MIT)
+// RS7: the metadata of the published POMs, as in the siblings: the repository's address on GitHub, its author, and the
+// licence of the file LICENSE, MIT, the owner's choice for every member of the family (2026-12-05). No e-mail address is
+// published. The version is in version.sbt.
+ThisBuild / description   := "Scala EE JAX-RS: Jakarta REST 4.0's client and server for Scala 3 on the JVM, in a native image, on Node.js and in the browser."
+ThisBuild / homepage      := Some(uri("https://github.com/anjunar/scala-ee-jax-rs"))
+ThisBuild / scmInfo       := Some(ScmInfo(uri("https://github.com/anjunar/scala-ee-jax-rs"), "scm:git:https://github.com/anjunar/scala-ee-jax-rs.git"))
+ThisBuild / developers    := List(Developer("anjunar", "Patrick Bittner", "", uri("https://github.com/anjunar")))
+ThisBuild / licenses      := List(License.MIT)
+ThisBuild / versionScheme := Some("early-semver")
+// Maven Central as in the siblings: a release's `publishSigned` stages into target/sona-staging; the owner uploads the
+// bundle (scripts/publish-central.ps1). Nothing here runs without the owner.
+ThisBuild / pomIncludeRepository := { _ => false }
+ThisBuild / publishMavenStyle    := true
+ThisBuild / publishTo := {
+  if (isSnapshot.value) Some("central-snapshots" at "https://central.sonatype.com/repository/maven-snapshots/")
+  else localStaging.value
+}
+// Signing with the owner's GnuPG: GPG_COMMAND, else the Windows default installation, else gpg on the PATH.
+Global / gpgCommand := {
+  val windowsDefault = file("C:/Program Files/GnuPG/bin/gpg.exe")
+  sys.env.get("GPG_COMMAND")
+    .orElse(if (windowsDefault.exists()) Some(windowsDefault.getAbsolutePath) else None)
+    .getOrElse("gpg")
+}
+ThisBuild / scalaVersion := scalaV
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked")
 
 lazy val notPublished = Seq(publish / skip := true)
+
+// RS7 (18.2): the published modules' JVM rows are compared with the release SCALA_EE_API_BASELINE names (MiMa's plug-in
+// resolves it; `apiCheck` runs MiMa and TASTy-MiMa on it), as in Scala EE Servlet, JSON Mapper and Property. No release
+// exists before 1.0. Only on the Scala version releases are built with: another compiler writes other generic signatures.
+ThisBuild / mimaFailOnNoPrevious := false
+lazy val apiBaselineSettings = Seq(
+  mimaPreviousArtifacts := ApiCheck.releaseFor(scalaVersion.value).map(v => organization.value %% moduleName.value % v).toSet
+)
 
 // --- The product
 
@@ -63,7 +99,7 @@ lazy val api = projectMatrix
       "com.anjunar" %% "scala-ee-annotation" % annotationV
     )
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 lazy val common = projectMatrix
@@ -72,7 +108,7 @@ lazy val common = projectMatrix
   .dependsOn(api)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(name := "scala-ee-jax-rs-common", reflectionScope := ReflectionScope.Annotated)
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 lazy val client = projectMatrix
@@ -81,7 +117,7 @@ lazy val client = projectMatrix
   .dependsOn(common)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(name := "scala-ee-jax-rs-client", reflectionScope := ReflectionScope.Annotated)
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 // Its id is not "runtime", which sbt's key parser takes for the configuration.
@@ -91,7 +127,7 @@ lazy val server = projectMatrix
   .dependsOn(common)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(name := "scala-ee-jax-rs", reflectionScope := ReflectionScope.Annotated)
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 lazy val json = projectMatrix
@@ -104,7 +140,7 @@ lazy val json = projectMatrix
     reflectionScope := ReflectionScope.Annotated,
     libraryDependencies += "com.anjunar" %% "scala-ee-json" % jsonV
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 lazy val jsonMapper = projectMatrix
@@ -117,7 +153,7 @@ lazy val jsonMapper = projectMatrix
     reflectionScope := ReflectionScope.Annotated,
     libraryDependencies += "com.anjunar" %% "scala-ee-json-mapper" % jsonV
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 // RS5 (12.5): object validation of a request object at stage 6, violations as a problem document. Scala EE Validation
@@ -134,7 +170,7 @@ lazy val validation = projectMatrix
     reflectionScope := ReflectionScope.Annotated,
     libraryDependencies += "com.anjunar" %% "scala-ee-validation" % validationV
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 // RS4: the adapter to Servlet's floor (9.5, 12.2): RestServlet, its registration, SeBootstrap. Scala EE Servlet from the
@@ -151,7 +187,7 @@ lazy val servlet = projectMatrix
     reflectionScope := ReflectionScope.Annotated,
     libraryDependencies += "com.anjunar" %% "scala-ee-servlet" % servletV
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 // --- The client's conformance program
@@ -278,7 +314,7 @@ lazy val cdi = projectMatrix
       "com.anjunar.scalaee.rs.container.ResourceInfo"
     ).map(Seq(_))
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 // RS5 (11.7, Q-RS18): the client with CDI, for a frontend or a service that calls others: a Client bean built from the
@@ -293,7 +329,7 @@ lazy val clientCdi = projectMatrix
     libraryDependencies += "com.anjunar" %% "scala-ee-cdi-api" % cdiV,
     reflectionScope      := ReflectionScope.Annotated
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 // RS4's CDI conformance (cdiCheck): an application of CDI's through Servlet's test kit and its CDI integration, on HotSpot,
@@ -353,7 +389,7 @@ lazy val testkit = projectMatrix
   .dependsOn(server, client)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(name := "scala-ee-jax-rs-testkit", reflectionScope := ReflectionScope.Annotated)
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 lazy val testkitTests = projectMatrix
@@ -385,7 +421,7 @@ lazy val testkitTestsWasm = project
 lazy val testkitCheck = taskKey[Unit]("RS4: the test kit's program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with testkit-tests/golden/.")
 
 // RS5 (18.2): the mapper's glue and the validation module on the test kit, the application's BlogPostController as a
-// test, the client's half, the experimental invoker and links, a document of 10 MB (mapperCheck).
+// test, the client's half, the invoker and typed links, a document of 10 MB (mapperCheck).
 lazy val mapperTests = projectMatrix
   .in(file("mapper-tests"))
   .withId("mapperTests")
@@ -414,6 +450,51 @@ lazy val mapperTestsWasm = project
   )
 
 lazy val mapperCheck = taskKey[Unit]("RS5: the mapper's glue and the validation module on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with mapper-tests/golden/.")
+
+// RS7 (18.2): the pilot. The application's blog REST module (anjunar-stack at 52314401, features/blog/rest), eleven of
+// its fourteen files moved onto this server in pilot/blog-rest, on stand-ins for the platform and the domain in
+// pilot/stand-ins, run by the program in pilot/tests with CDI through Servlet's test kit (pilotCheck). Evidence, not
+// product: not aggregated, not published.
+lazy val pilotSources = Def.setting {
+  val base = (ThisBuild / baseDirectory).value / "pilot"
+  Seq("blog-rest", "stand-ins", "tests").map(d => base / d / "src" / "main" / "scala")
+}
+
+lazy val pilot = projectMatrix
+  .in(file("pilot"))
+  .withId("pilot")
+  .dependsOn(cdi, jsonMapper, validation)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    name                := "scala-ee-jax-rs-pilot",
+    notPublished,
+    reflectionScope     := ReflectionScope.All,
+    cdiApplication      := true,
+    Compile / unmanagedSourceDirectories ++= pilotSources.value,
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-servlet-cdi"            % servletV,
+      "com.anjunar" %% "scala-ee-servlet-testkit"        % servletV,
+      "com.anjunar" %% "scala-ee-json-mapper-validation" % jsonV
+    ),
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.pilot.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true, run / javaOptions += "-Dstdout.encoding=UTF-8"))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true, scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.CommonJSModule))))
+
+lazy val pilotWasm = project
+  .in(file("pilot-wasm"))
+  .dependsOn(pilot.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+  .settings(ScalaEeCdiPlugin.signatureSkeletons)
+  .settings(
+    name                := "scala-ee-jax-rs-pilot-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.pilot.Main"),
+    wasmLinking
+  )
+
+lazy val pilotCheck = taskKey[Unit]("RS7: the pilot, the application's blog REST module moved onto this server, on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with pilot/golden/.")
 
 
 // RS4: the bench server of B-RS1, B-RS2 and B-RS7 on the product (RS0's experiment 6 ported); rs0's exp6-bench drives
@@ -505,6 +586,35 @@ lazy val clientCheck = taskKey[Unit]("The client against client-tests/server.mjs
 
 lazy val product = Seq(api, common, client, server, json, jsonMapper, validation, servlet, cdi, clientCdi, testkit)
 
+// RS7 (18.2): the published rows, the product's eleven modules on both platforms, for publishAllLocal and
+// publishAllSigned (docs/release.md).
+lazy val publishedProjects = Seq(
+  "api", "apiJS", "common", "commonJS", "client", "clientJS", "server", "serverJS", "json", "jsonJS",
+  "jsonMapper", "jsonMapperJS", "validation", "validationJS", "servlet", "servletJS", "cdi", "cdiJS",
+  "clientCdi", "clientCdiJS", "testkit", "testkitJS"
+)
+
+// RS7 (18.2): the program that runs MiMa and TASTy-MiMa for `apiCheck` (project/ApiCheck.scala), in its own JVM, copied
+// from Scala EE Servlet's S7, which copied JSON Mapper's J6 and Property's phase 5. TASTy-MiMa reads the TASTy of
+// Scala 3.9 and 3.10 only with tasty-query 1.10.0, whose own TASTy needs Scala 3.10 to compile against, so the tool is
+// built with 3.10.1. Not aggregated.
+lazy val apiCheckTool = project
+  .in(file("api-check/tool"))
+  .settings(
+    name         := "scala-ee-jax-rs-api-check",
+    scalaVersion := "3.10.1",
+    notPublished,
+    libraryDependencies ++= Seq(
+      "com.typesafe"  %% "mima-core"   % "1.2.1",
+      "ch.epfl.scala" %% "tasty-mima"  % "1.4.1",
+      "ch.epfl.scala" %% "tasty-query" % "1.10.0"
+    )
+  )
+
+// The API check's self-test: two versions of one fixture, incompatible in both the class files and the TASTy.
+lazy val apiFixtureV1 = project.in(file("api-check/fixtures/v1")).settings(name := "api-fixture-v1", notPublished)
+lazy val apiFixtureV2 = project.in(file("api-check/fixtures/v2")).settings(name := "api-fixture-v2", notPublished)
+
 lazy val root = project
   .in(file("."))
   .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ cdiTests.projectRefs ++ testkitTests.projectRefs ++ mapperTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm, servletTestsWasm, cdiTestsWasm, testkitTestsWasm, mapperTestsWasm))*)
@@ -512,6 +622,53 @@ lazy val root = project
     // Not the server module's name: sbt 2 derives the output directory from it.
     name := "scala-ee-jax-rs-root",
     notPublished,
+    addCommandAlias("publishAllLocal", publishedProjects.map(_ + "/publishLocal").mkString(";", ";", "")),
+    addCommandAlias("publishAllSigned", publishedProjects.map(_ + "/publishSigned").mkString(";", ";", "")),
+    // RS7 (18.2): MiMa and TASTy-MiMa: the self-test, each published module against itself, against SCALA_EE_API_BASELINE.
+    ApiCheck.apiCheck := Def.uncached {
+      val conv = fileConverter.value
+      val log  = streams.value.log
+      def files(cp: Classpath): Seq[File] = cp.map(e => conv.toPath(e.data).toFile)
+      val tool = files((apiCheckTool / Runtime / fullClasspath).value)
+      val _    = (apiFixtureV1 / Compile / compile).value
+      val __   = (apiFixtureV2 / Compile / compile).value
+      val out  = (ThisBuild / baseDirectory).value / "target" / "rs7" / "api"
+      // What is not API (the internal packages, the common module, private[rs] and the like): api-check/exclusions.txt.
+      // The fixture is compared without it, so that the self-test sees every difference.
+      val notApi   = ApiCheck.exclusions((ThisBuild / baseDirectory).value / "api-check" / "exclusions.txt")
+      val selfTest = ApiCheck.compare(tool, "fixture", (apiFixtureV1 / Compile / classDirectory).value,
+        (apiFixtureV2 / Compile / classDirectory).value, files((apiFixtureV1 / Compile / dependencyClasspath).value), Nil, out, log)
+      val modules = Seq(
+        ("api", (api.jvm(scalaV) / Compile / compile).value, (api.jvm(scalaV) / Compile / classDirectory).value,
+          files((api.jvm(scalaV) / Compile / dependencyClasspath).value), (api.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("common", (common.jvm(scalaV) / Compile / compile).value, (common.jvm(scalaV) / Compile / classDirectory).value,
+          files((common.jvm(scalaV) / Compile / dependencyClasspath).value), (common.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("client", (client.jvm(scalaV) / Compile / compile).value, (client.jvm(scalaV) / Compile / classDirectory).value,
+          files((client.jvm(scalaV) / Compile / dependencyClasspath).value), (client.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("server", (server.jvm(scalaV) / Compile / compile).value, (server.jvm(scalaV) / Compile / classDirectory).value,
+          files((server.jvm(scalaV) / Compile / dependencyClasspath).value), (server.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("json", (json.jvm(scalaV) / Compile / compile).value, (json.jvm(scalaV) / Compile / classDirectory).value,
+          files((json.jvm(scalaV) / Compile / dependencyClasspath).value), (json.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("json-mapper", (jsonMapper.jvm(scalaV) / Compile / compile).value, (jsonMapper.jvm(scalaV) / Compile / classDirectory).value,
+          files((jsonMapper.jvm(scalaV) / Compile / dependencyClasspath).value), (jsonMapper.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("validation", (validation.jvm(scalaV) / Compile / compile).value, (validation.jvm(scalaV) / Compile / classDirectory).value,
+          files((validation.jvm(scalaV) / Compile / dependencyClasspath).value), (validation.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("servlet", (servlet.jvm(scalaV) / Compile / compile).value, (servlet.jvm(scalaV) / Compile / classDirectory).value,
+          files((servlet.jvm(scalaV) / Compile / dependencyClasspath).value), (servlet.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("cdi", (cdi.jvm(scalaV) / Compile / compile).value, (cdi.jvm(scalaV) / Compile / classDirectory).value,
+          files((cdi.jvm(scalaV) / Compile / dependencyClasspath).value), (cdi.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("client-cdi", (clientCdi.jvm(scalaV) / Compile / compile).value, (clientCdi.jvm(scalaV) / Compile / classDirectory).value,
+          files((clientCdi.jvm(scalaV) / Compile / dependencyClasspath).value), (clientCdi.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("testkit", (testkit.jvm(scalaV) / Compile / compile).value, (testkit.jvm(scalaV) / Compile / classDirectory).value,
+          files((testkit.jvm(scalaV) / Compile / dependencyClasspath).value), (testkit.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq)
+      )
+      val same     = modules.map { case (n, _, dir, cp, _) => ApiCheck.compare(tool, s"$n-itself", dir, dir, cp, notApi, out, log) }
+      // A released JAR without what Reflection's plug-in generates (ApiCheck.withoutGenerated, Servlet's F-S7-2).
+      val released = modules.flatMap { case (n, _, dir, cp, prev) =>
+        prev.map(f => ApiCheck.compare(tool, s"$n-release", ApiCheck.withoutGenerated(f, out / "baseline" / n), dir, cp, notApi, out, log))
+      }
+      ApiCheck.report(selfTest, same, released, notApi, scalaVersion.value, out, log)
+    },
     servletCheck := Def.uncached {
       val log    = streams.value.log
       val conv   = fileConverter.value
@@ -658,6 +815,25 @@ lazy val root = project
         title = "Scala EE JAX-RS RS5: the mapper's glue, validation, the client's half, the invoker and links on the test kit, on four hosts, compared with mapper-tests/golden/"
       )
     },
+    pilotCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val base    = (ThisBuild / baseDirectory).value
+      val jvmCp   = (pilot.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (pilot.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir   = (pilot.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (pilotWasm / Compile / fastLinkJS).value
+      val wasmDir = (pilotWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.rs.pilot.Main",
+        Seq("js-javascript" -> jsDir / "main.js", "js-wasm" -> wasmDir / "main.mjs"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        base / "pilot" / "golden",
+        base / "target" / "conformance" / "pilot",
+        streams.value.log,
+        title = "Scala EE JAX-RS RS7 pilot: the application's blog REST module on this server with CDI, on four hosts, compared with pilot/golden/"
+      )
+    },
     sizeReport := Def.uncached {
       val linked = Seq(
         "baseline"    -> (sizeBaseline / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
@@ -687,7 +863,7 @@ lazy val root = project
       }
       val size = linked.map { case (id, dir) => id -> ((dir / "main.js").length, gzip(dir / "main.js")) }.toMap
       // Written with a dot whatever the build's locale.
-      def kib(bytes: Double): String = "%.1f".formatLocal(java.util.Locale.ROOT, bytes / 1024.0)
+      def kib(bytes: Long): String = "%.1f".formatLocal(java.util.Locale.ROOT, bytes.toDouble / 1024.0)
       def kib2(bytes: Double): String = "%.2f".formatLocal(java.util.Locale.ROOT, bytes / 1024.0)
       def row(id: String, label: String, before: String): String = {
         val (raw, gz) = size(id)

@@ -1,0 +1,14 @@
+GET /content/structured/blog-posts/slot/00000000-0000-0000-0000-00000000000f
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-00000000000e","heading":"Latest posts","lead":"What we wrote","pageSize":5,"showSearch":true,"variant":"default","version":0}
+  events: entity graph StructuredBlogPosts.public
+GET /content/structured/blog-posts/slot/00000000-0000-0000-0000-000000000007
+  -> 404
+  events: entity graph StructuredBlogPosts.public
+GET /content/structured/blog-posts/slot/00000000-0000-0000-0000-00000000000f/editor [as bob]
+  -> 403 [application/problem+json] {"type":"/problems/forbidden","title":"Forbidden","status":403,"detail":"this needs administrators","instance":"/service/content/structured/blog-posts/slot/00000000-0000-0000-0000-00000000000f/editor"}
+PUT /content/structured/blog-posts/00000000-0000-0000-0000-00000000000e [as ada] {"heading":"Newest posts","pageSize":3,"version":0}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-00000000000e","heading":"Newest posts","lead":"What we wrote","pageSize":3,"showSearch":true,"variant":"default","version":1}
+  events: entity graph StructuredBlogPosts.public; version 0 checked
+GET /content/structured/blog-posts/slot/00000000-0000-0000-0000-00000000000f/editor [as ada]
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-00000000000e","heading":"Newest posts","lead":"What we wrote","pageSize":3,"showSearch":true,"variant":"default","version":1}
+  events: entity graph StructuredBlogPosts.public

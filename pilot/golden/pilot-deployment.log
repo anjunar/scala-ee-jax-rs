@@ -1,0 +1,56 @@
+seed: users ada, bob, cy 00000000-0000-0000-0000-000000000001..00000000-0000-0000-0000-000000000003; tags scala, rest, unused 00000000-0000-0000-0000-000000000004..00000000-0000-0000-0000-000000000006; posts first, second, draft 00000000-0000-0000-0000-000000000007..00000000-0000-0000-0000-000000000009; comments 00000000-0000-0000-0000-00000000000a, 00000000-0000-0000-0000-00000000000b; reply 00000000-0000-0000-0000-00000000000c; report 00000000-0000-0000-0000-00000000000d; section content 00000000-0000-0000-0000-00000000000e in section 00000000-0000-0000-0000-00000000000f
+problems: none
+  POST /blog/posts/post/{post}/comment BlogCommentController.create (post: path 'post', change: bound by Changes)
+  DELETE /blog/posts/post/{post}/comment/{comment} BlogCommentController.delete (post: path 'post', comment: path 'comment')
+  DELETE /blog/posts/post/{post}/comment/{comment}/reply/{reply} BlogCommentController.deleteReply (post: path 'post', comment: path 'comment', reply: path 'reply')
+  POST /blog/posts/post/{post}/comment/{comment}/moderation/{status} BlogCommentController.moderate (post: path 'post', comment: path 'comment', status: path 'status')
+  POST /blog/posts/post/{post}/comment/{comment}/reply/{reply}/moderation/{status} BlogCommentController.moderateReply (post: path 'post', comment: path 'comment', reply: path 'reply', status: path 'status')
+  POST /blog/posts/post/{post}/comment/{comment}/reply BlogCommentController.reply (post: path 'post', comment: path 'comment', change: bound by Changes)
+  POST /blog/posts/post/{post}/comment/{comment}/report BlogCommentController.report (post: path 'post', comment: path 'comment', change: bound by Changes)
+  POST /blog/posts/post/{post}/comment/{comment}/reply/{reply}/report BlogCommentController.reportReply (post: path 'post', comment: path 'comment', reply: path 'reply', change: bound by Changes)
+  PUT /blog/posts/post/{post}/comment/{comment} BlogCommentController.update (post: path 'post', change: bound by Changes)
+  PUT /blog/posts/post/{post}/comment/{comment}/reply/{reply} BlogCommentController.updateReply (post: path 'post', comment: path 'comment', change: bound by Changes)
+  GET /blog/posts/post/{post}/comments BlogCommentsController.list (post: path 'post', search: bean BlogCommentSearch)
+  POST /blog/content-sync/export BlogContentSyncController.export (push: query 'push')
+  POST /blog/content-sync/import BlogContentSyncController.import (pull: query 'pull')
+  POST /blog/content-sync/pull BlogContentSyncController.pull ()
+  POST /blog/content-sync/push BlogContentSyncController.push (message: query 'message')
+  POST /blog/moderation/reports/{report}/dismiss BlogModerationController.dismiss (report: path 'report')
+  GET /blog/moderation BlogModerationController.queue (search: bean BlogModerationSearch)
+  POST /blog/posts/post BlogPostController.create (change: bound by Changes)
+  DELETE /blog/posts/post/{id} BlogPostController.delete (post: path 'id')
+  GET /blog/posts/post/{id}/editor BlogPostController.editor (post: path 'id')
+  GET /blog/posts/post/{id} BlogPostController.read (post: path 'id')
+  GET /blog/posts/post/slug/{slug} BlogPostController.readBySlug (slug: path 'slug')
+  PUT /blog/posts/post/{id} BlogPostController.update (change: bound by Changes)
+  POST /blog/posts/administration/actions BlogPostsController.administer (request: entity)
+  GET /blog/posts/administration BlogPostsController.administration (search: bean BlogPostSearch)
+  GET /blog/posts BlogPostsController.list (search: bean BlogPostSearch)
+  POST /blog/tags BlogTagsController.create (write: entity)
+  DELETE /blog/tags/{id} BlogTagsController.delete (tag: path 'id')
+  GET /blog/tags BlogTagsController.list (search: bean BlogTagSearch)
+  GET /blog/tags/slug/{slug} BlogTagsController.readBySlug (slug: path 'slug')
+  PUT /blog/tags/{id} BlogTagsController.update (tag: path 'id', write: entity)
+  POST /mcp/{tool} McpController.call (tool: path 'tool', arguments: entity)
+  GET / ServiceRootController.application ()
+  GET /content/structured/blog-posts/slot/{id}/editor StructuredBlogPostsController.editorSlot (slot: path 'id')
+  GET /content/structured/blog-posts/slot/{id} StructuredBlogPostsController.public (slot: path 'id')
+  PUT /content/structured/blog-posts/{id} StructuredBlogPostsController.update (change: bound by Changes)
+  BlogCommentController: a bean, scope @Dependent
+  BlogCommentsController: a bean, scope @Dependent
+  BlogContentSyncController: a bean, scope @Dependent
+  BlogModerationController: a bean, scope @Dependent
+  BlogPostController: a bean, scope @Dependent
+  BlogPostsController: a bean, scope @Dependent
+  BlogRejectedMapper: a bean, scope @Singleton
+  BlogTagsController: a bean, scope @Dependent
+  EndpointPolicies: a bean, scope @Singleton
+  EntityGraphs: a bean, scope @Singleton
+  HeaderAuthentication: a bean, scope @Singleton
+  McpController: a bean, scope @Dependent
+  OnePolicy: a bean, scope @Singleton
+  PlatformJson: a bean, scope @Singleton
+  ProcessRejectedMapper: a bean, scope @Singleton
+  ServiceRootController: a bean, scope @Dependent
+  StructuredBlogPostsController: a bean, scope @Dependent
+  BlogApplicationProvider: a bean, scope @ApplicationScoped

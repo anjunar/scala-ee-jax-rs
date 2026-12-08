@@ -1,0 +1,64 @@
+GET /blog/posts/post/00000000-0000-0000-0000-000000000007/comments
+  -> 200 [application/json] {"rows":[{"data":{"id":"00000000-0000-0000-0000-00000000000a","editor":"Nice post","user":{"id":"00000000-0000-0000-0000-000000000002","nickName":"bob","version":0},"status":"APPROVED","comments":[{"id":"00000000-0000-0000-0000-00000000000c","editor":"Thanks","user":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"status":"APPROVED","version":0}],"version":0},"$links":[]}],"size":1,"$links":[]}
+  events: entity graph BlogComment.full
+GET /blog/posts/post/00000000-0000-0000-0000-000000000007/comments [as cy]
+  -> 200 [application/json] {"rows":[{"data":{"id":"00000000-0000-0000-0000-00000000000a","editor":"Nice post","user":{"id":"00000000-0000-0000-0000-000000000002","nickName":"bob","version":0},"status":"APPROVED","comments":[{"id":"00000000-0000-0000-0000-00000000000c","editor":"Thanks","user":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"status":"APPROVED","version":0}],"version":0},"$links":[{"rel":"update","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a","method":"PUT","id":null},{"rel":"reply","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply","method":"POST","id":null}]},{"data":{"id":"00000000-0000-0000-0000-00000000000b","editor":"Buy cheap watches","user":{"id":"00000000-0000-0000-0000-000000000003","nickName":"cy","version":0},"status":"PENDING","comments":[],"version":0},"$links":[{"rel":"update","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000b","method":"PUT","id":null},{"rel":"reply","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000b/reply","method":"POST","id":null}]}],"size":2,"$links":[]}
+  events: entity graph BlogComment.full
+GET /blog/posts/post/00000000-0000-0000-0000-000000000007/comments?limit=1 [as ada]
+  -> 200 [application/json] {"rows":[{"data":{"id":"00000000-0000-0000-0000-00000000000a","editor":"Nice post","user":{"id":"00000000-0000-0000-0000-000000000002","nickName":"bob","version":0},"status":"APPROVED","comments":[{"id":"00000000-0000-0000-0000-00000000000c","editor":"Thanks","user":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"status":"APPROVED","version":0}],"version":0},"$links":[{"rel":"update","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a","method":"PUT","id":null},{"rel":"reply","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply","method":"POST","id":null},{"rel":"reject","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/moderation/REJECTED","method":"POST","id":null}]}],"size":2,"$links":[]}
+  events: entity graph BlogComment.full
+GET /blog/posts/post/00000000-0000-0000-0000-000000000009/comments
+  -> 404 [application/problem+json] {"type":"/problems/not-found","title":"Not Found","status":404,"detail":"no post 00000000-0000-0000-0000-000000000009","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000009/comments"}
+  events: entity graph BlogComment.full; rollback if active
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment {"editor":"Me too"}
+  -> 401 [application/problem+json] {"type":"/problems/unauthorized","title":"Unauthorized","status":401,"detail":"this needs members","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment"}
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment [as bob] {"editor":"Me too"}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000010","editor":"Me too","user":{"id":"00000000-0000-0000-0000-000000000002","nickName":"bob","version":0},"status":"APPROVED","comments":[],"version":0}
+  events: entity graph BlogComment.full
+POST /blog/posts/post/00000000-0000-0000-0000-000000000008/comment [as bob] {"editor":"Closed?"}
+  -> 409 [application/problem+json] {"type":"about:blank","title":"Conflict","status":409,"detail":"the discussion of this post is closed","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000008/comment"}
+  events: entity graph BlogComment.full; rollback if active
+PUT /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a [as bob] {"editor":"Nice post, edited","version":0}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-00000000000a","editor":"Nice post, edited","user":{"id":"00000000-0000-0000-0000-000000000002","nickName":"bob","version":0},"status":"APPROVED","comments":[{"id":"00000000-0000-0000-0000-00000000000c","editor":"Thanks","user":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"status":"APPROVED","version":0}],"version":1}
+  events: entity graph BlogComment.full; version 0 checked
+PUT /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a [as cy] {"editor":"Not mine","version":1}
+  -> 403 [application/problem+json] {"type":"/problems/access-denied","title":"Forbidden","status":403,"detail":"not the writer's","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a"}
+  events: entity graph BlogComment.full; version 1 checked; rollback if active
+PUT /blog/posts/post/00000000-0000-0000-0000-000000000008/comment/00000000-0000-0000-0000-00000000000a [as bob] {"editor":"Elsewhere","version":1}
+  -> 404 [application/problem+json] {"type":"/problems/not-found","title":"Not Found","status":404,"detail":"update: not below its parent","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000008/comment/00000000-0000-0000-0000-00000000000a"}
+  events: entity graph BlogComment.full; version 1 checked; rollback if active
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply [as cy] {"editor":"Agreed"}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000012","editor":"Agreed","user":{"id":"00000000-0000-0000-0000-000000000003","nickName":"cy","version":0},"status":"APPROVED","version":0}
+  events: entity graph BlogComment.full
+PUT /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply/00000000-0000-0000-0000-00000000000c [as ada] {"editor":"Thanks a lot","version":0}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-00000000000c","editor":"Thanks a lot","user":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"status":"APPROVED","version":1}
+  events: entity graph BlogComment.full; version 0 checked
+PUT /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000b/reply/00000000-0000-0000-0000-00000000000c [as ada] {"editor":"Wrong parent","version":1}
+  -> 404 [application/problem+json] {"type":"/problems/not-found","title":"Not Found","status":404,"detail":"updateReply: not below its parents","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000b/reply/00000000-0000-0000-0000-00000000000c"}
+  events: entity graph BlogComment.full; version 1 checked; rollback if active
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000b/moderation/APPROVED [as ada]
+  -> 204
+  events: comment 00000000-0000-0000-0000-00000000000b PENDING -> APPROVED
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000b/moderation/MAYBE [as ada]
+  -> 404 [text/plain;charset=UTF-8] the path parameter 'status': 'MAYBE' does not convert to BlogCommentStatus
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply/00000000-0000-0000-0000-00000000000c/moderation/REJECTED [as ada]
+  -> 204
+  events: reply 00000000-0000-0000-0000-00000000000c APPROVED -> REJECTED
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/report [as cy] {"reason":"rude"}
+  -> 204
+  events: report 00000000-0000-0000-0000-000000000013 on comment 00000000-0000-0000-0000-00000000000a: rude
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply/00000000-0000-0000-0000-00000000000c/report [as bob] {"reason":"off topic"}
+  -> 204
+  events: report 00000000-0000-0000-0000-000000000014 on reply 00000000-0000-0000-0000-00000000000c: off topic
+DELETE /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply/00000000-0000-0000-0000-00000000000c [as bob]
+  -> 403 [application/problem+json] {"type":"/problems/access-denied","title":"Forbidden","status":403,"detail":"not the writer's","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply/00000000-0000-0000-0000-00000000000c"}
+  events: entity graph BlogComment.full; rollback if active
+DELETE /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply/00000000-0000-0000-0000-00000000000c [as ada]
+  -> 204
+  events: entity graph BlogComment.full
+DELETE /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000b [as ada]
+  -> 204
+  events: entity graph BlogComment.full
+GET /blog/posts/post/00000000-0000-0000-0000-000000000007/comments [as ada]
+  -> 200 [application/json] {"rows":[{"data":{"id":"00000000-0000-0000-0000-00000000000a","editor":"Nice post, edited","user":{"id":"00000000-0000-0000-0000-000000000002","nickName":"bob","version":0},"status":"APPROVED","comments":[{"id":"00000000-0000-0000-0000-000000000012","editor":"Agreed","user":{"id":"00000000-0000-0000-0000-000000000003","nickName":"cy","version":0},"status":"APPROVED","version":0}],"version":1},"$links":[{"rel":"update","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a","method":"PUT","id":null},{"rel":"reply","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply","method":"POST","id":null},{"rel":"reject","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/moderation/REJECTED","method":"POST","id":null}]},{"data":{"id":"00000000-0000-0000-0000-000000000010","editor":"Me too","user":{"id":"00000000-0000-0000-0000-000000000002","nickName":"bob","version":0},"status":"APPROVED","comments":[],"version":0},"$links":[{"rel":"update","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-000000000010","method":"PUT","id":null},{"rel":"reply","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-000000000010/reply","method":"POST","id":null},{"rel":"reject","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-000000000010/moderation/REJECTED","method":"POST","id":null}]}],"size":2,"$links":[]}
+  events: entity graph BlogComment.full

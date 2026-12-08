@@ -10,3 +10,7 @@ node_modules/
 *.exe
 *.jar
 *.jfr
+# RS7's copy of the application's blog REST module (anjunar-stack 52314401), as the family's pilots keep theirs: the
+# change is pilot/blog-rest.patch; sh pilot/copy.sh makes the copy again (pilot/README.md).
+/pilot/original/
+/pilot/blog-rest/

@@ -1,0 +1,24 @@
+# What the API check (project/ApiCheck.scala, docs/rs7/report.md) does not count as API. One rule per line:
+#   private-package <package>  TASTy-MiMa treats `private[<last segment>]` members of the package as private to the
+#                              artifact (its `artifactPrivatePackages`)
+#   exclude <regex>            a problem whose name (MiMa's `matchName`, TASTy-MiMa's path) matches is not counted
+#   api <regex>                ... unless the name also matches an `api` rule: then it is counted after all
+# The `internal` packages and the common module are not API (docs/ARCHITECTURE.md 4.3): their classes are public in the
+# class files and the TASTy. Members that are `private[rs]`, `private[runtime]` and the like need no rule for MiMa,
+# which reads their Scala visibility, and the private-package lines for TASTy-MiMa.
+private-package com.anjunar.scalaee.rs
+private-package com.anjunar.scalaee.rs.core
+private-package com.anjunar.scalaee.rs.model
+private-package com.anjunar.scalaee.rs.client
+private-package com.anjunar.scalaee.rs.client.internal
+private-package com.anjunar.scalaee.rs.common
+private-package com.anjunar.scalaee.rs.runtime
+private-package com.anjunar.scalaee.rs.runtime.internal
+private-package com.anjunar.scalaee.rs.runtime.memory
+private-package com.anjunar.scalaee.rs.json
+private-package com.anjunar.scalaee.rs.json.mapper
+private-package com.anjunar.scalaee.rs.servlet
+private-package com.anjunar.scalaee.rs.testkit
+exclude com\.anjunar\.scalaee\.rs\.client\.internal\..*
+exclude com\.anjunar\.scalaee\.rs\.runtime\.internal\..*
+exclude com\.anjunar\.scalaee\.rs\.common\..*

@@ -1,0 +1,32 @@
+GET /blog/tags
+  -> 200 [application/json] {"items":[{"id":"00000000-0000-0000-0000-000000000005","slug":"rest","name":"REST","version":0},{"id":"00000000-0000-0000-0000-000000000004","slug":"scala","name":"Scala","version":0},{"id":"00000000-0000-0000-0000-000000000006","slug":"unused","name":"Unused","version":0}],"size":3}
+GET /blog/tags?sort=-slug&limit=2
+  -> 200 [application/json] {"items":[{"id":"00000000-0000-0000-0000-000000000006","slug":"unused","name":"Unused","version":0},{"id":"00000000-0000-0000-0000-000000000004","slug":"scala","name":"Scala","version":0}],"size":3}
+GET /blog/tags/slug/rest
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000005","slug":"rest","name":"REST","version":0}
+GET /blog/tags/slug/none
+  -> 404 [application/problem+json] {"type":"/problems/not-found","title":"Not Found","status":404,"detail":"no tag 'none'","instance":"/service/blog/tags/slug/none"}
+  events: rollback if active
+POST /blog/tags [as ada] {"slug":"new-tag","name":"New"}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000010","slug":"new-tag","name":"New","version":0}
+POST /blog/tags [as ada] {"slug":"Bad Slug","name":"x"}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/service/blog/tags","errors":[{"path":["slug"],"code":"constraint","message":"must match \"^[a-z0-9]+(?:-[a-z0-9]+)*$\"","template":"{scalaee.validation.Pattern.message}","constraint":"com.anjunar.scalaee.validation.constraints.Pattern","parameters":{"flags":"[]","regexp":"^[a-z0-9]+(?:-[a-z0-9]+)*$"}},{"path":["name"],"code":"constraint","message":"size must be between 2 and 120","template":"{scalaee.validation.Size.message}","constraint":"com.anjunar.scalaee.validation.constraints.Size","parameters":{"max":120,"min":2}}]}
+POST /blog/tags [as ada] {"slug":"rest","name":"REST again"}
+  -> 409 [application/problem+json] {"type":"about:blank","title":"Conflict","status":409,"detail":"the tag 'rest' exists","instance":"/service/blog/tags"}
+  events: rollback if active
+POST /blog/tags [as bob] {"slug":"mine","name":"Mine"}
+  -> 403 [application/problem+json] {"type":"/problems/forbidden","title":"Forbidden","status":403,"detail":"this needs administrators","instance":"/service/blog/tags"}
+PUT /blog/tags/00000000-0000-0000-0000-000000000005 [as ada] {"version":0,"name":"Representational state"}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000005","slug":"rest","name":"Representational state","version":1}
+PUT /blog/tags/00000000-0000-0000-0000-000000000005 [as ada] {"version":0,"name":"Stale"}
+  -> 409 [application/problem+json] {"type":"/problems/version-conflict","title":"Conflict","status":409,"detail":"version 0, but the stored one is 1","instance":"/service/blog/tags/00000000-0000-0000-0000-000000000005"}
+  events: rollback if active
+PUT /blog/tags/00000000-0000-0000-0000-000000000005 [as ada] {"version":-4,"name":"Negative"}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/service/blog/tags/00000000-0000-0000-0000-000000000005","errors":[{"path":["version"],"code":"constraint","message":"must be greater than or equal to 0","template":"{scalaee.validation.Min.message}","constraint":"com.anjunar.scalaee.validation.constraints.Min","parameters":{"value":0}}]}
+DELETE /blog/tags/00000000-0000-0000-0000-000000000004 [as ada]
+  -> 409 [application/problem+json] {"type":"about:blank","title":"Conflict","status":409,"detail":"the tag 'scala' is assigned to 2 posts","instance":"/service/blog/tags/00000000-0000-0000-0000-000000000004"}
+  events: rollback if active
+DELETE /blog/tags/00000000-0000-0000-0000-000000000006 [as ada]
+  -> 204
+GET /blog/tags
+  -> 200 [application/json] {"items":[{"id":"00000000-0000-0000-0000-000000000010","slug":"new-tag","name":"New","version":0},{"id":"00000000-0000-0000-0000-000000000005","slug":"rest","name":"Representational state","version":1},{"id":"00000000-0000-0000-0000-000000000004","slug":"scala","name":"Scala","version":0}],"size":3}

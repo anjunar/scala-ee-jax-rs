@@ -109,10 +109,33 @@ object PathText:
           i += Character.charCount(cp)
       new String(out.toByteArray, UTF_8)
 
-  /** The path that matching sees (3.7.1, D2): escapes and dot segments normalized, no matrix parameters, no leading '/'. */
+  /** The path that matching sees (3.7.1, D2): escapes normalized, empty segments other than the last removed, then dot
+    * segments, no matrix parameters, no leading '/'. Servlet 6.1's order (3.5.2 steps 6 and 7), so that the container's
+    * mappings and filters and this match see one path (Servlet's parser review, F-2 and F-4). A path [[refusal]] names
+    * is not prepared: the caller answers 400.
+    */
   def prepare(rawPath: String): String =
-    val p = removeMatrix(removeDotSegments(normalizeEscapes(rawPath)))
+    val p = removeMatrix(removeDotSegments(removeEmptySegments(normalizeEscapes(rawPath))))
     if p.startsWith("/") then p.substring(1) else p
+
+  /** Servlet 6.1 3.5.2 step 10: a dot segment or an empty segment with parameters, `..;x`, `%2e;x` or `;x`, is refused,
+    * since a layer that removes the parameters first and one that removes the dot segments first see different paths
+    * (Servlet's parser review, F-4 and its note for this project). The reason, if the path is refused.
+    */
+  def refusal(rawPath: String): Option[String] =
+    if rawPath.indexOf(';') < 0 then None
+    else
+      normalizeEscapes(rawPath).split("/", -1).iterator.drop(1).collectFirst {
+        case s if s.indexOf(';') >= 0 && Set("", ".", "..").contains(s.substring(0, s.indexOf(';'))) =>
+          s"the segment '$s' is ${if s.startsWith(";") then "empty" else "a dot segment"} with parameters"
+      }
+
+  /** Servlet 6.1 3.5.2 step 6: `a//b` is `a/b`; the leading '/' and a last empty segment, a trailing '/', stay. */
+  def removeEmptySegments(path: String): String =
+    if path.indexOf("//") < 0 then path
+    else
+      val parts = path.split("/", -1)
+      parts.iterator.zipWithIndex.filter((s, i) => i == 0 || i == parts.length - 1 || s.nonEmpty).map(_._1).mkString("/")
 
   /** `a=1&b=x%20y` as pairs, in order, still encoded. */
   def pairs(raw: String): Vector[(String, String)] =
@@ -137,7 +160,7 @@ object PathText:
 
   /** The path's segments as sent, before matrix parameters are removed: for `PathSegment` and `@MatrixParam`. */
   def segments(rawPath: String): Vector[String] =
-    val p = removeDotSegments(normalizeEscapes(rawPath))
+    val p = removeDotSegments(removeEmptySegments(normalizeEscapes(rawPath)))
     (if p.startsWith("/") then p.substring(1) else p).split("/", -1).toVector
 
   /** A segment's matrix parameters, still encoded: `cars;color=red;used` gives color -> red, used -> "". */

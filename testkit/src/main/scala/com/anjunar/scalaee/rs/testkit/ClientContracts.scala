@@ -6,7 +6,7 @@ import com.anjunar.scalaee.rs.client.internal.{ArgumentKind, Proxies}
 import com.anjunar.scalaee.rs.core.MediaType
 import com.anjunar.scalaee.rs.model.*
 
-/** **Experimental** (docs/ARCHITECTURE.md 11.3, A [E]). A `@RestClient` trait is a second copy of the server's contract;
+/** A `@RestClient` trait is a second copy of the server's contract (docs/ARCHITECTURE.md 11.3, A);
   * both are described in the same terms, so a test of the application compares them: a client method for which the
   * server has no resource method of the same HTTP method and template, a path, query, matrix or form parameter the
   * server does not take, an entity it does not read, a media type it does not produce or consume. Headers and cookies

@@ -1,0 +1,425 @@
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogApplication.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogApplication.scala
+@@ -1,8 +1,8 @@
+ package com.anjunar.stack.blog.rest
+ 
+-import com.anjunar.json.mapper.provider.DTO
++import com.anjunar.stack.platform.rest.types.ApplicationModule
+ import com.anjunar.stack.platform.rest.types.LinksContainer
+-import jakarta.json.bind.annotation.JsonbSubtype
++import com.anjunar.scalaee.json.mapper.annotation.JsonTypeName
+ 
+-@JsonbSubtype(alias = "blog", `type` = classOf[BlogApplication])
+-class BlogApplication extends DTO with LinksContainer
++@JsonTypeName("blog")
++class BlogApplication extends ApplicationModule with LinksContainer
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogApplicationProvider.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogApplicationProvider.scala
+@@ -1,13 +1,13 @@
+ package com.anjunar.stack.blog.rest
+ 
+-import com.anjunar.json.mapper.provider.DTO
++import com.anjunar.stack.platform.rest.types.ApplicationModule
+ import com.anjunar.stack.blog.BlogPostSearch
+ import com.anjunar.stack.platform.rest.ApplicationProvider
+ import com.anjunar.stack.platform.tenant.CurrentTenant
+ import com.anjunar.stack.platform.rest.LinkBuilder
+ import com.anjunar.stack.user.security.CurrentIdentity
+-import jakarta.enterprise.context.ApplicationScoped
+-import jakarta.inject.Inject
++import com.anjunar.scalaee.cdi.context.ApplicationScoped
++import com.anjunar.scalaee.cdi.inject.Inject
+ import scala.compiletime.uninitialized
+ 
+ @ApplicationScoped
+@@ -17,7 +17,7 @@
+   @Inject
+   var identity: CurrentIdentity = uninitialized
+ 
+-  override def data(): Option[DTO] =
++  override def data(): Option[ApplicationModule] =
+     Option.when(tenant.has("blog")) {
+       val application = new BlogApplication
+       if (identity.hasRole("Administrator"))
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentController.scala
+@@ -1,19 +1,19 @@
+ package com.anjunar.stack.blog.rest
+ 
+-import com.anjunar.json.mapper.PreparedChange
++import com.anjunar.scalaee.json.mapper.PreparedChange
+ import com.anjunar.stack.blog.{BlogComment, BlogCommentProcess, BlogCommentReply, BlogCommentReport}
+ import com.anjunar.stack.blog.{BlogCommentStatus, BlogPost}
+ import com.anjunar.stack.platform.rest.EntityGraph
+ import com.anjunar.stack.platform.security.{AdminOnly, MembersOnly, RateLimited}
+-import jakarta.ws.rs.*
++import com.anjunar.scalaee.rs.*
+ 
+ /** HTTP contracts only; BlogCommentProcess addresses comments below their post and replies below post and comment. */
+ @Path("/blog/posts/post")
+ class BlogCommentController {
+   @POST
+   @Path("/{post}/comment")
+-  @Produces(Array("application/json"))
+-  @Consumes(Array("application/json"))
++  @Produces("application/json")
++  @Consumes("application/json")
+   @MembersOnly
+   @RateLimited(bucket = "blog-comments", principal = 10, address = 30, windowMinutes = 5)
+   @EntityGraph("BlogComment.full")
+@@ -25,8 +25,8 @@
+ 
+   @PUT
+   @Path("/{post}/comment/{comment}")
+-  @Produces(Array("application/json"))
+-  @Consumes(Array("application/json"))
++  @Produces("application/json")
++  @Consumes("application/json")
+   @MembersOnly
+   @RateLimited(bucket = "blog-comments", principal = 10, address = 30, windowMinutes = 5)
+   @EntityGraph("BlogComment.full")
+@@ -50,8 +50,8 @@
+ 
+   @POST
+   @Path("/{post}/comment/{comment}/reply")
+-  @Produces(Array("application/json"))
+-  @Consumes(Array("application/json"))
++  @Produces("application/json")
++  @Consumes("application/json")
+   @MembersOnly
+   @RateLimited(bucket = "blog-comments", principal = 10, address = 30, windowMinutes = 5)
+   @EntityGraph("BlogComment.full")
+@@ -65,8 +65,8 @@
+ 
+   @PUT
+   @Path("/{post}/comment/{comment}/reply/{reply}")
+-  @Produces(Array("application/json"))
+-  @Consumes(Array("application/json"))
++  @Produces("application/json")
++  @Consumes("application/json")
+   @MembersOnly
+   @RateLimited(bucket = "blog-comments", principal = 10, address = 30, windowMinutes = 5)
+   @EntityGraph("BlogComment.full")
+@@ -120,7 +120,7 @@
+ 
+   @POST
+   @Path("/{post}/comment/{comment}/report")
+-  @Consumes(Array("application/json"))
++  @Consumes("application/json")
+   @MembersOnly
+   @RateLimited(bucket = "blog-comments", principal = 10, address = 30, windowMinutes = 5)
+   def report(
+@@ -133,7 +133,7 @@
+ 
+   @POST
+   @Path("/{post}/comment/{comment}/reply/{reply}/report")
+-  @Consumes(Array("application/json"))
++  @Consumes("application/json")
+   @MembersOnly
+   @RateLimited(bucket = "blog-comments", principal = 10, address = 30, windowMinutes = 5)
+   def reportReply(
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentsController.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogCommentsController.scala
+@@ -4,14 +4,14 @@
+ import com.anjunar.stack.platform.rest.EntityGraph
+ import com.anjunar.stack.platform.rest.types.Table
+ import com.anjunar.stack.platform.security.Public
+-import jakarta.ws.rs.*
++import com.anjunar.scalaee.rs.*
+ 
+ /** HTTP contract only; BlogCommentsProcess owns the link and the MCP action. */
+ @Path("/blog/posts/post")
+ class BlogCommentsController {
+   @GET
+   @Path("/{post}/comments")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @Public
+   @EntityGraph("BlogComment.full")
+   def list(
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogContentSyncController.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogContentSyncController.scala
+@@ -2,43 +2,41 @@
+ 
+ import com.anjunar.stack.blog.{BlogContentSyncProcess, BlogContentSyncResult}
+ import com.anjunar.stack.platform.security.AdminOnly
+-import jakarta.ws.rs.*
+-
+-import java.lang.{Boolean as JavaBoolean}
++import com.anjunar.scalaee.rs.*
+ 
+ /** HTTP contracts only; BlogContentSyncProcess owns the links and the MCP actions. */
+ @Path("/blog/content-sync")
+ class BlogContentSyncController {
+   @POST
+   @Path("/pull")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @AdminOnly
+   def pull(): BlogContentSyncResult = BlogContentSyncProcess.pull()
+ 
+   @POST
+   @Path("/push")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @AdminOnly
+   def push(
+     @QueryParam("message")
+-    message: String
+-  ): BlogContentSyncResult = BlogContentSyncProcess.push(message)
++    message: Option[String]
++  ): BlogContentSyncResult = BlogContentSyncProcess.push(message.orNull)
+ 
+   @POST
+   @Path("/import")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @AdminOnly
+   def `import`(
+     @QueryParam("pull")
+-    pull: JavaBoolean
++    pull: Option[Boolean]
+   ): BlogContentSyncResult = BlogContentSyncProcess.`import`(pull)
+ 
+   @POST
+   @Path("/export")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @AdminOnly
+   def `export`(
+     @QueryParam("push")
+-    push: JavaBoolean
++    push: Option[Boolean]
+   ): BlogContentSyncResult = BlogContentSyncProcess.`export`(push)
+ }
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogModerationController.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogModerationController.scala
+@@ -3,13 +3,13 @@
+ import com.anjunar.stack.blog.{BlogCommentReport, BlogModerationItem, BlogModerationProcess, BlogModerationSearch}
+ import com.anjunar.stack.platform.rest.types.Table
+ import com.anjunar.stack.platform.security.AdminOnly
+-import jakarta.ws.rs.*
++import com.anjunar.scalaee.rs.*
+ 
+ /** HTTP contracts only; BlogModerationProcess owns the links and the MCP actions. */
+ @Path("/blog/moderation")
+ class BlogModerationController {
+   @GET
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @AdminOnly
+   def queue(
+     @BeanParam
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostController.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostController.scala
+@@ -1,17 +1,17 @@
+ package com.anjunar.stack.blog.rest
+ 
+-import com.anjunar.json.mapper.PreparedChange
++import com.anjunar.scalaee.json.mapper.PreparedChange
+ import com.anjunar.stack.blog.{BlogPost, BlogPostProcess}
+ import com.anjunar.stack.platform.rest.EntityGraph
+ import com.anjunar.stack.platform.security.{AdminOnly, Public}
+-import jakarta.ws.rs.*
++import com.anjunar.scalaee.rs.*
+ 
+ /** HTTP contracts only; BlogPostProcess owns the links and the MCP actions. */
+ @Path("/blog/posts/post")
+ class BlogPostController {
+   @GET
+   @Path("/{id}")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @Public
+   @EntityGraph("BlogPost.full")
+   def read(
+@@ -21,7 +21,7 @@
+ 
+   @GET
+   @Path("/slug/{slug}")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @Public
+   @EntityGraph("BlogPost.full")
+   def readBySlug(
+@@ -31,7 +31,7 @@
+ 
+   @GET
+   @Path("/{id}/editor")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @AdminOnly
+   @EntityGraph("BlogPost.full")
+   def editor(
+@@ -40,16 +40,16 @@
+   ): BlogPost = BlogPostProcess.editor(post)
+ 
+   @POST
+-  @Produces(Array("application/json"))
+-  @Consumes(Array("application/json"))
++  @Produces("application/json")
++  @Consumes("application/json")
+   @AdminOnly
+   @EntityGraph("BlogPost.full")
+   def create(change: PreparedChange[BlogPost]): BlogPost = BlogPostProcess.create(change)
+ 
+   @PUT
+   @Path("/{id}")
+-  @Produces(Array("application/json"))
+-  @Consumes(Array("application/json"))
++  @Produces("application/json")
++  @Consumes("application/json")
+   @AdminOnly
+   @EntityGraph("BlogPost.full")
+   def update(
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostsController.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogPostsController.scala
+@@ -4,13 +4,13 @@
+ import com.anjunar.stack.blog.BlogPostRows.{AdministrationRequest, AdministrationResult, BlogPostRow}
+ import com.anjunar.stack.platform.process.Page
+ import com.anjunar.stack.platform.security.{AdminOnly, Public}
+-import jakarta.ws.rs.*
++import com.anjunar.scalaee.rs.*
+ 
+ /** HTTP contracts only; BlogPostsProcess owns the links and the MCP actions. */
+ @Path("/blog/posts")
+ class BlogPostsController {
+   @GET
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @Public
+   def list(
+     @BeanParam
+@@ -19,7 +19,7 @@
+ 
+   @GET
+   @Path("/administration")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @AdminOnly
+   def administration(
+     @BeanParam
+@@ -28,8 +28,8 @@
+ 
+   @POST
+   @Path("/administration/actions")
+-  @Consumes(Array("application/json"))
+-  @Produces(Array("application/json"))
++  @Consumes("application/json")
++  @Produces("application/json")
+   @AdminOnly
+   def administer(request: AdministrationRequest): AdministrationResult = BlogPostsProcess.administer(request)
+ }
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogRejectedMapper.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogRejectedMapper.scala
+@@ -2,14 +2,15 @@
+ 
+ import com.anjunar.stack.blog.BlogRejected
+ import com.anjunar.stack.platform.rest.{ExceptionSupport, StatusException}
+-import jakarta.ws.rs.core.{Context, Response, UriInfo}
+-import jakarta.ws.rs.ext.{ExceptionMapper, Provider}
++import com.anjunar.scalaee.cdi.inject.Inject
++import com.anjunar.scalaee.rs.core.{Response, UriInfo}
++import com.anjunar.scalaee.rs.ext.{ExceptionMapper, Provider}
+ import scala.compiletime.uninitialized
+ 
+ /** Domain rejections of the blog render like the HTTP exceptions its controllers used to throw. */
+ @Provider
+ class BlogRejectedMapper extends ExceptionMapper[BlogRejected] {
+-  @Context
++  @Inject
+   var uriInfo: UriInfo = uninitialized
+   override def toResponse(error: BlogRejected): Response =
+     try ExceptionSupport.webApplicationException(new StatusException(error.code.status, error.getMessage), uriInfo)
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/BlogTagsController.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/BlogTagsController.scala
+@@ -3,13 +3,13 @@
+ import com.anjunar.stack.blog.{BlogTag, BlogTagSearch, BlogTagUpdate, BlogTagWrite, BlogTagsProcess}
+ import com.anjunar.stack.platform.process.Page
+ import com.anjunar.stack.platform.security.{AdminOnly, Public}
+-import jakarta.ws.rs.*
++import com.anjunar.scalaee.rs.*
+ 
+ /** HTTP contracts only; BlogTagsProcess owns the links and the MCP actions. */
+ @Path("/blog/tags")
+ class BlogTagsController {
+   @GET
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @Public
+   def list(
+     @BeanParam
+@@ -18,7 +18,7 @@
+ 
+   @GET
+   @Path("/slug/{slug}")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @Public
+   def readBySlug(
+     @PathParam("slug")
+@@ -26,15 +26,15 @@
+   ): BlogTag = BlogTagsProcess.readBySlug(slug)
+ 
+   @POST
+-  @Produces(Array("application/json"))
+-  @Consumes(Array("application/json"))
++  @Produces("application/json")
++  @Consumes("application/json")
+   @AdminOnly
+   def create(write: BlogTagWrite): BlogTag = BlogTagsProcess.create(write)
+ 
+   @PUT
+   @Path("/{id}")
+-  @Produces(Array("application/json"))
+-  @Consumes(Array("application/json"))
++  @Produces("application/json")
++  @Consumes("application/json")
+   @AdminOnly
+   def update(
+     @PathParam("id")
+--- a/features/blog/rest/src/main/scala/com/anjunar/stack/blog/rest/StructuredBlogPostsController.scala
++++ b/pilot/blog-rest/src/main/scala/com/anjunar/stack/blog/rest/StructuredBlogPostsController.scala
+@@ -1,11 +1,11 @@
+ package com.anjunar.stack.blog.rest
+ 
+-import com.anjunar.json.mapper.PreparedChange
++import com.anjunar.scalaee.json.mapper.PreparedChange
+ import com.anjunar.stack.blog.{BlogPostsSectionContent, BlogPostsSectionProcess}
+ import com.anjunar.stack.content.structured.StructuredSection
+ import com.anjunar.stack.platform.rest.EntityGraph
+ import com.anjunar.stack.platform.security.{AdminOnly, Public}
+-import jakarta.ws.rs.*
++import com.anjunar.scalaee.rs.*
+ 
+ /**
+  * The blog owns the REST contract of its posts section; the content core has no blog dependency. HTTP contracts only:
+@@ -16,7 +16,7 @@
+ 
+   @GET
+   @Path("/slot/{id}")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @Public
+   @EntityGraph("StructuredBlogPosts.public")
+   def public(
+@@ -26,7 +26,7 @@
+ 
+   @GET
+   @Path("/slot/{id}/editor")
+-  @Produces(Array("application/json"))
++  @Produces("application/json")
+   @AdminOnly
+   @EntityGraph("StructuredBlogPosts.public")
+   def editorSlot(
+@@ -36,8 +36,8 @@
+ 
+   @PUT
+   @Path("/{id}")
+-  @Consumes(Array("application/json"))
+-  @Produces(Array("application/json"))
++  @Consumes("application/json")
++  @Produces("application/json")
+   @AdminOnly
+   @EntityGraph("StructuredBlogPosts.public")
+   def update(

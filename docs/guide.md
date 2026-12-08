@@ -310,9 +310,28 @@ forced. `InMemoryFloor` alone, `new InMemoryFloor(app).call(MemoryRequest("GET",
 On Node.js nothing blocks: results that wait are `Future`s or `AsyncResponse`, providers that wait use their `Async…`
 forms. Shared code has no `java.time`, no `Locale`, no threads; the API's types keep it that way.
 
-## 12. Experimental
+## 12. Calls outside HTTP and typed links
 
-Two additions are outside the frozen API of 1.0 and may change (Q-RS16): `application.invoker(resourceMethod)`, which
-calls a resource method outside HTTP with the same interceptors, and typed links,
-`application.link(Links.to[C](_.m(args)))`, which give a method's address from a call written as Scala. Both are in
-`com.anjunar.scalaee.rs.runtime` and shown in `mapper-tests` (`rs5-invoker`, `rs5-links`).
+Two additions that Jakarta REST does not have, both in `com.anjunar.scalaee.rs.runtime` (10.7). They were experimental
+until the pilot of RS7 carried them, the application's MCP tools and its `LinkBuilder`, and are part of the frozen API
+since (Q-RS16; `docs/rs7/report.md` 3).
+
+* **`application.invoker(resourceMethod).invoke(args*)`** calls a resource method as a request would make its instance
+  (with CDI, the bean), with the same interceptors and stage 6's validation, but without matching, filters, entity
+  providers and exception mappers: an exception reaches the caller, a `Future` stays one. Inside a request, an MCP
+  tool behind one endpoint for instance, it runs in that request's contexts, so request-scoped beans are the caller's;
+  the invoked method's own filters do not run, so a tool checks the method's policy itself (`method.annotations`).
+  Outside every request, a job say, the caller activates a request context first, with CDI's
+  `RequestContextController` (`activate()`, then `deactivate()` in a `finally`); the request's own beans, `SecurityContext`,
+  `UriInfo`, `HttpHeaders`, `Request` and `ResourceInfo`, are not there, and a bean that uses one fails with
+  `IllegalStateException` ("no REST request is bound to the active request context").
+* **`application.link(Links.to[C](_.m(args)))`** gives a method's HTTP method and address from a call written as
+  Scala: path parameters and query parameters, a bean parameter's among them, through their converters, so an entity
+  becomes its id; `.variable(name, value)` gives a path variable no argument names. A helper over it must be `inline`
+  with an `inline` function parameter, since `Links.to` takes the call apart at compile time:
+
+  ```scala
+  inline def create[C](inline call: C => Any)(using TypeToken[C]): LinkBuilder = LinkBuilder.of(Links.to[C](call))
+  ```
+
+Both are shown in `mapper-tests` (`rs5-invoker`, `rs5-links`) and in the pilot (`pilot-mcp`, `pilot-links`).

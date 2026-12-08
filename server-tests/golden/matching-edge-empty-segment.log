@@ -1,3 +1,3 @@
 # An empty segment in the request
-0001 GET /w//1 -> 404
-0002 GET //w -> 404
+0001 GET /w//1 -> 200 W.one {id=1} application/octet-stream
+0002 GET //w -> 200 W.list application/octet-stream

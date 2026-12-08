@@ -1,0 +1,3 @@
+# RS7's pilot: the copy script and its patch keep LF on every checkout, so that sh and patch read them as written.
+pilot/copy.sh text eol=lf
+pilot/blog-rest.patch text eol=lf

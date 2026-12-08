@@ -1,0 +1,23 @@
+GET /blog/posts
+  -> 200 [application/json] {"items":[{"id":"00000000-0000-0000-0000-000000000007","slug":"first","status":"PUBLISHED","title":"First post","author":"ada","tags":["scala","rest"],"$links":[{"rel":"read","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007","method":"GET","id":null}]},{"id":"00000000-0000-0000-0000-000000000008","slug":"second","status":"PUBLISHED","title":"Second post","author":"ada","tags":["scala"],"$links":[{"rel":"read","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000008","method":"GET","id":null}]}],"size":2}
+GET /blog/posts?tag=rest
+  -> 200 [application/json] {"items":[{"id":"00000000-0000-0000-0000-000000000007","slug":"first","status":"PUBLISHED","title":"First post","author":"ada","tags":["scala","rest"],"$links":[{"rel":"read","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007","method":"GET","id":null}]}],"size":1}
+GET /blog/posts?q=post&sort=-title&limit=1&index=1
+  -> 200 [application/json] {"items":[{"id":"00000000-0000-0000-0000-000000000007","slug":"first","status":"PUBLISHED","title":"First post","author":"ada","tags":["scala","rest"],"$links":[{"rel":"read","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007","method":"GET","id":null}]}],"size":2}
+GET /blog/posts?locale=de [as ada]
+  -> 200 [application/json] {"items":[{"id":"00000000-0000-0000-0000-000000000008","slug":"second","status":"PUBLISHED","title":"Second post","author":"ada","tags":["scala"],"$links":[{"rel":"read","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000008","method":"GET","id":null},{"rel":"update","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000008","method":"PUT","id":null},{"rel":"delete","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000008","method":"DELETE","id":null}]}],"size":1}
+GET /blog/posts?status=SOMETIMES
+  -> 404 [text/plain;charset=UTF-8] the query parameter 'status': 'SOMETIMES' does not convert to BlogPostStatus
+GET /blog/posts/administration?status=DRAFT [as bob]
+  -> 403 [application/problem+json] {"type":"/problems/forbidden","title":"Forbidden","status":403,"detail":"this needs administrators","instance":"/service/blog/posts/administration"}
+GET /blog/posts/administration?status=DRAFT [as ada]
+  -> 200 [application/json] {"items":[{"id":"00000000-0000-0000-0000-000000000009","slug":"draft","status":"DRAFT","title":"A draft","author":"ada","tags":[],"$links":[{"rel":"read","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000009","method":"GET","id":null},{"rel":"update","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000009","method":"PUT","id":null},{"rel":"delete","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000009","method":"DELETE","id":null}]}],"size":1}
+POST /blog/posts/administration/actions [as ada] {"action":"publish","ids":["00000000-0000-0000-0000-000000000009"]}
+  -> 200 [application/json] {"action":"publish","affected":1}
+GET /blog/posts?sort=title
+  -> 200 [application/json] {"items":[{"id":"00000000-0000-0000-0000-000000000009","slug":"draft","status":"PUBLISHED","title":"A draft","author":"ada","tags":[],"$links":[{"rel":"read","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000009","method":"GET","id":null}]},{"id":"00000000-0000-0000-0000-000000000007","slug":"first","status":"PUBLISHED","title":"First post","author":"ada","tags":["scala","rest"],"$links":[{"rel":"read","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007","method":"GET","id":null}]},{"id":"00000000-0000-0000-0000-000000000008","slug":"second","status":"PUBLISHED","title":"Second post","author":"ada","tags":["scala"],"$links":[{"rel":"read","url":"/service/blog/posts/post/00000000-0000-0000-0000-000000000008","method":"GET","id":null}]}],"size":3}
+POST /blog/posts/administration/actions [as ada] {"action":"shred","ids":["00000000-0000-0000-0000-000000000009"]}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"no action 'shred'","instance":"/service/blog/posts/administration/actions"}
+  events: rollback if active
+POST /blog/posts/administration/actions [as ada] {"action":"publish","ids":["not an id"]}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/service/blog/posts/administration/actions","errors":[{"path":["ids",0],"code":"type-mismatch","message":"expected a canonical UUID, found a string","parameters":{}}]}

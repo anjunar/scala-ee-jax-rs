@@ -10,7 +10,8 @@ How to use it is [docs/guide.md](docs/guide.md); what differs from RESTEasy is
 [docs/differences-from-resteasy.md](docs/differences-from-resteasy.md); the design is
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Status: 1.0.0-SNAPSHOT, published to the local Ivy repository only (not on Maven Central). MIT licence.
+Status: 1.0 prepared (phases RS0 to RS7, `CHANGELOG.md`), the API frozen; 1.0.0-SNAPSHOT, published to the local Ivy
+repository only, until the owner publishes the family to Maven Central together (`docs/release.md`). MIT licence.
 
 ```scala
 // project/plugins.sbt
@@ -125,6 +126,10 @@ rs0's driver (`docs/rs4/report.md` 4); `sbt sizeReport` weighs the programs of `
 files, and compares what RESTEasy's proxies and this project's (`sbt "clientCompare/run <recorder>"`,
 `spikes/client-compare`) send to one recording server (its README, `docs/differences-from-resteasy.md` 5).
 `bench/rs6-budgets.ps1` runs RS6's load run of every budget on the performance cores.
+`sbt pilotCheck` runs RS7's pilot, the application's blog REST module on this server, on four hosts against
+`pilot/golden/`; it needs the copy that `sh pilot/copy.sh` makes from the application's checkout (`pilot/README.md`).
+`sbt apiCheck` runs MiMa and TASTy-MiMa on the published modules, against the release `SCALA_EE_API_BASELINE` names
+once there is one; `sbt publishAllLocal` publishes the 22 published rows to the local Ivy repository.
 
 Scala EE Reflection, scala-ee-json, scala-ee-json-mapper, Validation, Servlet and CDI come from the local Ivy repository
 until the family is published together (`docs/release.md`).

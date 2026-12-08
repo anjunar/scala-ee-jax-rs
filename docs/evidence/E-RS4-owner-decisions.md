@@ -170,3 +170,20 @@ in reply to that message:
 
 Passed on to this project's thread by the coordinator as his answer to its whole list. Read by this project as: the
 seven points stand as recommended. Recorded in draft 0.10 (15.2, 16, 17.3.5).
+
+## 7. The budgets for 1.0, and the parser review's fixes (2026-12-08, 08:27Z, passed on by the coordinator)
+
+RS6 put three points on the budgets to him, each with a recommendation (`docs/rs6/report.md` 8): B-RS7's reached
+figure for 1.0 with 0.8 as an aim after 1.0; B-RS6's fixed share as it is; RS6's figures of B-RS5 and B-RS9 as the new
+lines. The coordinator put them to him with the other threads' lists. His answer, cited by the coordinator in this
+project's thread at 08:27:41Z:
+
+> Alles wie empfohlen, aber die Budgets dürfen ruhig höher sein, es ist schon klein genug
+
+The coordinator's note with it: RS6's reached figures are the 1.0 lines, with some headroom; the aim of 0.8 for B-RS7
+moves to after 1.0. Read by this project as: B-RS5, B-RS6's fixed share, B-RS7 and B-RS9 get lines for 1.0 at RS6's
+reached figures plus a quarter, rounded outwards (15.2), and B-RS7's 0.8 stays an aim after 1.0. Recorded in draft 0.12.
+
+In the same note the coordinator passed on that the owner has released the fixes of Servlet's parser review
+(`scala-ee-servlet`, `bc1c8b6`, its `docs/parser-review/report.md`), and that this project may now act on its note in
+section 6 of RS6's report, the review's F-4. Done in RS7 (`docs/rs7/report.md` 4, C131, DR-39).

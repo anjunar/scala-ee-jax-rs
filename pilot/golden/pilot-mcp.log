@@ -1,0 +1,31 @@
+POST /mcp/blog.tags.list {"limit":2}
+  -> 401 [application/problem+json] {"type":"/problems/unauthorized","title":"Unauthorized","status":401,"detail":"this needs members","instance":"/service/mcp/blog.tags.list"}
+POST /mcp/blog.tags.list [as bob] {"limit":2}
+  -> 200 [application/json] {"items":[{"id":"00000000-0000-0000-0000-000000000005","slug":"rest","name":"REST","version":0},{"id":"00000000-0000-0000-0000-000000000004","slug":"scala","name":"Scala","version":0}],"size":3}
+POST /mcp/blog.post.read [as bob] {"id":"00000000-0000-0000-0000-000000000007"}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000007","title":"First post","slug":"first","teaser":"Hello","locale":"en","status":"PUBLISHED","discussionOpen":true,"author":{"id":"00000000-0000-0000-0000-000000000001","nickName":"ada","version":0},"tags":[{"id":"00000000-0000-0000-0000-000000000004","slug":"scala","name":"Scala","version":0},{"id":"00000000-0000-0000-0000-000000000005","slug":"rest","name":"REST","version":0}],"version":0}
+POST /mcp/blog.post.read [as bob] {"id":"00000000-0000-0000-0000-000000000009"}
+  -> 404 [application/problem+json] {"type":"/problems/not-found","title":"Not Found","status":404,"detail":"no post 00000000-0000-0000-0000-000000000009","instance":"/service/mcp/blog.post.read"}
+  events: rollback if active
+POST /mcp/blog.post.read [as bob] {"id":"00000000-0000-0000-0000-000000000063"}
+  -> 404 [application/problem+json] {"type":"/problems/not-found","title":"Not Found","status":404,"detail":"no such post","instance":"/service/mcp/blog.post.read"}
+  events: rollback if active
+POST /mcp/blog.tags.create [as bob] {"slug":"mcp","name":"From MCP"}
+  -> 403 [application/problem+json] {"type":"/problems/access-denied","title":"Forbidden","status":403,"detail":"blog.tags.create: not allowed","instance":"/service/mcp/blog.tags.create"}
+  events: rollback if active
+POST /mcp/blog.tags.create [as ada] {"slug":"mcp","name":"From MCP"}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000010","slug":"mcp","name":"From MCP","version":0}
+POST /mcp/blog.tags.create [as ada] {"slug":"Not a slug","name":"x"}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/service/mcp/blog.tags.create","errors":[{"path":["slug"],"code":"constraint","message":"must match \"^[a-z0-9]+(?:-[a-z0-9]+)*$\"","template":"{scalaee.validation.Pattern.message}","constraint":"com.anjunar.scalaee.validation.constraints.Pattern","parameters":{"flags":"[]","regexp":"^[a-z0-9]+(?:-[a-z0-9]+)*$"}},{"path":["name"],"code":"constraint","message":"size must be between 2 and 120","template":"{scalaee.validation.Size.message}","constraint":"com.anjunar.scalaee.validation.constraints.Size","parameters":{"max":120,"min":2}}]}
+POST /mcp/blog.content-sync.import [as ada] {"pull":true}
+  -> 200 [application/json] {"operation":"import","repositoryPath":"/var/blog/blog-site","filesProcessed":0,"postsProcessed":3,"createdPosts":0,"updatedPosts":0,"committed":false,"summary":"Imported after a pull","warnings":[]}
+POST /mcp/blog.moderation.queue [as ada] {}
+  -> 200 [application/json] {"rows":[{"kind":"comment","postId":"00000000-0000-0000-0000-000000000007","commentId":"00000000-0000-0000-0000-00000000000b","replyId":null,"authorName":"cy","content":"Buy cheap watches","status":"PENDING","reports":[{"id":"00000000-0000-0000-0000-00000000000d","reporterName":"bob","reason":"spam"}],"$links":[{"rel":"dismiss","url":"/service/blog/moderation/reports/00000000-0000-0000-0000-00000000000d/dismiss","method":"POST","id":null}]}],"size":1,"$links":[]}
+POST /mcp/blog.nothing [as ada] {}
+  -> 404 [application/problem+json] {"type":"/problems/not-found","title":"Not Found","status":404,"detail":"no tool 'blog.nothing'","instance":"/service/mcp/blog.nothing"}
+  events: rollback if active
+outside every request:
+  tags list -> mcp, rest, scala, unused
+  read a draft -> ContextNotActiveException: No request context (@RequestScoped) is active on thread main
+  read the first post in a request context of its own -> First post
+  read a draft in a request context of its own -> IllegalStateException: no REST request is bound to the active request context

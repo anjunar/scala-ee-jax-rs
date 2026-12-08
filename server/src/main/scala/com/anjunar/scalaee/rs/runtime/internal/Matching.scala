@@ -613,7 +613,9 @@ final class Tree(val routes: Routes):
 
   def apply(req: MatchRequest): Outcome =
     val notes = mutable.ArrayBuffer.empty[String]
-    val u0    = PathText.prepare(req.path)
+    val refused = PathText.refusal(req.path)
+    if refused.isDefined then return Outcome.status(400, refused.toSeq)
+    val u0 = PathText.prepare(req.path)
     // Step 1
     val found1 = mutable.ArrayBuffer.empty[ClassEntry]
     collect(root1, u0, 0, found1)

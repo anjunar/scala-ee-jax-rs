@@ -40,13 +40,13 @@ final class RestApplication private[runtime] (
     */
   def handle(exchange: RestExchange): Unit = dispatcher.handle(exchange)
 
-  /** **Experimental** (10.7 [E]): calls the resource method outside HTTP; see [[ResourceInvoker]]. */
+  /** Calls the resource method outside HTTP (10.7); see [[ResourceInvoker]]. */
   def invoker(method: ResourceMethod): ResourceInvoker =
     plans.find(_._1 eq method) match
       case Some((_, plan)) => new ResourceInvoker(plan, dispatcher.factory)
       case None            => throw new IllegalArgumentException(s"${method.name} is not a resource method of this application")
 
-  /** **Experimental** (10.7 [E]): the link [[Links.to]] describes, `application.link(Links.to[Posts](_.read(post)))`. */
+  /** The link [[Links.to]] describes (10.7), `application.link(Links.to[Posts](_.read(post)))`. */
   def link(call: LinkCall): Link =
     val l = links
     if l == null then throw new IllegalStateException("this application was not deployed with links") else l.resolve(call)

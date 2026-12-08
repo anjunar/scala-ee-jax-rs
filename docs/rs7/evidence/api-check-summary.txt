@@ -1,0 +1,63 @@
+API check (docs/ARCHITECTURE.md 18.2, phase RS7): MiMa (mima-core 1.2.1) and TASTy-MiMa (1.4.1 with tasty-query 1.10.0)
+baseline: the published release 1.0.0-SNAPSHOT (SCALA_EE_API_BASELINE) (every published module of Scala EE JAX-RS)
+not API (api-check/exclusions.txt): --private-package=com.anjunar.scalaee.rs --private-package=com.anjunar.scalaee.rs.core --private-package=com.anjunar.scalaee.rs.model --private-package=com.anjunar.scalaee.rs.client --private-package=com.anjunar.scalaee.rs.client.internal --private-package=com.anjunar.scalaee.rs.common --private-package=com.anjunar.scalaee.rs.runtime --private-package=com.anjunar.scalaee.rs.runtime.internal --private-package=com.anjunar.scalaee.rs.runtime.memory --private-package=com.anjunar.scalaee.rs.json --private-package=com.anjunar.scalaee.rs.json.mapper --private-package=com.anjunar.scalaee.rs.servlet --private-package=com.anjunar.scalaee.rs.testkit --exclude=com\.anjunar\.scalaee\.rs\.client\.internal\..* --exclude=com\.anjunar\.scalaee\.rs\.runtime\.internal\..* --exclude=com\.anjunar\.scalaee\.rs\.common\..*
+
+Self-test (at least one problem from each tool expected):
+mima fixture: 3 problem(s), 0 excluded
+  DirectMissingMethodProblem: probe.Api.removed: method removed()Int in class probe.Api does not have a correspondent in new version
+  IncompatibleResultTypeProblem: probe.Api.widened: method widened(Int)Int in class probe.Api has a different result type in new version, where it is Long rather than Int
+  ReversedMissingMethodProblem: probe.Sealed.b: abstract method b()Int in trait probe.Sealed is present only in new version
+tasty-mima fixture: 3 problem(s), 0 excluded
+  MissingTermMember: probe.Api.removed: The member probe.Api.removed with signature ():scala.Int does not have a correspondant in current version
+  MissingTermMember: probe.Api.widened: The member probe.Api.widened with signature (scala.Int):scala.Int does not have a correspondant in current version
+  NewAbstractMember: probe.Sealed.b: The member probe.Sealed.b with signature ():scala.Int was concrete or did not exist but is abstract in current version
+
+The API against itself (none expected):
+mima api-itself: 0 problem(s), 0 excluded
+tasty-mima api-itself: 0 problem(s), 0 excluded
+mima common-itself: 0 problem(s), 0 excluded
+tasty-mima common-itself: 0 problem(s), 0 excluded
+mima client-itself: 0 problem(s), 0 excluded
+tasty-mima client-itself: 0 problem(s), 0 excluded
+mima server-itself: 0 problem(s), 0 excluded
+tasty-mima server-itself: 0 problem(s), 0 excluded
+mima json-itself: 0 problem(s), 0 excluded
+tasty-mima json-itself: 0 problem(s), 0 excluded
+mima json-mapper-itself: 0 problem(s), 0 excluded
+tasty-mima json-mapper-itself: 0 problem(s), 0 excluded
+mima validation-itself: 0 problem(s), 0 excluded
+tasty-mima validation-itself: 0 problem(s), 0 excluded
+mima servlet-itself: 0 problem(s), 0 excluded
+tasty-mima servlet-itself: 0 problem(s), 0 excluded
+mima cdi-itself: 0 problem(s), 0 excluded
+tasty-mima cdi-itself: 0 problem(s), 0 excluded
+mima client-cdi-itself: 0 problem(s), 0 excluded
+tasty-mima client-cdi-itself: 0 problem(s), 0 excluded
+mima testkit-itself: 0 problem(s), 0 excluded
+tasty-mima testkit-itself: 0 problem(s), 0 excluded
+
+The API against the baseline (none allowed):
+mima api-release: 0 problem(s), 0 excluded
+tasty-mima api-release: 0 problem(s), 0 excluded
+mima common-release: 0 problem(s), 0 excluded
+tasty-mima common-release: 0 problem(s), 0 excluded
+mima client-release: 0 problem(s), 0 excluded
+tasty-mima client-release: 0 problem(s), 0 excluded
+mima server-release: 0 problem(s), 0 excluded
+tasty-mima server-release: 0 problem(s), 0 excluded
+mima json-release: 0 problem(s), 0 excluded
+tasty-mima json-release: 0 problem(s), 0 excluded
+mima json-mapper-release: 0 problem(s), 0 excluded
+tasty-mima json-mapper-release: 0 problem(s), 0 excluded
+mima validation-release: 0 problem(s), 0 excluded
+tasty-mima validation-release: 0 problem(s), 0 excluded
+mima servlet-release: 0 problem(s), 0 excluded
+tasty-mima servlet-release: 0 problem(s), 0 excluded
+mima cdi-release: 0 problem(s), 0 excluded
+tasty-mima cdi-release: 0 problem(s), 0 excluded
+mima client-cdi-release: 0 problem(s), 0 excluded
+tasty-mima client-cdi-release: 0 problem(s), 0 excluded
+mima testkit-release: 0 problem(s), 0 excluded
+tasty-mima testkit-release: 0 problem(s), 0 excluded
+
+result: PASS

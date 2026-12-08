@@ -1,0 +1,15 @@
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment [as bob] {"editor":"Comment 1"}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000010","editor":"Comment 1","user":{"id":"00000000-0000-0000-0000-000000000002","nickName":"bob","version":0},"status":"APPROVED","comments":[],"version":0}
+  events: entity graph BlogComment.full
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment [as bob] {"editor":"Comment 2"}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000011","editor":"Comment 2","user":{"id":"00000000-0000-0000-0000-000000000002","nickName":"bob","version":0},"status":"APPROVED","comments":[],"version":0}
+  events: entity graph BlogComment.full
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment [as bob] {"editor":"Comment 3"}
+  -> 429 [application/problem+json] {"type":"/problems/rate-limited","title":"Too Many Requests","status":429,"detail":"more than 2 calls in blog-comments","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment"}
+  events: rate limit of blog-comments: call 3 of bob, limit 2
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/report [as bob] {"reason":"another bucket's member"}
+  -> 429 [application/problem+json] {"type":"/problems/rate-limited","title":"Too Many Requests","status":429,"detail":"more than 2 calls in blog-comments","instance":"/service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/report"}
+  events: rate limit of blog-comments: call 4 of bob, limit 2
+POST /blog/posts/post/00000000-0000-0000-0000-000000000007/comment [as cy] {"editor":"Cy's first"}
+  -> 200 [application/json] {"id":"00000000-0000-0000-0000-000000000012","editor":"Cy's first","user":{"id":"00000000-0000-0000-0000-000000000003","nickName":"cy","version":0},"status":"APPROVED","comments":[],"version":0}
+  events: entity graph BlogComment.full

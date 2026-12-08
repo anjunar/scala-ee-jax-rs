@@ -131,6 +131,13 @@ All five are experiment 5's, measured on 2103 requests; the application's own 48
   on `@Produces({"application/xml", "application/json"})` gives JSON here and XML in RESTEasy, and
   `Accept: text/plain, application/json` on `@Produces("application/json", "text/plain")` gives text here (one request
   in experiment 5, one in RS6's corpus). **[V]**
+* **DR-39 Servlet 6.1's canonical path** (Servlet 6.1 3.5.2, steps 6 and 10; RS7): an empty segment is removed before
+  matching, but for the last, so `/w//1` is `/w/1`; a segment that is `.`, `..` or empty and carries parameters
+  (`..;x`, `.;`, `;x`) is refused with `400` that names it. RESTEasy matches the empty segment and answers `404`
+  (experiment 5), and keeps `..;x` as a literal `..` that a template variable can capture. Servlet's container does the
+  same after its parser review (its F-2 and F-4, whose fixes the owner released on 2026-12-08), so a container filter
+  and the match see one path; a matrix parameter on any other segment stays readable (`/admin;m=1/users` reaches
+  `admin/users`). **[D]**
 
 ### 4.3 Parameters
 

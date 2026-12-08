@@ -1,0 +1,11 @@
+GET /blog/moderation [as bob]
+  -> 403 [application/problem+json] {"type":"/problems/forbidden","title":"Forbidden","status":403,"detail":"this needs administrators","instance":"/service/blog/moderation"}
+GET /blog/moderation [as ada]
+  -> 200 [application/json] {"rows":[{"kind":"comment","postId":"00000000-0000-0000-0000-000000000007","commentId":"00000000-0000-0000-0000-00000000000b","replyId":null,"authorName":"cy","content":"Buy cheap watches","status":"PENDING","reports":[{"id":"00000000-0000-0000-0000-00000000000d","reporterName":"bob","reason":"spam"}],"$links":[{"rel":"dismiss","url":"/service/blog/moderation/reports/00000000-0000-0000-0000-00000000000d/dismiss","method":"POST","id":null}]}],"size":1,"$links":[]}
+POST /blog/moderation/reports/00000000-0000-0000-0000-00000000000d/dismiss [as ada]
+  -> 204
+  events: report 00000000-0000-0000-0000-00000000000d dismissed
+POST /blog/moderation/reports/00000000-0000-0000-0000-00000000000a/dismiss [as ada]
+  -> 404
+GET /blog/moderation [as ada]
+  -> 200 [application/json] {"rows":[{"kind":"comment","postId":"00000000-0000-0000-0000-000000000007","commentId":"00000000-0000-0000-0000-00000000000b","replyId":null,"authorName":"cy","content":"Buy cheap watches","status":"PENDING","reports":[],"$links":[]}],"size":1,"$links":[]}

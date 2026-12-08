@@ -36,7 +36,7 @@
 === rs6-hardening
 + GET /t/a%zz -> 400 content-length=0
 - GET /t/a%zz -> 404 content-length=0
-+   statuses: 200 534, 201 9, 204 39, 304 1, 400 1088, 402 2, 404 1351, 405 926, 406 39, 412 8, 415 3
-+   every request and its status, FNV-1a: ebe93f88
--   statuses: 200 579, 201 11, 204 41, 304 2, 400 166, 402 2, 404 2093, 405 1048, 406 45, 412 8, 415 5
--   every request and its status, FNV-1a: c5b91a87
++   statuses: 200 517, 201 6, 204 39, 304 1, 400 1391, 402 2, 404 1092, 405 903, 406 39, 412 7, 415 3
+-   statuses: 200 562, 201 8, 204 41, 304 2, 400 517, 402 2, 404 1787, 405 1024, 406 45, 412 7, 415 5
++   every request and its status, FNV-1a: a5afa6a3
+-   every request and its status, FNV-1a: a3669d2f

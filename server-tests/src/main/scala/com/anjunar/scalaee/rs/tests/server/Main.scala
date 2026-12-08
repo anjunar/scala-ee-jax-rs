@@ -464,7 +464,23 @@ object Main:
         )
       ),
       ("a wildcard type with a subtype", d[rs6.WildSubtype], Seq(get("/t/wild"))),
-      ("a parameter without a value", d[rs6.BadParameter], Seq(get("/t/param")))
+      ("a parameter without a value", d[rs6.BadParameter], Seq(get("/t/param"))),
+      (
+        "segments: empty, dot and with parameters (Servlet's F-2, F-4)",
+        d[rs6.Segments],
+        Seq(
+          get("/t/seg/x/y"),
+          get("/t/seg/x//y"),
+          get("/t/seg//x/y/"),
+          get("/t/seg/x/z//../y"),
+          get("/t/seg/x/y;m=1"),
+          get("/t/seg/admin;m=1/users"),
+          get("/t/seg/x/..;m=1/y"),
+          get("/t/seg/x/.;/y"),
+          get("/t/seg/x/%2e%2e;m=1/y"),
+          get("/t/seg/x/;m=1/y")
+        )
+      )
     )
     for (label, resource, requests) <- templates do
       println(s"# $label")
@@ -498,6 +514,9 @@ object Main:
           answers += s"${describe(r)} -> thrown"
           findings += s"${describe(r).take(200)}: thrown ${e.getClass.getSimpleName}: ${e.getMessage}"
     println(s"  statuses: ${statuses.map((s, n) => s"$s $n").mkString(", ")}")
+    val paths = rs6.Hardening.corpus().map(_.target.takeWhile(_ != '?'))
+    println(s"  of them with a dot or empty segment with parameters, refused (Servlet 6.1 3.5.2, step 10): ${paths.count(p => com.anjunar.scalaee.rs.runtime.internal.PathText.refusal(p).isDefined)}")
+    println(s"  of them with an empty segment, which is removed (step 6): ${paths.count(_.contains("//"))}")
     println(s"  every request and its status, FNV-1a: ${rs6.Hardening.digest(answers.iterator)}")
     println(s"  answers that break a rule: ${findings.size}")
     findings.take(40).foreach(w => println(s"  ! $w"))

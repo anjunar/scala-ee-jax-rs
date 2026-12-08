@@ -1,0 +1,16 @@
+POST /blog/content-sync/pull [as bob]
+  -> 403 [application/problem+json] {"type":"/problems/forbidden","title":"Forbidden","status":403,"detail":"this needs administrators","instance":"/service/blog/content-sync/pull"}
+POST /blog/content-sync/pull [as ada]
+  -> 200 [application/json] {"operation":"pull","repositoryPath":"/var/blog/blog-site","filesProcessed":0,"postsProcessed":0,"createdPosts":0,"updatedPosts":0,"committed":false,"summary":"Pulled (stand-in: no Git)","warnings":[]}
+POST /blog/content-sync/push [as ada]
+  -> 200 [application/json] {"operation":"push","repositoryPath":"/var/blog/blog-site","filesProcessed":0,"postsProcessed":0,"createdPosts":0,"updatedPosts":0,"committed":true,"summary":"Committed: Blog content (default message)","warnings":[]}
+POST /blog/content-sync/push?message=Spring%20cleaning [as ada]
+  -> 200 [application/json] {"operation":"push","repositoryPath":"/var/blog/blog-site","filesProcessed":0,"postsProcessed":0,"createdPosts":0,"updatedPosts":0,"committed":true,"summary":"Committed: Spring cleaning","warnings":[]}
+POST /blog/content-sync/import [as ada]
+  -> 200 [application/json] {"operation":"import","repositoryPath":"/var/blog/blog-site","filesProcessed":0,"postsProcessed":3,"createdPosts":0,"updatedPosts":0,"committed":false,"summary":"Imported","warnings":[]}
+POST /blog/content-sync/import?pull=true [as ada]
+  -> 200 [application/json] {"operation":"import","repositoryPath":"/var/blog/blog-site","filesProcessed":0,"postsProcessed":3,"createdPosts":0,"updatedPosts":0,"committed":false,"summary":"Imported after a pull","warnings":[]}
+POST /blog/content-sync/import?pull=maybe [as ada]
+  -> 404 [text/plain;charset=UTF-8] the query parameter 'pull': 'maybe' does not convert to Boolean
+POST /blog/content-sync/export?push=false [as ada]
+  -> 200 [application/json] {"operation":"export","repositoryPath":"/var/blog/blog-site","filesProcessed":3,"postsProcessed":0,"createdPosts":0,"updatedPosts":0,"committed":false,"summary":"Exported","warnings":[]}

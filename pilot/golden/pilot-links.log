@@ -1,0 +1,13 @@
+feed -> GET /service/blog/posts?index=0&limit=10
+feed, a tag and two sorts -> GET /service/blog/posts?tag=scala&sort=-title&sort=slug&index=0&limit=10
+read -> GET /service/blog/posts/post/00000000-0000-0000-0000-000000000007
+by slug -> GET /service/blog/posts/post/slug/a%20b%2Fc
+update -> PUT /service/blog/posts/post/00000000-0000-0000-0000-000000000007
+comments -> GET /service/blog/posts/post/00000000-0000-0000-0000-000000000007/comments
+update a reply -> PUT /service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/reply/00000000-0000-0000-0000-00000000000c
+moderate -> POST /service/blog/posts/post/00000000-0000-0000-0000-000000000007/comment/00000000-0000-0000-0000-00000000000a/moderation/REMOVED
+queue -> GET /service/blog/moderation
+section -> GET /service/content/structured/blog-posts/slot/00000000-0000-0000-0000-00000000000f
+push -> POST /service/blog/content-sync/push?message=a%20message%20%26%20more
+import -> POST /service/blog/content-sync/import?pull=true
+tag update without the tag -> IllegalArgumentException: BlogTagsController.update: the template 'blog/tags/{id}' has no value for 'id'; give it with .variable(name, value)

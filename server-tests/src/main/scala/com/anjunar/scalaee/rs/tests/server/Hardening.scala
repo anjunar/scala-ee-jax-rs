@@ -50,6 +50,11 @@ import com.anjunar.scalaee.rs.runtime.memory.{MemoryRequest, MemoryResponse}
 @Path("t/param") class BadParameter:
   @GET @Produces("text/plain;q=") def get(): String = "param"
 
+/** Servlet's parser review, F-2 and F-4 (RS7): empty segments, dot segments and parameters on a path. */
+@Path("t/seg") class Segments:
+  @GET @Path("{a}/{b}") def two(@PathParam a: String, @PathParam b: String, @MatrixParam("m") m: Option[String]): String = s"a=$a b=$b m=${m.getOrElse("-")}"
+  @GET @Path("admin/users") def admin(): String = "the admin resource"
+
 // --- the request corpus
 
 /** xorshift64*: the same numbers on every platform. */
