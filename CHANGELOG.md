@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.0.0-SNAPSHOT)
+## 1.0.0 (2026-12-08)
 
 * `scala-ee-jax-rs-api`, `scala-ee-jax-rs-common`, `scala-ee-jax-rs-client` and `scala-ee-jax-rs-json` (CL1 and CL2,
   `docs/rs0/report.md`): the annotations of Jakarta REST 4.0 as Scala annotations, the client's API after Jakarta's

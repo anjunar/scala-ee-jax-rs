@@ -41,9 +41,9 @@ import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
 lazy val scalaV      = "3.9.0"
 // The family's Reflection 1.0.1 since 2026-12-08 (docs/release.md section 3), its snapshot until Reflection's release
 // commit; the same version as the plug-in in project/plugins.sbt.
-lazy val reflectionV = "1.0.1-SNAPSHOT"
-lazy val jsonV       = "1.0.0-SNAPSHOT"
-lazy val annotationV = "1.0.0-SNAPSHOT"
+lazy val reflectionV = "1.0.1"
+lazy val jsonV       = "1.0.0"
+lazy val annotationV = "1.0.0"
 
 ThisBuild / organization         := "com.anjunar"
 ThisBuild / organizationName     := "Anjunar"
@@ -160,7 +160,7 @@ lazy val jsonMapper = projectMatrix
 
 // RS5 (12.5): object validation of a request object at stage 6, violations as a problem document. Scala EE Validation
 // from the local Ivy repository.
-lazy val validationV = "1.0.0-SNAPSHOT"
+lazy val validationV = "1.0.0"
 
 lazy val validation = projectMatrix
   .in(file("validation"))
@@ -177,7 +177,7 @@ lazy val validation = projectMatrix
 
 // RS4: the adapter to Servlet's floor (9.5, 12.2): RestServlet, its registration, SeBootstrap. Scala EE Servlet from the
 // local Ivy repository (its S6), which brings the servlet API and the HTTP core.
-lazy val servletV = "1.0.0-SNAPSHOT"
+lazy val servletV = "1.0.0"
 
 lazy val servlet = projectMatrix
   .in(file("servlet"))
@@ -296,7 +296,7 @@ lazy val servletTestsWasm = project
 
 // RS4 (12.3): the CDI module, on CDI's API from the local Ivy repository until the family is on Maven Central. The client
 // proxies of the request-scoped context beans are generated here, so that an application registers no shapes of its own.
-lazy val cdiV = "1.0.0-SNAPSHOT"
+lazy val cdiV = "1.0.0"
 
 lazy val cdi = projectMatrix
   .in(file("cdi"))

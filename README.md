@@ -10,17 +10,17 @@ How to use it is [docs/guide.md](docs/guide.md); what differs from RESTEasy is
 [docs/differences-from-resteasy.md](docs/differences-from-resteasy.md); the design is
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Status: 1.0 prepared (phases RS0 to RS7, `CHANGELOG.md`), the API frozen; 1.0.0-SNAPSHOT, published to the local Ivy
-repository only, until the owner publishes the family to Maven Central together (`docs/release.md`). MIT licence.
+Status: 1.0.0 (phases RS0 to RS7, `CHANGELOG.md`), the tag `v1.0.0` on the branch `1.0.x`, the API frozen; on Maven
+Central with the rest of the family (`docs/release.md`). MIT licence.
 
 ```scala
 // project/plugins.sbt
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.1-SNAPSHOT")
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.1")
 
 // build.sbt, a Scala.js or JVM project
 enablePlugins(ScalaEeReflectionPlugin)
 reflectionScope := ReflectionScope.Annotated
-libraryDependencies += "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.0.0-SNAPSHOT"
+libraryDependencies += "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.0.0"
 ```
 
 `scala-ee-jax-rs-json-mapper` brings the client, the JSON layer and scala-ee-json-mapper with it. A program that wants
