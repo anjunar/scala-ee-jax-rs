@@ -1,0 +1,17 @@
+server: GET /one/posts/{id} PostResource.read
+server: GET /one/posts PostResource.list
+server: GET /one/posts/{id}/title PostResource.title
+server: GET /one/posts/{id}/later PostResource.later
+server: DELETE /one/posts/{id} PostResource.delete
+read(post 2), the entity as path parameter -> BlogPost(id=2, title=Second, slug=second, text=More, tags=[scala], author=Grace, version=4)
+  events: load BlogPost 2; prepare write BlogPost for PostResource.read with a view; resolve User u2
+list(Some(scala), Paging(1, 1)), a bean parameter -> BlogPost(id=1, title=First, slug=, text=, tags=[], author=-, version=0)
+  events: list tag scala, page 1 of 1; prepare write Seq[BlogPost] for PostResource.list with a view; resolve BlogPost 1
+list(None, Paging(2, 1)) -> BlogPost(id=2, title=Second, slug=, text=, tags=[], author=-, version=0)
+  events: list tag -, page 2 of 1; prepare write Seq[BlogPost] for PostResource.list with a view; resolve BlogPost 2
+title(1, upper), plain parameters -> FIRST
+later(post 1), a Future on both sides -> BlogPost(id=1, title=First, slug=, text=, tags=[], author=-, version=0)
+  events: load BlogPost 1; prepare write BlogPost for PostResource.later with a view
+title(9), no such post -> NotFoundException: HTTP 404
+delete(post 1) without a user -> ForbiddenException: HTTP 403
+read(an object without an identity) -> IllegalArgumentException: a BlogPost without an identity cannot be sent as a parameter

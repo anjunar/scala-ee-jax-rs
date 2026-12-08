@@ -319,7 +319,8 @@ out. Only the JVM was compared; in a browser `fetch` decides those headers and r
 * **DR-42 A proxy's parameter needs a conversion** (since 1.1, A-RS3; 11.3): a registered `ParamConverterProvider`'s
   `toString`, else a built-in type or an enum's case name, alone or in `Option`, a Scala collection,
   `java.util.Optional` or a `java.util` collection. Any other type is a problem when the trait is planned, which names
-  `ParamConverterProvider`; RESTEasy's proxies send any object's `toString`. In 1.0 the rule was the same with fewer
+  `ParamConverterProvider`; RESTEasy's proxies send any object's `toString`. Since 1.1 the mapper's feature converts an
+  object of a class with an identity to that identity (A-RS12), which the server's `EntityLoader` reads back. In 1.0 the rule was the same with fewer
   types: `String`, `Int`, `Long`, `Boolean` and `UUID`, alone, in `Option` or in `Seq`. **[D]**
 * **DR-43 A response larger than the client's limit fails the call** (since 1.1, A-RS3; 11.4): with `maxResponseBytes`,
   a `ProcessingException` by its `Content-Length` before it is read, else as soon as it passes the limit; a body the

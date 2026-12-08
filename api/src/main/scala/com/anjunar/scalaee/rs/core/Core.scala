@@ -57,17 +57,17 @@ final case class MediaType(mainType: String, subtype: String, parameters: Vector
 
   override def toString: String = render
 
-/** The media types by name, as strings (Jakarta's constants) and as values (`…_TYPE`); parsing; the client's helpers
-  * for a type given as a string.
+/** The media types by name, as strings (Jakarta's constants, `final` since 1.1 so that an annotation may name them, F-C2-1)
+  * and as values (`…_TYPE`); parsing; the client's helpers for a type given as a string.
   */
 object MediaType:
-  val APPLICATION_JSON         = "application/json"
-  val APPLICATION_PROBLEM_JSON = "application/problem+json"
-  val APPLICATION_FORM         = "application/x-www-form-urlencoded"
-  val APPLICATION_OCTET_STREAM = "application/octet-stream"
-  val TEXT_PLAIN               = "text/plain"
-  val TEXT_HTML                = "text/html"
-  val WILDCARD                 = "*/*"
+  final val APPLICATION_JSON         = "application/json"
+  final val APPLICATION_PROBLEM_JSON = "application/problem+json"
+  final val APPLICATION_FORM         = "application/x-www-form-urlencoded"
+  final val APPLICATION_OCTET_STREAM = "application/octet-stream"
+  final val TEXT_PLAIN               = "text/plain"
+  final val TEXT_HTML                = "text/html"
+  final val WILDCARD                 = "*/*"
 
   val WILDCARD_TYPE: MediaType                 = MediaType("*", "*")
   val APPLICATION_JSON_TYPE: MediaType         = MediaType("application", "json")

@@ -222,6 +222,25 @@ documents of RFC 9457 whose member `errors` holds each problem at its place; on 
 carries the document, and `MappedProblems.of(exception)` gives the problems back by member (11.6, `mapper-tests`),
 read since 1.1 by the mapper's own `Problems.fromJson`.
 
+Since 1.1 the feature on a client sends an object of a class with an identity, as a path or query parameter of a
+trait, as that identity (`mapper.identityJson`), which the server's `EntityLoader` loads it by. So one trait serves
+both sides, the server's resource class implementing it and a client calling it (`mapper-tests`, `one-contract`):
+
+```scala
+@Path("/blog/posts") @Produces(MediaType.APPLICATION_JSON)
+trait PostApi:
+  @GET @Path("/{id}") @UseView(FullPost)
+  def read(@PathParam("id") post: BlogPost): BlogPost      // the server loads it, a client sends its identity
+
+class Posts extends PostApi:
+  def read(post: BlogPost): BlogPost = post
+
+val posts = client.target(base).calls[PostApi]
+posts(_.read(post))                                        // GET /blog/posts/7, a Future[BlogPost]
+```
+
+`MediaType`'s names are constants since 1.1, so an annotation may name them, `@Produces(MediaType.APPLICATION_JSON)`.
+
 ## 7. Validation
 
 ```scala

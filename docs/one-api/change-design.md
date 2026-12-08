@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-08 |
-| State | Design, not built. Read by the JSON mapper's thread before anything is built, as the stack's plan asks (`ANJUNAR-STACK-PLAN.md`, A-RS11; section 3, point 5); its answers in section 5, all taken |
+| State | **Superseded, not to be built.** The owner decided on 2026-12-08 at 18:35 that a contract's methods take the entity itself, `def save(user: User): User`, and name no change type ("Ja, umstellen"; `ANJUNAR-STACK-PLAN.md`, A-RS11). Kept for what it settled with the mapper's thread (section 5), which the entity's design uses: the identity (`identityJson`), the view of a difference (`Tracked.view`, `Tracked.always`), whole documents written with `Inclusion.All`, and a preparation the ORM can plug in |
 | Builds on | The mapper's `PreparedChange[T]`, `Tracked[T]` and, since its `910204d`, `identityJson` (A-J7); this project's `JsonMapperFeature` (`docs/ARCHITECTURE.md` 11.6, 12.4); the one API's A-RS8 to A-RS10 (`docs/one-api/report.md`) |
 
 ## 1. The problem

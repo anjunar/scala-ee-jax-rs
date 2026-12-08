@@ -34,7 +34,11 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
   Deferred calls: `target.calls[T]` gives the calls of such a trait, written without `Future`, and `calls(_.read(id))`
   is a `Future` on every platform, a browser's too, with an optional `Cancellation` beside the lambda; a macro takes the
   call apart where it is written. With CDI every trait with `@Path` has a bean `DeferredCalls[T]`, on the target a
-  `ClientTargets` bean names (A-RS10, DR-46).
+  `ClientTargets` bean names (A-RS10, DR-46). With the mapper's feature a client sends an object of a class with an
+  identity, as a path or query parameter, as that identity (`identityJson`), which the server's `EntityLoader` loads, so
+  `@PathParam("id") post: BlogPost` is one parameter of one trait on both sides (A-RS12). A deferred call fails its
+  `Future`, not its caller, for a value it cannot send.
+* `MediaType.APPLICATION_JSON` and the other names are `final val`s, constants an annotation may name (F-C2-1).
 * Documents (A-RS7): the stale statements of 12.7, 12.9 and 14 corrected, the requests this project received recorded
   (17.4), the guide's and `differences-from-resteasy.md`'s sections for 1.1.
 

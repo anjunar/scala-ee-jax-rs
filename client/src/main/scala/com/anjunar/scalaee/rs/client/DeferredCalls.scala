@@ -41,7 +41,10 @@ final class DeferredCalls[C] private[client] (val target: WebTarget, plans: Map[
     */
   def send[R](name: String, arguments: Vector[Any], cancellation: Cancellation | Null): Future[R] =
     plans.get(name -> arguments.size) match
-      case Some(plan) => plan.call(target, arguments, cancellation, deferred = true).asInstanceOf[Future[R]]
+      // A value the call cannot send, an object without an identity, fails the Future, not the caller.
+      case Some(plan) =>
+        try plan.call(target, arguments, cancellation, deferred = true).asInstanceOf[Future[R]]
+        catch case scala.util.control.NonFatal(e) => Future.failed(e)
       case None       => Future.failed(new IllegalArgumentException(s"$name with ${DeferredCalls.arguments(arguments.size)} is not a call of the service"))
 
 object DeferredCalls:

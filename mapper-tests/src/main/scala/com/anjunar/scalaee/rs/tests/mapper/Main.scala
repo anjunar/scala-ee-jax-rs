@@ -1,5 +1,6 @@
 package com.anjunar.scalaee.rs.tests.mapper
 
+import scala.concurrent.Future
 import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.json.Json
@@ -104,7 +105,8 @@ object Main:
       "rs5-contracts"  -> (() => contracts()),
       "rs5-invoker"    -> (() => invoker()),
       "rs5-links"      -> (() => links()),
-      "rs5-large"      -> (() => large())
+      "rs5-large"      -> (() => large()),
+      "one-contract"   -> (() => oneContract())
     ).foreach { (name, body) =>
       println(s"=== $name")
       Store.reset()
@@ -247,6 +249,27 @@ object Main:
       case Seq() => "matches"
       case ms    => ms.mkString("; "))
     ClientContracts.compare[DriftedApi](s.application.model, client, "/api").foreach(m => println(s"DriftedApi: $m"))
+
+  /** One trait on both sides (since 1.1, the stack plan's A-RS12): `PostResource` implements `PostContract`, whose
+    * path is on a parent trait, and a client calls the same trait through its deferred calls (A-RS10): an entity as path
+    * parameter sent as its identity, a bean parameter, plain parameters, a Future, a policy, a 404; the server's model
+    * and the client's plan of the trait side by side.
+    */
+  private def oneContract(): Unit =
+    val s      = RestTestKit.deploy(application(descriptor[PostResource]))
+    val client = s.clientBuilder.register(JsonMapperFeature(mapper)).build()
+    val posts  = client.target(s.baseUri.toString).calls[PostContract]
+    def done[T](f: Future[T]): T = client.engine.await(f)
+    for m <- s.application.model.methods do println(s"server: $m")
+    line("read(post 2), the entity as path parameter")(post(done(posts(_.read(Store.posts("2"))))))
+    line("list(Some(scala), Paging(1, 1)), a bean parameter")(done(posts(_.list(Some("scala"), new Paging(1, 1)))).map(post).mkString("; "))
+    line("list(None, Paging(2, 1))")(done(posts(_.list(None, new Paging(2, 1)))).map(post).mkString("; "))
+    line("title(1, upper), plain parameters")(done(posts(_.title("1", true))))
+    line("later(post 1), a Future on both sides")(post(done(posts(_.later(Store.posts("1"))))))
+    line("title(9), no such post")(done(posts(_.title("9", false))))
+    line("delete(post 1) without a user")(done(posts(_.delete(Store.posts("1")))))
+    val unsaved = new BlogPost("", "Unsaved", "", "", Vector.empty, None, 0)
+    line("read(an object without an identity)")(post(done(posts(_.read(unsaved)))))
 
   /** A resource method called outside HTTP (10.7 [E]): by position, with stage 6, without filters or mappers. */
   private def invoker(): Unit =

@@ -6,7 +6,7 @@
 | Branch | `master`, 1.1.0-SNAPSHOT. `1.0.x` holds 1.0 and is not touched here |
 | Asked by | The owner's decision of 2026-12-08 for one JAX-RS API, "nur eine einzige und nicht 2" and "Ja, umstellen": one trait that the server's resource class implements and a client calls, no second copy of the contract for the client (`ANJUNAR-STACK-PLAN.md`, Q-AS14 and the items A-RS8 to A-RS12). The project's coordinator passed the items on in the order proposed, A-RS8 first. The owner's word of the same day stands: decide as much as possible without him, ask only where a decision is really hard |
 | Evidence before | `_stack/lab/one-rest-contract` (README, `Contracts.scala`, the sketch of a deferred call in `support/`): a trait with plain parameters serves both sides on 1.0.0 already |
-| Architecture | `docs/ARCHITECTURE.md` draft 0.18, the changes C155 to C157 of section 6 |
+| Architecture | `docs/ARCHITECTURE.md` draft 0.19, the changes C155 to C159 of section 7 |
 
 The stack's plan names its items A-RS8 to A-RS12. `docs/ARCHITECTURE.md` uses some of the same ids for its assumptions
 (17.2), so there they are written "the stack plan's A-RS*n*".
@@ -18,8 +18,8 @@ The stack's plan names its items A-RS8 to A-RS12. `docs/ARCHITECTURE.md` uses so
 | A-RS8 | `@Path` on a trait counts for the class that implements it | Built (2) |
 | A-RS9 | `@BeanParam` in a client's call | Built (3) |
 | A-RS10 | Deferred calls, `calls(_.read(id)): Future[R]`, with Scala EE UI's A-U6 | Built (4); A-U6 is Scala EE UI's |
-| A-RS11 | One type for a change on both sides, a design for the mapper first | Designed: `change-design.md`, read by the mapper's thread, its answers taken (section 5 there); to be built |
-| A-RS12 | One trait on both sides on five hosts; 11.3's table; the guide | To come |
+| A-RS11 | One type for a change on both sides, a design for the mapper first; since the owner's decision of 18:35 the entity itself as the parameter on both sides, no change type | `Change[T]` designed (`change-design.md`, the mapper's answers in its section 5) and not built: the owner decided at 18:35 that a contract's methods take the entity itself (`def save(user: User): User`, "Ja, umstellen"). Its new design is settled with the mapper's and the ORM's threads before it is built. Its client half of `EntityLoader` is built with A-RS12 |
+| A-RS12 | One trait on both sides on five hosts; 11.3's table; the guide | Built (5), but for an entity as the body of a create and of a save, which comes with A-RS11 |
 
 ## 2. A-RS8: a class takes `@Path` from its trait
 
@@ -114,16 +114,46 @@ trait carries no `@RestClient` either, which would make it a client bean on the 
   and from a resource method, `Borrow`, while its request waits; the client's response filter runs in that request.
   `cdiValidateCheck`: `cdi-broken` fails with a contract a bean asks for whose method takes `@Context` as well.
 
-## 5. Findings
+## 5. A-RS12: one trait on both sides
+
+* **The contract** (`mapper-tests`, `PostContract`): plain parameters, a query parameter and a bean parameter, an
+  entity as path parameter, a method whose result is a `Future`, a method an administrator may call, all with the
+  application's views and policy annotations, written without `Future` elsewhere and without `@RestClient`. Its path
+  and media type are on a parent trait, `PostPaths`, so the client's reading of a parent trait (5.3, written from the
+  sources in C155) runs too. `PostResource` implements it without an annotation of its own; a client of the test kit
+  calls it through `calls[PostContract]` with the same mapper's feature.
+* **An entity as path parameter.** The server loads it through its `EntityLoader`, as before. The client had no way to
+  send one but a `ParamConverterProvider` of the application on its side (the lab's check of 17:12). The feature now
+  registers one on the client, `Identities`: for a class whose binding has an identity (`mapper.bindingOf(tpe).identity`)
+  the identity as the mapper writes it (`identityJson`, the mapper's A-J7), a string's text or a number's lexeme. This is
+  the client's half of `EntityLoader` that the stack plan's A-RS11 row names; it does not depend on how a change is sent.
+  An object without an identity fails the call before it is sent, and a deferred call now fails its `Future` for such a
+  value instead of throwing at its caller.
+* **The run** (`one-contract`, the same log on four hosts): the server's model of the class, five methods from the
+  traits; an entity by its identity, loaded, written with `FullPost`; a bean parameter on two pages; plain parameters;
+  a `Future` on both sides; a 404; a 403 from the policy; an object without an identity.
+* **Five hosts.** The test kit's client and server run in one program on HotSpot, in a native image and on Node.js with
+  both backends; a browser has no server of this runtime, so the fifth host is `client-tests`' `deferred-calls`, the
+  same kind of trait called in Chromium against the recording server.
+* **Not run: an entity as the body** of a create and of a save. The owner decided at 18:35 that a contract takes the
+  entity itself and names no change type; it comes with A-RS11's new design.
+* **F-C2-1 (from the stack's port).** `MediaType.APPLICATION_JSON` and the other names were plain `val`s, which an
+  annotation cannot name for Reflection (R102), so the port wrote string literals. They are `final val`s now, constants;
+  `one-contract`'s parent trait names `MediaType.APPLICATION_JSON` with no warning, and `apiCheck` against 1.0.0 passes.
+
+## 6. Findings
 
 | Id | Finding | Done |
 |---|---|---|
+| F-C2-1 | From the stack's port: `MediaType`'s names were no constants, so an annotation could not name them | `final val`s (C159) |
 | F-OA-1 | CDI's extension made no invoker for a method whose HTTP method is on the trait: CDI's annotated type carries the class's own annotations only | `RestCdiExtension.managedBean` takes the model's reading (`Annotated.read`) and the class's effective `@Path` as well |
 
-## 6. Changes
+## 7. Changes
 
 | Id | Section | Change |
 |---|---|---|
+| C159 | Status, App. C | `MediaType`'s names are constants (F-C2-1) |
+| C158 | Status, 5.3, 11.3, 11.6, 18.2, App. A, App. C | One trait on both sides; an entity as a client's parameter sent as its identity; option B decided in 11.3; a deferred call fails its `Future` for a value it cannot send; DR-42 revised |
 | C157 | Status, 11.3, 11.7, 18.2, App. A, App. C | Deferred calls of a trait written without `Future`, and their bean with CDI; DR-46 |
 | C156 | Status, 7.2, 11.3, 18.2, App. A, App. C | A client's call sends a bean parameter as its parts; two values for one path variable are a problem; DR-38 revised, DR-45 |
 | C155 | Status, 5.3, 18.2, App. A, App. C | A class takes `@Path`, its media types and its name bindings from the trait it implements; two paths are a deployment problem; CDI's invokers by the model's reading (F-OA-1); the client's reading of a parent trait corrected; DR-44 |

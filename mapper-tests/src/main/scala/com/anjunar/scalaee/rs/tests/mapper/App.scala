@@ -238,6 +238,44 @@ final class Invitation(@NotBlank var email: String = "", @Min(1) @Max(5) var sea
 
 final class Paging(@QueryParam("page") @Min(1) val page: Int, @QueryParam("size") @Max(50) val size: Int)
 
+// --- One trait on both sides (since 1.1, the stack plan's A-RS12): the contract the resource class implements and a
+// client calls, written without Future and without @RestClient, its path and media type on a parent trait.
+
+@Path("/one/posts") @Produces(MediaType.APPLICATION_JSON)  // a constant since 1.1 (F-C2-1)
+trait PostPaths
+
+trait PostContract extends PostPaths:
+  /** An entity as path parameter: the server loads it, the client sends its identity. */
+  @GET @Path("/{id}") @Public @UseView(FullPost)
+  def read(@PathParam("id") post: BlogPost): BlogPost
+
+  /** A query parameter and a bean parameter. */
+  @GET @Public @UseView(PostSummary)
+  def list(@QueryParam("tag") tag: Option[String], @BeanParam paging: Paging): Seq[BlogPost]
+
+  /** Plain parameters. */
+  @GET @Path("/{id}/title") @Produces("text/plain") @Public
+  def title(@PathParam("id") id: String, @QueryParam("upper") upper: Boolean): String
+
+  /** A method whose result is a Future on both sides. */
+  @GET @Path("/{id}/later") @Public @UseView(PostSummary)
+  def later(@PathParam("id") post: BlogPost): Future[BlogPost]
+
+  @DELETE @Path("/{id}") @AdminOnly
+  def delete(@PathParam("id") post: BlogPost): Unit
+
+/** The server's side: the class implements the contract and carries no annotation of its own. */
+class PostResource extends PostContract:
+  def read(post: BlogPost): BlogPost = post
+  def list(tag: Option[String], paging: Paging): Seq[BlogPost] =
+    Events.add(s"list tag ${tag.getOrElse("-")}, page ${paging.page} of ${paging.size}")
+    Store.posts.values.toSeq.sortBy(_.id).filter(p => tag.forall(p.tags.contains)).slice((paging.page - 1) * paging.size, paging.page * paging.size)
+  def title(id: String, upper: Boolean): String =
+    val t = Store.posts.get(id).fold(throw new NotFoundException(s"no post '$id'"))(_.title)
+    if upper then t.toUpperCase else t
+  def later(post: BlogPost): Future[BlogPost] = Future.successful(post)
+  def delete(post: BlogPost): Unit = BlogPostProcess.delete(post)
+
 @Path("/commands")
 class Commands:
   @POST @Path("/invite") @Consumes("application/json") @Produces("text/plain") @Public

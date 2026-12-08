@@ -26,6 +26,10 @@ import com.anjunar.scalaee.rs.model.*
   * the application's [[EntityLoader]]s, the mapper's exceptions answered as RFC 9457 problem documents, the views
   * preloaded and checked at deployment, and the hooks [[ChangeCheck]] and [[CallPreparation]].
   *
+  * The client, since 1.1 (the stack plan's A-RS12): an object of a class with an identity, as a path, query or other
+  * parameter of a trait, is sent as its identity, which the server's loader loads it by, so that one trait serves both
+  * sides with `@PathParam("id") post: BlogPost`.
+  *
   * The mapper's policy is the application's: the feature takes the mapper as it is built, in a browser
   * `JsonMapper.permitAll` (JM Q-J4). Registers the JSON tree's provider too, which nearness puts first for `Json`
   * itself (7.3).
@@ -109,6 +113,29 @@ final class JsonMapperFeature private (
           val json = Json.parse(Streams.readText(context.inputStream, context.mediaType))
           mapper.prepare(json, target, context.tpe, viewOrNull(Views.of(context.annotations)), MergeOptions.default).orThrow().apply().target
         case _ => context.proceed()
+
+  // --- The client
+
+  /** An object of a class with an identity as a parameter of a trait (since 1.1, A-RS12; 11.6): its identity, as the
+    * mapper writes it in `{"id": …}` (`identityJson`), a string's text or a number's lexeme. An object without one
+    * fails the call before it is sent. The server reads it through an `EntityLoader` (12.4).
+    */
+  private object Identities extends ParamConverterProvider:
+    private def hasIdentity(tpe: Type): Boolean =
+      try mapper.bindingOf(tpe).identity.isDefined
+      catch case NonFatal(_) => false
+
+    def getConverter(tpe: Type, annotations: Seq[Annotation]): Option[ParamConverter[?]] =
+      if !throughMapper(tpe) || !hasIdentity(tpe) then None
+      else
+        Some(new ParamConverter[Any]:
+          def fromString(value: String): Any =
+            throw new UnsupportedOperationException(s"a client sends a ${tpe.show} as its identity and reads none from a parameter")
+          def toString(value: Any): String = mapper.identityJson(value, tpe) match
+            case Some(Json.Str(s)) => s
+            case Some(n: Json.Num) => n.lexeme
+            case Some(other)       => throw new IllegalArgumentException(s"the identity of a ${tpe.show} is no string or number: ${other.render}")
+            case None              => throw new IllegalArgumentException(s"a ${tpe.show} without an identity cannot be sent as a parameter"))
 
   // --- The server
 
@@ -294,7 +321,9 @@ final class JsonMapperFeature private (
     context.register(ProblemDetailsProvider)
     context.register(Reader)
     context.register(Writer)
-    if context.configuration.runtimeType == RuntimeType.CLIENT then context.register(Merge)
+    if context.configuration.runtimeType == RuntimeType.CLIENT then
+      context.register(Merge)
+      context.register(Identities)
     else
       context.register(new SyntaxProblems(validationFailed))
       context.register(ProblemInstances)
