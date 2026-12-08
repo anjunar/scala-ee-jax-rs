@@ -33,3 +33,10 @@
 + HEAD /rs3/streams/large -> 200 content-type=application/octet-stream
 - HEAD /rs3/streams/large -> 200 content-type=application/octet-stream
 -   streamed true, 0 writes
+=== rs6-hardening
++ GET /t/a%zz -> 400 content-length=0
+- GET /t/a%zz -> 404 content-length=0
++   statuses: 200 534, 201 9, 204 39, 304 1, 400 1088, 402 2, 404 1351, 405 926, 406 39, 412 8, 415 3
++   every request and its status, FNV-1a: ebe93f88
+-   statuses: 200 579, 201 11, 204 41, 304 2, 400 166, 402 2, 404 2093, 405 1048, 406 45, 412 8, 415 5
+-   every request and its status, FNV-1a: c5b91a87

@@ -108,17 +108,23 @@ object Scenarios:
       println(s"server errors: ${server.errors.size}")
     }
 
-  /** B waits for a future that A's request completes; B goes on in its own turn, with its own request bean. */
+  /** B and C wait for a future that A's request completes, B through a snapshot and C through CDI's capturing execution
+    * context; each goes on in its own turn, with its own request bean.
+    */
   def interleaved(): Unit =
     withServer { (_, server) =>
       val b = server.request("GET", "/api/posts/slow", headers = Seq("X-Request" -> "B"))
       server.runAll()
       show("B GET /api/posts/slow", b)
+      val c = server.request("GET", "/api/posts/slow-captured", headers = Seq("X-Request" -> "C"))
+      server.runAll()
+      show("C GET /api/posts/slow-captured", c)
       val a = server.request("POST", "/api/posts/gate", headers = Seq("X-Request" -> "A"))
       show("A POST /api/posts/gate, before the turns", a)
       println(s"the server ran ${server.runAll()} turns")
       show("A", a)
       show("B", b)
+      show("C", c)
     }
 
   /** RS3's interleaving with CDI (RS4's leftover): two requests through five stages that wait, every member a bean that

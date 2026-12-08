@@ -61,14 +61,18 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
 
   private def instances[A](annotations: Seq[Annotation])(pick: PartialFunction[Any, A]): Seq[A] = Annotated.instances(annotations)(pick)
 
+  // Each string may list several types separated by commas (3.5); a quoted parameter value may hold a comma.
   private def mediaTypes(values: Seq[String], what: String, d: ClassDescriptor[?], m: Method[?] | Null): Seq[MediaType] =
-    values.flatMap { v =>
-      try Seq(MediaType.parse(v))
-      catch
-        case e: IllegalArgumentException =>
-          problem(s"${where(d, m)}: '$v' of $what is not a media type", d, m)
-          Nil
-    }
+    values
+      .flatMap(v => MediaType.splitOutsideQuotes(v, ',').map(_.trim))
+      .flatMap { v =>
+        try Seq(MediaType.parse(v))
+        catch
+          case e: IllegalArgumentException =>
+            problem(s"${where(d, m)}: '$v' of $what is not a media type", d, m)
+            Nil
+      }
+      .distinct
 
   private def where(d: ClassDescriptor[?], m: Method[?] | Null): String = if m == null then d.name else s"${d.name}.${m.nn.name}"
 

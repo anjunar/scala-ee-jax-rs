@@ -47,6 +47,9 @@ trait EchoApi:
   @POST @Path("/echo") @Produces("application/json")
   def form(@FormParam name: String, @FormParam("tag") tags: Seq[String], @FormParam note: Option[String]): Future[Json]
 
+  @POST @Path("/echo") @Consumes("text/plain;charset=UTF-8, application/json") @Produces("application/json, text/plain")
+  def listed(body: String): Future[Json]
+
 /** Every problem of 11.3 that does not depend on the platform. */
 @RestClient @Path("/service/wrong")
 trait WrongApi:

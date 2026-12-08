@@ -8,6 +8,7 @@ BlogPostApi: kind Trait, proxy shape BlogPostApi
 EchoApi: kind Trait, proxy shape EchoApi
   echo: POST /service/echo (header 'X-Token': String, query 'q': Seq[String], entity: String) -> Future of Json accepts application/json
   form: POST /service/echo (form 'name': String, form 'tag': Seq[String], form 'note': Option[String]) -> Future of Json accepts application/json
+  listed: POST /service/echo (entity: String) -> Future of Json accepts application/json,text/plain
   slow: GET /service/slow (query 'ms': Int, cancellation) -> Future of String accepts text/plain
 BlogPost, which only the trait's signatures reach: described, 4 properties
 read("1"): BlogPost(1, First, [scala,rest], v1)
@@ -21,4 +22,5 @@ find on a 200: BlogPost(2, Second, [scala], v4)
 raw on a 404: Future[Response]: status 404
 read on a 404: NotFoundException with status 404
 echo: a header, a repeated query parameter, a text entity: POST /service/echo?q=a&q=b%20c x-token t9 content-type text/plain accept application/json body body
+listed: media types listed with commas in one string: content-type text/plain;charset=UTF-8 accept application/json, text/plain body body
 slow, cancelled through its parameter: CancelledException

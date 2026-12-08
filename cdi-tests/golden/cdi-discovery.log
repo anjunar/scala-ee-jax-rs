@@ -8,7 +8,7 @@
   TurnFlush: a bean, scope @Singleton
   Turns: a bean, scope @Dependent
   Stats: a bean, scope @Singleton
-  invokers: 8
+  invokers: 9
   UriInfo: a synthetic bean, scope @RequestScoped
   HttpHeaders: a synthetic bean, scope @RequestScoped
   Request: a synthetic bean, scope @RequestScoped
@@ -17,11 +17,13 @@
   GET /posts/{id} BlogPosts.read
   PUT /posts/{id} BlogPosts.rename
   GET /posts/slow BlogPosts.slow
+  GET /posts/slow-captured BlogPosts.slowCaptured
   GET /posts/held BlogPosts.held
   POST /posts/gate BlogPosts.open
   GET /relay/{id} Relay.relay
   GET /stats Stats.count
   GET /turns/{id} Turns.get
+  instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker

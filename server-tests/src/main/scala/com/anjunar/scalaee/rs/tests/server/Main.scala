@@ -64,7 +64,8 @@ object Main:
     "streams"                -> streams,
     "async-deployment"       -> asyncDeployment,
     "interleaving"           -> interleaving,
-    "rs6-readers"            -> readers
+    "rs6-readers"            -> readers,
+    "rs6-hardening"          -> hardening
   )
 
   def conformance(): Unit =
@@ -438,6 +439,68 @@ object Main:
     val f = floor(d[rs6.NoteResource])(_.providers(d[rs6.NoteReader], d[rs6.RefusedMapper]))
     for text <- Seq("hello", "refused", "unprocessable", "broken", "io") do
       send(f, MemoryRequest.withBody("POST", "/rs6/notes", text, "Content-Type" -> "text/x-note"))
+
+  // --- RS6: hardening. Templates and media types at the edge of their grammars, then a seeded corpus of malformed
+  // requests whose answers are counted by status and checked against rules every answer keeps (Hardening.broken).
+
+  private def hardening(): Unit =
+    val templates: Seq[(String, ClassDescriptor[?], Seq[MemoryRequest])] = Seq(
+      ("an empty variable", d[rs6.EmptyVariable], Seq(get("/t/x"))),
+      ("a variable twice", d[rs6.RepeatedVariable], Seq(get("/t/a/a"), get("/t/a/b"))),
+      ("braces in a pattern", d[rs6.BracesInPattern], Seq(get("/t/123"), get("/t/12"))),
+      ("spaces around a variable and its pattern", d[rs6.SpacesInVariable], Seq(get("/t/abc"), get("/t/ABC"))),
+      ("groups in a pattern", d[rs6.GroupsInPattern], Seq(get("/t/ac"), get("/t/bc/x"), get("/t/c"))),
+      ("an empty pattern", d[rs6.EmptyPattern], Seq(get("/t/x"))),
+      ("an escape in a template that does not decode", d[rs6.BadEscape], Seq(get("/t/a%25zz"), get("/t/a%zz"))),
+      ("an escaped space in a template", d[rs6.GoodEscape], Seq(get("/t/a%20b"), get("/t/a+b"))),
+      ("a ? in a template", d[rs6.QueryInTemplate], Seq(get("/t/q%3Fx"), get("/t/q?x"))),
+      (
+        "lists of media types in one string",
+        d[rs6.MediaLists],
+        Seq(
+          get("/t/list", "Accept" -> "application/json"),
+          get("/t/list", "Accept" -> "text/html"),
+          MemoryRequest.withBody("POST", "/t/list", "a=1", "Content-Type" -> "application/x-www-form-urlencoded")
+        )
+      ),
+      ("a wildcard type with a subtype", d[rs6.WildSubtype], Seq(get("/t/wild"))),
+      ("a parameter without a value", d[rs6.BadParameter], Seq(get("/t/param")))
+    )
+    for (label, resource, requests) <- templates do
+      println(s"# $label")
+      val deployment = RestApplication.builder.resources(resource).deploy()
+      for p <- deployment.problems do println(s"  problem: ${p.message}")
+      deployment.application.foreach { app =>
+        val f = new InMemoryFloor(app)
+        requests.foreach(r => send(f, r))
+      }
+    println(s"# ${rs6.Hardening.requests} requests from the seed ${rs6.Hardening.seed}")
+    val f = floor(d[Widgets], d[Params], d[Beans], d[Made], d[BodyResource], d[rs2.DocResource], d[rs2.VariantResource])(
+      _.providers(d[MoneyConverters])
+    )
+    val statuses = scala.collection.mutable.TreeMap.empty[Int, Int]
+    val answers  = scala.collection.mutable.ArrayBuffer.empty[String]
+    val findings = scala.collection.mutable.ArrayBuffer.empty[String]
+    for r <- rs6.Hardening.corpus() do
+      try
+        val (response, reported) =
+          if Replay.servlet then Replay.call(f, r)
+          else
+            val answer = f.call(r)
+            val seen   = f.reports
+            f.clearReports()
+            (answer, seen)
+        statuses(response.status) = statuses.getOrElse(response.status, 0) + 1
+        answers += s"${describe(r)} -> ${response.status}"
+        for why <- rs6.Hardening.broken(r, response, reported) do findings += s"${describe(r).take(200)}: $why"
+      catch
+        case NonFatal(e) =>
+          answers += s"${describe(r)} -> thrown"
+          findings += s"${describe(r).take(200)}: thrown ${e.getClass.getSimpleName}: ${e.getMessage}"
+    println(s"  statuses: ${statuses.map((s, n) => s"$s $n").mkString(", ")}")
+    println(s"  every request and its status, FNV-1a: ${rs6.Hardening.digest(answers.iterator)}")
+    println(s"  answers that break a rule: ${findings.size}")
+    findings.take(40).foreach(w => println(s"  ! $w"))
 
   // --- RS2: 9.4, the providers in the report, and their problems
 

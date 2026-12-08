@@ -3,19 +3,29 @@ B GET /api/posts/slow -> still open
   log: BlogPosts#1 created with Clock#1
   log: Work of B made
   log: slow() of B waits for the gate
+C GET /api/posts/slow-captured -> still open
+  log: request filter RequestLog#1: posts/slow-captured, X-Request C, secure false
+  log: BlogPosts#2 created with Clock#2
+  log: Work of C made
+  log: slowCaptured() of C waits for the gate
 A POST /api/posts/gate, before the turns -> 200 'opened'
   log: request filter RequestLog#1: posts/gate, X-Request A, secure false
-  log: BlogPosts#2 created with Clock#2
+  log: BlogPosts#3 created with Clock#3
   log: Work of A made
   log: open() of A opens the gate
   log: response filter: 200 for posts/gate, BlogPosts.open
+  log: BlogPosts#3 destroyed
+  log: Clock#3 destroyed
+  log: Work of A destroyed
+the server ran 2 turns
+A -> 200 'opened'
+  log: response filter: 200 for posts/slow-captured, BlogPosts.slowCaptured
   log: BlogPosts#2 destroyed
   log: Clock#2 destroyed
-  log: Work of A destroyed
-the server ran 1 turns
-A -> 200 'opened'
+  log: Work of C destroyed
   log: response filter: 200 for posts/slow, BlogPosts.slow
   log: BlogPosts#1 destroyed
   log: Clock#1 destroyed
   log: Work of B destroyed
 B -> 200 'opened by A; the callback saw the work of B'
+C -> 200 'opened by A; the callback saw the work of C'

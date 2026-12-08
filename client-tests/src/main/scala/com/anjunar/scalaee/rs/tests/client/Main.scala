@@ -307,6 +307,8 @@ object Main:
       _ <- line("read on a 404")(api.read("999"))(show)
       _ <- line("echo: a header, a repeated query parameter, a text entity")(echo.echo("t9", Seq("a", "b c"), "body"))(e =>
         s"${pick(e, "method")} ${pick(e, "path")}${pick(e, "query")} x-token ${pick(e, "headers", "x-token")} content-type ${pick(e, "headers", "content-type")} accept ${pick(e, "headers", "accept")} body ${pick(e, "body")}")
+      _ <- line("listed: media types listed with commas in one string")(echo.listed("body"))(e =>
+        s"content-type ${pick(e, "headers", "content-type")} accept ${pick(e, "headers", "accept")} body ${pick(e, "body")}")
       _ <- {
         val call = echo.slow(3000, c2)
         Host.delay(150).flatMap { _ => c2.cancel(); line("slow, cancelled through its parameter")(call)(identity) }

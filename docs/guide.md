@@ -1,0 +1,310 @@
+# Scala EE JAX-RS — Guide
+
+For a developer who writes a REST service or a client with Scala EE JAX-RS. It assumes Jakarta REST as you know it and
+shows how it is written here, from the build to the test. Where the same request gets another answer than RESTEasy
+gives, `docs/differences-from-resteasy.md` says so and why; the design is `docs/ARCHITECTURE.md`, cited by section.
+Every example follows a conformance program of this repository, which runs on HotSpot, in a native image and on
+Node.js; the program is named where it helps to see more.
+
+State: 2026-12-08, `1.0.0-SNAPSHOT` in the local Ivy repository, not on Maven Central.
+
+## 1. The build
+
+Every class the runtime looks at is described at build time by Scala EE Reflection's plug-in; nothing is found by
+runtime reflection, so a native image needs no metadata and Scala.js links what it needs.
+
+```scala
+// project/plugins.sbt
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.0")
+
+// build.sbt
+enablePlugins(ScalaEeReflectionPlugin)
+reflectionScope := ReflectionScope.Annotated
+libraryDependencies ++= Seq(
+  "com.anjunar" %% "scala-ee-jax-rs"             % "1.0.0-SNAPSHOT",  // the server's runtime
+  "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.0.0-SNAPSHOT",  // objects as JSON, with the client and the tree
+  "com.anjunar" %% "scala-ee-jax-rs-servlet"     % "1.0.0-SNAPSHOT",  // to serve it on Scala EE Servlet
+  "com.anjunar" %% "scala-ee-jax-rs-testkit"     % "1.0.0-SNAPSHOT" % Test
+)
+```
+
+`ReflectionScope.Annotated` describes every class that carries an annotation of the API (`@Path`, `@Provider`,
+`@RestClient` and the rest) and what their signatures reach. Which artifact holds what is in the README's table and in
+`docs/release.md` 1. A client alone needs `scala-ee-jax-rs-client`, with `-json` or `-json-mapper` for JSON.
+
+## 2. Resources
+
+```scala
+import scala.concurrent.Future
+import com.anjunar.scalaee.rs.*
+import com.anjunar.scalaee.rs.core.Response
+
+@Path("widgets")
+class Widgets:
+  @GET @Path("{id}") @Produces("text/plain")
+  def get(@PathParam id: Int): String = s"widget $id"
+
+  @GET @Produces("text/plain")
+  def list(@QueryParam limit: Option[Int], @QueryParam tag: Seq[String]): String = ???
+
+  @POST @Consumes("text/plain")
+  def create(name: String): Response = Response.status(201).entity(s"created $name").build()
+
+  @DELETE @Path("{id}")
+  def delete(@PathParam id: Int): Unit = ()            // 204
+
+  @GET @Path("{id}/later") @Produces("text/plain")
+  def later(@PathParam id: Int): Future[String] = ???  // the request waits without holding a thread
+```
+
+What is written differently from Java (ARCHITECTURE 10):
+
+* **Annotations take their values as repeated arguments**: `@Produces("text/plain", "application/json")`, not an
+  array. A comma-separated list in one string is read as Jakarta reads it, `@Produces("text/plain, application/json")`.
+* **A parameter's name defaults to its own** (`@PathParam id: Int`); give it where it differs, `@PathParam("id")`.
+* **Absent is `Option`**, a repeated parameter a `Seq`, `List`, `Vector` or `Set`; any other parameter is required,
+  and a request without it is answered `400` naming it. `@DefaultValue("10")` is converted like a value that was sent.
+* **Conversions** (7.2): the numbers, `Boolean`, `Char`, `BigInt`, `BigDecimal`, `UUID`; a described class with a
+  `String` constructor or a companion `valueOf`, `fromString` or `parse`; a Scala `enum` by its cases' names; or a
+  `ParamConverterProvider` of yours, which comes first. A companion is called only where it carries `@reflect`
+  itself. A value that does not convert is `404` for path, query and matrix parameters and `400` for the others.
+* **Bean parameters** are bound through the class's primary constructor: `final class Paging(@QueryParam page: Int,
+  @QueryParam size: Int)` and `@BeanParam paging: Paging`.
+* **`@Context` is for a resource method's parameters only** (`@Context uri: UriInfo`). Fields and setters are not
+  injected; with CDI a class takes beans and the context types through its constructor (section 8).
+* **Results**: a value, `Response`, `Unit` (`204`), `Option` (`None` is `204`), `Future` of any of these,
+  `StreamingOutput`, or an `AsyncResponse` given through `@Suspended` (section 5).
+* **Types are Scala's**: `Option` for nulls, `Seq` and `Map` for read-only lists, `LanguageTag` for `Locale`, epoch
+  milliseconds for dates, `FiniteDuration` for a time-out, `Type` and `Seq[Annotation]` of Reflection where Java passes
+  `Class`, `Type` and `Annotation[]` (10.1).
+
+Sub-resource locators, `ResourceContext`, server-sent events and `EntityPart` are not in 1.0 (10.4).
+
+## 3. The application and its deployment
+
+```scala
+import com.anjunar.scalaee.rs.runtime.RestApplication
+
+val app = RestApplication.builder
+  .path("api")                                     // the application's path, or @ApplicationPath on an Application
+  .discover()                                      // every @Path and @Provider class Reflection describes
+  .register(JsonMapperFeature(mapper))              // features, providers and objects
+  .build()                                         // throws DeploymentException with every problem at once
+```
+
+Or list the classes, `.resources(Reflection.of[Widgets], …)` and `.providers(…)`, or pass an `Application`. Everything
+that can be checked before the first request is checked at deployment and reported together: a template that does not
+parse, a parameter no conversion makes, two entity parameters, a media type that does not parse, two methods that
+match the same requests alike, a synchronous interceptor before one that waits where the platform cannot block (9.4).
+`.deploy()` returns the `Deployment` with its problems instead of throwing; `app.report` lists each route with its
+parameters, its filters and interceptors in their order, and which stages may wait. A `ModelValidator` provider adds
+rules of the application's own, for example that every resource method carries one policy annotation (`mapper-tests`,
+`Policies`).
+
+## 4. Providers
+
+Readers, writers, filters, interceptors, exception mappers, parameter converters and features are the Jakarta traits,
+registered or found as `@Provider`, ordered by `@Priority` of `scala-ee-annotation` (Jakarta's constants in
+`Priorities`). Name binding and `DynamicFeature` work as in Jakarta; request filters and interceptors run by ascending
+priority, response filters by descending.
+
+What is added (10.7):
+
+* **Counterparts that wait.** `AsyncContainerRequestFilter`, `AsyncContainerResponseFilter`, `AsyncMessageBodyReader`,
+  `AsyncWriterInterceptor`, `AsyncParamConverter` and `AsyncParameterBinder` return a `Future`. Use them where a
+  provider has to wait for something, a database for example; on Node.js nothing may block.
+* **Parameter binders.** A `ParameterBinder[T]` supplies a parameter from the whole request, chosen by its type and
+  annotations: the matched path values, the headers, the body. The mapper's `PreparedChange[T]` is bound this way.
+* **The resource model as values.** `ResourceInfo.resource` gives the matched `ResourceMethod` with its template,
+  parameters and annotations; `application.model` gives them all.
+
+An exception a resource method throws goes to the nearest `ExceptionMapper` by the exception's class; a
+`WebApplicationException` without a mapper is answered with its response. The JSON modules answer their own errors as
+problem documents of RFC 9457 (`application/problem+json`, section 6).
+
+## 5. Waiting
+
+A request that waits holds no thread on any platform (8): its stages continue in turns of the floor when what they wait
+for completes. There are three ways to wait:
+
+```scala
+@GET @Path("{id}") def read(@PathParam id: String): Future[Post] = store.load(id)
+
+@GET @Path("held") def held(@Suspended response: AsyncResponse): Unit =
+  response.setTimeout(5.seconds)
+  events.next().foreach(e => response.resume(e))
+
+// a provider: an Async… counterpart, section 4
+```
+
+On the JVM and on WebAssembly with JSPI a resource method may also block; on Node.js with JavaScript it must not.
+`.blocking(false)` tells the deployment that the platform cannot block, so that a synchronous interceptor before one
+that waits is a problem there. Which stage of a route may wait is in the report (8.2, 8.3).
+
+**A callback on a pending future and CDI.** A `Future`'s callback runs where the future completes. If another request
+completes it, the callback runs in that request's turn, and with CDI's `Contexts.propagating(ec)` in that request's
+contexts, because the snapshot is taken when the callback is submitted, which is on completion. Take the contexts
+where you register the callback instead, in one of two ways (8.4; CDI's README, "Contexts in asynchronous code"):
+
+```scala
+import com.anjunar.scalaee.cdi.context.Contexts
+
+// an execution context that captures when it is made: every callback on it runs in this request's contexts
+pending.map(render)(using Contexts.capturing(ExecutionContext.parasitic))
+
+// or a snapshot taken here and run around the callback
+val request = Contexts.snapshot()
+pending.map(result => request.run(render(result)))(using ExecutionContext.parasitic)
+```
+
+`cdi-tests` does both (`BlogPosts.slow`, `BlogPosts.slowCaptured`). A context destroyed before the callback runs is
+inactive in it.
+
+## 6. JSON
+
+`JsonFeature` reads and writes the JSON tree of scala-ee-json; `JsonMapperFeature(mapper)` reads and writes objects
+through scala-ee-json-mapper, on the server and on the client alike.
+
+```scala
+object FullPost extends ViewOf[BlogPost]:
+  val view = View[BlogPost](_.title, _.text, _.tags, _.version)
+
+@Path("/blog/posts/post")
+class BlogPostController:
+  @GET @Path("/{id}") @Produces("application/json") @UseView(FullPost)
+  def read(@PathParam id: BlogPost): BlogPost = id          // loaded by the feature's EntityLoader, 404 if none
+
+  @PUT @Path("/{id}") @Consumes("application/json") @Produces("application/json") @UseView(FullPost)
+  def update(@PathParam("id") change: PreparedChange[BlogPost]): BlogPost =
+    change.orThrow().apply().target                         // the mapper's plan, checked, then applied
+```
+
+```scala
+JsonMapperFeature(mapper)
+  .loader(new StoreLoader)          // EntityLoader or AsyncEntityLoader: an entity by its id
+  .check(new VersionCheck)          // ChangeCheck: the document against its target, before the plan
+  .preparation(new Policies)        // CallPreparation: per call of the mapper, e.g. the caller's access
+```
+
+`@UseView` names an object that holds a view: on a method it is the view of the result and of the entity, on a
+parameter that parameter's own, so a create may read a narrower view than it answers with. A view must live in an
+`object` of its own, not in a `val` of a companion, because an annotation's argument must be a stable object Reflection
+can name. A mapper problem, a syntax error, a version conflict and a violation of validation are answered as problem
+documents of RFC 9457 whose member `errors` holds each problem at its place; on the client, the exception of the status
+carries the document, and `MappedProblems.of(exception)` gives the problems back by member (11.6, `mapper-tests`).
+
+## 7. Validation
+
+```scala
+RestApplication.builder.register(ValidationFeature(validator))
+
+final class Invitation(@NotBlank var email: String = "", @Min(1) @Max(5) var seats: Int = 1)
+
+@POST @Path("invite") @Consumes("application/json")
+def invite(@Valid invitation: Invitation): Unit = ???
+```
+
+`@Valid` on an entity parameter or a bean parameter validates it before the method runs (stage 6); the violations are
+answered as one problem document. `ValidationFeature` answers a `ConstraintViolationException` thrown later, by
+`orThrow()` for example, with the same document, and refuses `@Valid` on any other parameter at deployment. Behind a
+mapper that validates what it reads, an entity is validated by the mapper first, with the same document (12.5).
+
+## 8. Serving
+
+**On Scala EE Servlet, without CDI.** `SeBootstrap.start(app, SeBootstrap.Configuration(port = 8080))` puts the
+application behind Servlet's container, on the JVM's engine or on Node's, and gives a `Future` of the running
+instance. `RestServlet` is the servlet itself, for a deployment you build by hand.
+
+**With CDI.** `SeContainerInitializer.newInstance().initialize()` starts CDI, and Servlet's CDI module starts the server;
+`scala-ee-jax-rs-cdi` adds the REST servlet of the classes it found to the deployment (12.3).
+
+```scala
+@Path("posts")
+class BlogPosts(store: Store, clock: Clock, work: Work):    // the primary constructor takes beans
+  @GET @Path("{id}") def read(@PathParam id: String): String = store.title(id).getOrElse(throw new NotFound(id))
+
+@Provider
+final class NotFoundMapper(uri: UriInfo) extends ExceptionMapper[NotFound]:   // a singleton; UriInfo through its proxy
+  def toResponse(e: NotFound): Response = Response.status(404).entity(s"no post ${e.id} at ${uri.path}").build()
+```
+
+* A `@Path` class without a scope is a `@Dependent` bean, made for the request after the request filters and destroyed
+  with it; one that declares a scope keeps it (`@Singleton @Path("stats")`).
+* A `@Provider` is a `@Singleton` bean, without a client proxy; it reaches the request through the context beans
+  `UriInfo`, `HttpHeaders`, `Request`, `SecurityContext` and `ResourceInfo`, which are request-scoped, and
+  `Configuration`, a singleton.
+* Interceptors and decorators of CDI apply to resource methods, which are called through CDI's method invoker.
+* Every problem of the deployment is a CDI deployment problem, so `cdiValidate` fails the build of a module with a wrong
+  resource method (`cdi-broken`).
+
+Authentication and authorisation are not this layer's: `SecurityContext` shows what the floor established, and a
+request filter is the seam for a check (Q-RS10).
+
+## 9. The client
+
+```scala
+val client = ClientBuilder.newBuilder.register(JsonMapperFeature(mapper)).build()
+
+val post  = client.target(base).path("posts/{id}").resolveTemplate("id", "1").request("application/json").get[BlogPost]
+val later = client.target(base).path("posts").request().rx().post[BlogPost](Entity.json(draft))   // a Future
+```
+
+`rx()` is the one asynchronous form and returns a `Future`; there is no `AsyncInvoker`. In a browser and on Node.js a
+call must be asynchronous; the JVM and WebAssembly with JSPI (`FetchEngine.direct`) may wait where they stand. The
+engine is the JDK's HTTP client on the JVM and `fetch` on Scala.js (11.4); a `Cancellation`, given to
+an invocation (`.cancellation(c)`) or as a parameter of a proxy's method, cancels the call.
+
+**Proxies over traits.** A trait that carries `@RestClient` is the description of a remote service:
+
+```scala
+@RestClient @Path("/service/posts")
+trait BlogPostApi:
+  @GET @Path("/{id}") @Produces("application/json")
+  def read(@PathParam id: String): Future[BlogPost]
+
+  @PUT @Path("/{id}") @Consumes("application/json") @Produces("application/json")
+  def update(@PathParam id: String, post: BlogPost): Future[BlogPost]
+
+val posts = client.target("").proxy[BlogPostApi]     // in a browser, relative to the page's origin
+```
+
+Every problem of a trait is reported together, in one `DeploymentException`, when the proxy is made. A status the
+client does not expect becomes Jakarta's exception for it (`NotFoundException` and the others), which carries the
+response, buffered, so its problem document can be read (section 6). `ClientContracts.compare` of the test
+kit compares a trait with the server's model and names what has drifted (`mapper-tests`, `rs5-contracts`).
+
+**With CDI** (`scala-ee-jax-rs-client-cdi`, 11.7), `@RestClient("/service")` traits are beans; a bean that implements
+`ClientTargets` gives each its base address, one that implements `ClientCustomizer` adjusts the `Client` bean, and
+client filters may be beans. A call made inside a request is answered in that request's contexts.
+
+## 10. Tests
+
+```scala
+val server = RestTestKit.deploy(RestApplication.builder.resources(Reflection.of[Widgets]))
+server.get("/widgets/7").text                                  // without a socket
+val api = server.clientBuilder.register(JsonMapperFeature(mapper)).build().target(server.baseUri.toString).proxy[BlogPostApi]
+```
+
+The test kit serves the application on the in-memory floor and gives a client whose engine calls it in the same
+process, on every platform. `deploy(builder, canBlock = false)` behaves as Node.js does, `autoRun = false` lets the
+test run the server's turns itself (`runQueued`, `advance` for timers), so an order of interleaved requests can be
+forced. `InMemoryFloor` alone, `new InMemoryFloor(app).call(MemoryRequest("GET", "/widgets/7"))`, needs no client.
+
+## 11. Platforms
+
+| | HotSpot | Native image | Node.js, JavaScript | Node.js, WebAssembly | Browser |
+|---|---|---|---|---|---|
+| The server's runtime | Yes | Yes, without metadata | Yes | Yes | — |
+| Served by Scala EE Servlet | Yes | Yes | Yes | Yes | — |
+| CDI | Yes | Yes | Yes | Yes | — |
+| The client | Yes | Yes | Yes | Yes | Yes (JavaScript) |
+
+On Node.js nothing blocks: results that wait are `Future`s or `AsyncResponse`, providers that wait use their `Async…`
+forms. Shared code has no `java.time`, no `Locale`, no threads; the API's types keep it that way.
+
+## 12. Experimental
+
+Two additions are outside the frozen API of 1.0 and may change (Q-RS16): `application.invoker(resourceMethod)`, which
+calls a resource method outside HTTP with the same interceptors, and typed links,
+`application.link(Links.to[C](_.m(args)))`, which give a method's address from a call written as Scala. Both are in
+`com.anjunar.scalaee.rs.runtime` and shown in `mapper-tests` (`rs5-invoker`, `rs5-links`).

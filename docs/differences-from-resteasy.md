@@ -219,6 +219,14 @@ the container's, as they would be with RESTEasy on Undertow:
   container.
 * **DR-30 A failure after the commit is reported twice**: the adapter's report (7.6) and Servlet's error listener each
   hear the exception that aborts the turn, and the client gets the head and then the cut connection (F-RS5-12).
+* **DR-31 A request target the container refuses never reaches the application**: Servlet's container answers `400`
+  to a path or query with a `%` not followed by two hex digits, a path whose escapes decode to bytes that are not
+  UTF-8, `%00`, an encoded slash, a character outside ASCII, or `..` above the root. The in-memory floor hands such a
+  request to the runtime, which matches the raw path and answers `404` or `405`, or the resource's answer when the bad
+  escape is in a query value no parameter reads. Of `rs6-hardening`'s 4000 requests, 922 differ this way and no other
+  (272 and 242 with a `%` that is no escape in the path and in the query, 181 with an encoded slash, 89 with `%00`, 75
+  outside ASCII, 41 with `..` above the root, 22 not UTF-8). What RESTEasy answers there depends on its container's
+  settings and was not compared.
 * The container writes `Content-Type` before the fields the application set, and its response buffer, not the floor's,
   decides how many writes a streamed body takes. Neither changes an answer.
 

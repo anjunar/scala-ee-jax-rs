@@ -1,0 +1,38 @@
+# an empty variable
+  problem: EmptyVariable: '' in the template 't/{}' is not a variable's name
+# a variable twice
+GET /t/a/a -> 200 content-type=application/octet-stream content-length=4 | id=a
+GET /t/a/b -> 200 content-type=application/octet-stream content-length=4 | id=b
+# braces in a pattern
+GET /t/123 -> 200 content-type=application/octet-stream content-length=6 | id=123
+GET /t/12 -> 404 content-length=0
+# spaces around a variable and its pattern
+GET /t/abc -> 200 content-type=application/octet-stream content-length=6 | id=abc
+GET /t/ABC -> 404 content-length=0
+# groups in a pattern
+GET /t/ac -> 200 content-type=application/octet-stream content-length=5 | id=ac
+GET /t/bc/x -> 200 content-type=application/octet-stream content-length=12 | id=bc rest=x
+GET /t/c -> 404 content-length=0
+# an empty pattern
+GET /t/x -> 200 content-type=application/octet-stream content-length=4 | id=x
+# an escape in a template that does not decode
+GET /t/a%25zz -> 200 content-type=application/octet-stream content-length=7 | escaped
+GET /t/a%zz -> 404 content-length=0
+# an escaped space in a template
+GET /t/a%20b -> 200 content-type=application/octet-stream content-length=7 | a space
+GET /t/a+b -> 404 content-length=0
+# a ? in a template
+GET /t/q%3Fx -> 200 content-type=application/octet-stream content-length=5 | query
+GET /t/q?x -> 404 content-length=0
+# lists of media types in one string
+GET /t/list [Accept: application/json] -> 200 content-type=application/json content-length=6 | listed
+GET /t/list [Accept: text/html] -> 406 content-length=0
+POST /t/list [Content-Type: application/x-www-form-urlencoded] <3 bytes> -> 200 content-type=application/octet-stream content-length=10 | posted a=1
+# a wildcard type with a subtype
+  problem: WildSubtype.get: '*/plain' of @Produces is not a media type
+# a parameter without a value
+GET /t/param -> 200 content-type=text/plain;charset=UTF-8 content-length=5 | param
+# 4000 requests from the seed 20261208
+  statuses: 200 579, 201 11, 204 41, 304 2, 400 166, 402 2, 404 2093, 405 1048, 406 45, 412 8, 415 5
+  every request and its status, FNV-1a: c5b91a87
+  answers that break a rule: 0

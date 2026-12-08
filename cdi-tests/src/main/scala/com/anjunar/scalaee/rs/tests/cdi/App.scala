@@ -117,6 +117,14 @@ class BlogPosts(store: Store, clock: Clock, work: Work):
     val snapshot = Contexts.snapshot()
     Gate.future.map(v => snapshot.run(s"$v; the callback saw the work of ${work.owner}"))(using ExecutionContext.parasitic)
 
+  /** The same with CDI's capturing execution context, made in the request: every callback on it runs in the snapshot
+    * taken when it was made (CDI draft 0.40, XR-RS2).
+    */
+  @GET @Path("slow-captured")
+  def slowCaptured(): Future[String] =
+    Log.add(s"slowCaptured() of ${work.owner} waits for the gate")
+    Gate.future.map(v => s"$v; the callback saw the work of ${work.owner}")(using Contexts.capturing(ExecutionContext.parasitic))
+
   /** Suspends and is never answered: the client goes away (XR-RS1 point 10), the connection callback hears it, and the
     * instance is released (stage 11).
     */

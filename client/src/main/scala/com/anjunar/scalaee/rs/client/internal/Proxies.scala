@@ -88,6 +88,9 @@ object Proxies:
     val classPath     = descriptor.annotation[Path].fold("")(_.value)
     val classProduces = descriptor.annotation[Produces].fold(Seq.empty[String])(_.value)
     val classConsumes = descriptor.annotation[Consumes].fold(Seq.empty[String])(_.value)
+    // One string may list several types separated by commas, as on the server (3.5).
+    def listed(values: Seq[String]): Seq[String] =
+      values.flatMap(v => MediaType.splitOutsideQuotes(v, ',').map(_.trim)).filter(_.nonEmpty).distinct
     val plans = descriptor.methods.filter(_.modifiers.isAbstract).sortBy(m => (m.name, m.parameters.size)).flatMap { m =>
       val where = s"${descriptor.name}.${m.name}"
       val read  = Annotated.read(m)
@@ -98,8 +101,8 @@ object Proxies:
         case Seq(verb) =>
           val methodPath = Annotated.instances(read.method) { case p: Path => p.value }.headOption.getOrElse("")
           val template   = new UriTemplate(UriTemplate.join(classPath, methodPath))
-          val produces   = Annotated.instances(read.method) { case p: Produces => p.value }.headOption.getOrElse(classProduces)
-          val consumes   = Annotated.instances(read.method) { case c: Consumes => c.value }.headOption.getOrElse(classConsumes)
+          val produces   = listed(Annotated.instances(read.method) { case p: Produces => p.value }.headOption.getOrElse(classProduces))
+          val consumes   = listed(Annotated.instances(read.method) { case c: Consumes => c.value }.headOption.getOrElse(classConsumes))
           def parsed(text: String, what: String): MediaType =
             try MediaType.parse(text)
             catch
