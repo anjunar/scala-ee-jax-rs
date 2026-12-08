@@ -1,0 +1,12 @@
+refused where it is written: a deferred call takes a call of one method of PostService on the lambda's parameter, such as _.read(id)
+refused where it is written: SlowService has 2 methods 'find' with 1 argument; a deferred call cannot choose between them
+read("2"), a method without Future: BlogPost(2, Second, [scala], v4)
+list(1, None): BlogPost(1, First, [scala,rest], v1)
+raw on a 404: Response: status 404
+delete: Unit: done
+later, a method whose result is a Future, called as it is: BlogPost(2, Second, [scala], v4)
+read on a 404: NotFoundException with status 404
+describe, no call of the service: IllegalArgumentException: describe with 1 argument is not a call of the service
+slow, cancelled through the Cancellation beside the lambda: CancelledException
+WrongService: 1 problem(s)
+  WrongService.where: the parameter 'uri' carries @Context, which a client trait does not take

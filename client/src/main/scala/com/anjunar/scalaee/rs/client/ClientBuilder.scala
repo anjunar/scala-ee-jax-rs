@@ -449,6 +449,12 @@ final class WebTarget private[client] (val client: Client, val uri: String, val 
   /** A proxy over a trait that carries `@RestClient` (11.3); every problem of the trait in one `DeploymentException`. */
   def proxy[T](using t: TypeToken[T]): T = Proxies.create(this, t)
 
+  /** The calls of a service's trait on this target, each one's result a `Future` (since 1.1, A-RS10; 11.3): the trait
+    * carries `@Path`, needs no `@RestClient`, and its methods may be written without `Future`. Every problem of the trait
+    * in one `DeploymentException`.
+    */
+  def calls[C](using t: TypeToken[C]): DeferredCalls[C] = DeferredCalls.of(this, t)
+
 final class InvocationBuilder private[client] (client: Client, uri: String):
   private val headers                     = MultivaluedMap.headers()
   private val properties                  = mutable.LinkedHashMap.empty[String, Any]

@@ -42,4 +42,32 @@ R -> 200 'relayed 'First post''
   log: client response filter: 200 for http://localhost/api/posts/1, in the request of R
   log: response filter: 200 for relay/1, Relay.relay
   log: Work of R destroyed
+contracts with calls: ShelfApi
+DeferredCalls[ShelfApi]: a synthetic bean, scope @Singleton
+the engine answered 1 calls
+S3 title(2) through DeferredCalls[ShelfApi] outside a request -> Second post
+  log: client request filter: GET http://localhost/api/shelf/2, in no request
+  log: request filter RequestLog#1: shelf/2, X-Request call of nobody, secure false
+  log: Shelf#1 created with Clock#4
+  log: title(2) on Shelf#1, tick 1
+  log: response filter: 200 for shelf/2, Shelf.title
+  log: Shelf#1 destroyed
+  log: Clock#4 destroyed
+  log: client response filter: 200 for http://localhost/api/shelf/2, in no request
+B2 GET /api/borrow/1, before the shelf answers -> still open
+  log: request filter RequestLog#1: borrow/1, X-Request B2, secure false
+  log: borrow(1) calls the shelf
+  log: Work of B2 made
+  log: client request filter: GET http://localhost/api/shelf/1, in the request of B2
+the engine answered 1 calls
+B2 -> 200 'borrowed 'First post''
+  log: request filter RequestLog#1: shelf/1, X-Request call of B2, secure false
+  log: Shelf#2 created with Clock#5
+  log: title(1) on Shelf#2, tick 1
+  log: response filter: 200 for shelf/1, Shelf.title
+  log: Shelf#2 destroyed
+  log: Clock#5 destroyed
+  log: client response filter: 200 for http://localhost/api/shelf/1, in the request of B2
+  log: response filter: 200 for borrow/1, Borrow.borrow
+  log: Work of B2 destroyed
 server errors: 0

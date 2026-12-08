@@ -31,6 +31,10 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
   too, so that one trait declares the service and a client calls it; two different paths on one class are a
   deployment problem (A-RS8, DR-44). A client's proxy sends a `@BeanParam` as its parts, read from the bean by their
   properties, a nested bean's too (A-RS9, DR-45); two values for one path variable are a problem of the trait.
+  Deferred calls: `target.calls[T]` gives the calls of such a trait, written without `Future`, and `calls(_.read(id))`
+  is a `Future` on every platform, a browser's too, with an optional `Cancellation` beside the lambda; a macro takes the
+  call apart where it is written. With CDI every trait with `@Path` has a bean `DeferredCalls[T]`, on the target a
+  `ClientTargets` bean names (A-RS10, DR-46).
 * Documents (A-RS7): the stale statements of 12.7, 12.9 and 14 corrected, the requests this project received recorded
   (17.4), the guide's and `differences-from-resteasy.md`'s sections for 1.1.
 

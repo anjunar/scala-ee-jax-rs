@@ -1,4 +1,5 @@
   BlogPosts: a bean, scope @Dependent
+  Borrow: a bean, scope @Dependent
   NotFoundMapper: a bean, scope @Singleton
   PassLoader: a bean, scope @Singleton
   Relay: a bean, scope @Dependent
@@ -9,7 +10,7 @@
   TurnFlush: a bean, scope @Singleton
   Turns: a bean, scope @Dependent
   Stats: a bean, scope @Singleton
-  invokers: 10
+  invokers: 11
   UriInfo: a synthetic bean, scope @RequestScoped
   HttpHeaders: a synthetic bean, scope @RequestScoped
   Request: a synthetic bean, scope @RequestScoped
@@ -21,10 +22,12 @@
   GET /posts/slow-captured BlogPosts.slowCaptured
   GET /posts/held BlogPosts.held
   POST /posts/gate BlogPosts.open
+  GET /borrow/{id} Borrow.borrow
   GET /relay/{id} Relay.relay
   GET /shelf/{id} Shelf.title
   GET /stats Stats.count
   GET /turns/{id} Turns.get
+  instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker

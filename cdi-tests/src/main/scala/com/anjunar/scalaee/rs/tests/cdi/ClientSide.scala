@@ -7,7 +7,7 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.cdi.inject.Singleton
 import com.anjunar.scalaee.reflection.ClassDescriptor
 import com.anjunar.scalaee.rs.*
-import com.anjunar.scalaee.rs.client.{ClientBuilder, ClientRequestContext, ClientRequestFilter, ClientResponseContext, ClientResponseFilter, RestClient}
+import com.anjunar.scalaee.rs.client.{ClientBuilder, ClientRequestContext, ClientRequestFilter, ClientResponseContext, ClientResponseFilter, DeferredCalls, RestClient}
 import com.anjunar.scalaee.rs.client.cdi.{ClientCustomizer, ClientTargets}
 import com.anjunar.scalaee.rs.client.spi.{ClientEngine, EngineCall, EngineRequest, EngineResponse}
 import com.anjunar.scalaee.servlet.testkit.TestServer
@@ -33,6 +33,16 @@ class Relay(posts: PostsClient, work: Work):
     Log.add(s"relay($id) of ${work.owner} calls the service")
     posts.readLater(id).map(title => s"relayed '$title'")(using ExecutionContext.parasitic)
 
+/** The one API (since 1.1, A-RS10): the program's own ShelfApi, which Shelf implements, called through its calls, a bean
+  * of the client's CDI module, while the request waits.
+  */
+@Path("borrow")
+class Borrow(shelf: DeferredCalls[ShelfApi]):
+  @GET @Path("{id}")
+  def borrow(@PathParam("id") id: String): Future[String] =
+    Log.add(s"borrow($id) calls the shelf")
+    shelf(_.title(id)).map(title => s"borrowed '$title'")(using ExecutionContext.parasitic)
+
 /** Both client filters, a bean: the request's Work through its client proxy, where a request is active. */
 @Singleton
 class CallLog(work: Work) extends ClientRequestFilter, ClientResponseFilter:
@@ -54,7 +64,8 @@ class UseTestServer extends ClientCustomizer:
 
 @Singleton
 class TestTargets extends ClientTargets:
-  def target(descriptor: ClassDescriptor[?], declared: String): String = ServiceEngine.Origin + declared
+  def target(descriptor: ClassDescriptor[?], declared: String): String =
+    ServiceEngine.Origin + (if declared.isEmpty then "/api" else declared)  // a contract declares none (A-RS10)
 
 /** A client engine on Servlet's test kit. It sends nothing while a request runs: [[pump]] sends what waits, runs the
   * server's turns and answers the calls whose responses are complete, from the program's main loop, outside any

@@ -385,7 +385,7 @@ lazy val cdiTestsWasm = project
 // aggregate, whose build would fail with it; cdiValidateCheck runs its cdiValidate and expects it to fail.
 lazy val cdiBroken = project
   .in(file("cdi-broken"))
-  .dependsOn(cdi.jvm(scalaV))
+  .dependsOn(cdi.jvm(scalaV), clientCdi.jvm(scalaV))
   .enablePlugins(ScalaEeCdiPlugin)
   .settings(
     name            := "scala-ee-jax-rs-cdi-broken",
@@ -790,11 +790,11 @@ lazy val root = project
         case Result.Value(problems) => sys.error("cdiValidateCheck: cdiValidate of cdi-broken passed: " + problems.mkString("; "))
         case Result.Inc(inc) =>
           val text     = Incomplete.allExceptions(inc).map(_.getMessage).mkString("\n")
-          val expected = Seq("Broken.read", "'missing'")
+          val expected = Seq("Broken.read", "'missing'", "WrongContract's calls")
           IO.write(out, text + "\n")
           val missing = expected.filterNot(text.contains)
           if (missing.nonEmpty) sys.error("cdiValidateCheck: cdiValidate failed, but without " + missing.mkString(", ") + "; see " + out)
-          log.info(s"[cdi] cdiValidate of cdi-broken fails as expected, with the resource method's problem ($out)")
+          log.info(s"[cdi] cdiValidate of cdi-broken fails as expected, with the resource method's problem and the contract's ($out)")
       }
     },
     testkitCheck := Def.uncached {

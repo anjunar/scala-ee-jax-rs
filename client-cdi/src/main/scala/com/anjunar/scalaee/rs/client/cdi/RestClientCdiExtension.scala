@@ -1,5 +1,6 @@
 package com.anjunar.scalaee.rs.client.cdi
 
+import scala.collection.mutable
 import scala.concurrent.{ExecutionContext, Future, Promise}
 import scala.util.control.NonFatal
 
@@ -7,9 +8,9 @@ import com.anjunar.scalaee.cdi.context.Contexts
 import com.anjunar.scalaee.cdi.event.Observes
 import com.anjunar.scalaee.cdi.inject.{Instance, Singleton}
 import com.anjunar.scalaee.cdi.spi.*
-import com.anjunar.scalaee.reflection.{ClassDescriptor, ClassKind, Reflection, TypeToken}
-import com.anjunar.scalaee.rs.DeploymentException
-import com.anjunar.scalaee.rs.client.{Client, ClientBuilder, ClientRequestFilter, ClientResponseFilter, RestClient}
+import com.anjunar.scalaee.reflection.{ClassDescriptor, ClassKind, Reflection, Type, TypeToken}
+import com.anjunar.scalaee.rs.{DeploymentException, Path}
+import com.anjunar.scalaee.rs.client.{Client, ClientBuilder, ClientRequestFilter, ClientResponseFilter, DeferredCalls, RestClient}
 import com.anjunar.scalaee.rs.client.internal.Proxies
 import com.anjunar.scalaee.rs.client.spi.{ClientEngine, EngineCall, EngineRequest, EngineResponse}
 
@@ -25,7 +26,9 @@ trait ClientCustomizer:
 
 /** Where the proxy of a `@RestClient` trait is made (Q-RS18): by default the target its annotation names,
   * `@RestClient("/service")`, as it is: on Scala.js a path is resolved against the page's origin by the browser. A bean
-  * of this type replaces it, for an outside service, for a test, or on the JVM where a path alone names no host.
+  * of this type replaces it, for an outside service, for a test, or on the JVM where a path alone names no host. The
+  * calls of a contract (since 1.1, A-RS10), a trait with `@Path` and no `@RestClient`, are made on the target it names
+  * with `declared` empty, so that a frontend names its server's base address here once.
   */
 trait ClientTargets:
   def target(descriptor: ClassDescriptor[?], declared: String): String
@@ -36,12 +39,20 @@ trait ClientTargets:
   *    filters that are beans registered; its engine runs the stages after the answer in the contexts of the call;
   *  - '''the traits''': every `@RestClient` trait is a bean, `@Singleton` and without a client proxy of CDI's, since a
   *    REST proxy holds nothing of a request: `final class GalleryView(api: GalleryApi)`;
-  *  - '''the problems''' of a trait (11.3) are CDI deployment problems, so that `cdiValidate` fails a build with them.
+  *  - '''the calls''' (since 1.1, A-RS10): for every trait with `@Path`, a contract the server implements, a `@Singleton`
+  *    bean `DeferredCalls[T]`: `final class TaskView(tasks: DeferredCalls[TaskApi])`;
+  *  - '''the problems''' of a trait (11.3) are CDI deployment problems, so that `cdiValidate` fails a build with them;
+  *    for the calls of a contract, those of a contract an injection point asks for.
   *    A validation bootstrap creates no instance, so the customizers do not run there and the problems that depend on
   *    them, a provider for an entity, are left to the start (`skippedInValidation`).
   */
 final class RestClientCdiExtension extends Extension:
   @volatile private var skipped: Seq[String] = Nil
+  private val injected = mutable.LinkedHashMap.empty[String, ClassDescriptor[?]]
+
+  /** The contracts whose calls an injection point asks for, checked at deployment (A-RS10). */
+  def injectionPoint(@Observes event: ProcessInjectionPoint[?, ?]): Unit =
+    RestClientCdiExtension.contractOf(event.injectionPoint.tpe).foreach(d => injected.synchronized(injected(d.fullName) = d))
 
   def afterDiscovery(@Observes event: AfterBeanDiscovery): Unit =
     // The client is closed with the container, and with it the engine it made itself (A-RS3).
@@ -62,10 +73,22 @@ final class RestClientCdiExtension extends Extension:
           val uri     = if targets.isUnsatisfied then RestClientCdiExtension.declared(d) else targets.get.target(d, RestClientCdiExtension.declared(d))
           client.target(uri).proxy(using new TypeToken[Any](d.tpe))
         }
+    for d <- RestClientCdiExtension.contracts do
+      event
+        .addBean[Any]()
+        .types(RestClientCdiExtension.callsOf(d))
+        .scope[Singleton]
+        .produceWith[Any] { i =>
+          val client  = i.select[Client].get
+          val targets = i.select[ClientTargets]
+          val uri     = if targets.isUnsatisfied then RestClientCdiExtension.declared(d) else targets.get.target(d, RestClientCdiExtension.declared(d))
+          client.target(uri).calls(using new TypeToken[Any](d.tpe))
+        }
 
   def afterValidation(@Observes event: AfterDeploymentValidation, manager: BeanManager): Unit =
-    val traits = RestClientCdiExtension.traits
-    if traits.nonEmpty then
+    val traits    = RestClientCdiExtension.traits
+    val contracts = injected.synchronized(injected.values.toVector).sortBy(_.fullName)
+    if traits.nonEmpty || contracts.nonEmpty then
       val validating = manager.bootstrapMode == BootstrapMode.Validate
       val client =
         if validating then ClientBuilder.newBuilder.engine(RestClientCdiExtension.NoEngine).build()
@@ -78,6 +101,13 @@ final class RestClientCdiExtension extends Extension:
             val (later, now) = problems.partition(p => validating && RestClientCdiExtension.dependsOnProviders(p))
             left ++= later.map(p => s"${d.name}: $p")
             now.foreach(p => event.addDeploymentProblem(new DeploymentException(Seq(s"${d.name}: $p"))))
+      for d <- contracts do
+        Proxies.plans(d, client, deferred = true) match
+          case Right(_) =>
+          case Left(problems) =>
+            val (later, now) = problems.partition(p => validating && RestClientCdiExtension.dependsOnProviders(p))
+            left ++= later.map(p => s"${d.name}'s calls: $p")
+            now.foreach(p => event.addDeploymentProblem(new DeploymentException(Seq(s"${d.name}'s calls: $p"))))
       skipped = left.result()
 
   /** What a validation bootstrap could not check: the problems of a trait that the customizers' providers may solve. */
@@ -89,6 +119,20 @@ object RestClientCdiExtension:
     Reflection.registry.annotatedWith[RestClient].filter(_.kind == ClassKind.Trait).sortBy(_.fullName)
 
   def declared(d: ClassDescriptor[?]): String = d.annotation[RestClient].fold("")(_.value)
+
+  /** The contracts of the program (A-RS10): the traits with `@Path`, their own or a parent trait's, by name. */
+  def contracts: Seq[ClassDescriptor[?]] =
+    Reflection.registry.annotatedWith[Path].filter(_.kind == ClassKind.Trait).sortBy(_.fullName)
+
+  private val callsSymbol = Reflection.typeOf[DeferredCalls[Any]].classSymbol.get
+
+  /** `DeferredCalls[T]` for the contract `T`. */
+  def callsOf(d: ClassDescriptor[?]): Type = Type.Applied(Type.Class(callsSymbol), Seq(d.tpe))
+
+  /** The contract of a type `DeferredCalls[T]`. */
+  def contractOf(tpe: Type): Option[ClassDescriptor[?]] = tpe match
+    case Type.Applied(Type.Class(s), Seq(t)) if s == callsSymbol => t.classSymbol.flatMap(Reflection.registry.bySymbol).filter(_.kind == ClassKind.Trait)
+    case _                                                        => None
 
   private def dependsOnProviders(problem: String): Boolean = problem.contains("no registered provider")
 

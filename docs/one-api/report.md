@@ -6,7 +6,7 @@
 | Branch | `master`, 1.1.0-SNAPSHOT. `1.0.x` holds 1.0 and is not touched here |
 | Asked by | The owner's decision of 2026-12-08 for one JAX-RS API, "nur eine einzige und nicht 2" and "Ja, umstellen": one trait that the server's resource class implements and a client calls, no second copy of the contract for the client (`ANJUNAR-STACK-PLAN.md`, Q-AS14 and the items A-RS8 to A-RS12). The project's coordinator passed the items on in the order proposed, A-RS8 first. The owner's word of the same day stands: decide as much as possible without him, ask only where a decision is really hard |
 | Evidence before | `_stack/lab/one-rest-contract` (README, `Contracts.scala`, the sketch of a deferred call in `support/`): a trait with plain parameters serves both sides on 1.0.0 already |
-| Architecture | `docs/ARCHITECTURE.md` draft 0.17, the changes C155 and C156 of section 5 |
+| Architecture | `docs/ARCHITECTURE.md` draft 0.18, the changes C155 to C157 of section 6 |
 
 The stack's plan names its items A-RS8 to A-RS12. `docs/ARCHITECTURE.md` uses some of the same ids for its assumptions
 (17.2), so there they are written "the stack plan's A-RS*n*".
@@ -17,8 +17,8 @@ The stack's plan names its items A-RS8 to A-RS12. `docs/ARCHITECTURE.md` uses so
 |---|---|---|
 | A-RS8 | `@Path` on a trait counts for the class that implements it | Built (2) |
 | A-RS9 | `@BeanParam` in a client's call | Built (3) |
-| A-RS10 | Deferred calls, `calls(_.read(id)): Future[R]`, with Scala EE UI's A-U6 | To come |
-| A-RS11 | One type for a change on both sides, a design for the mapper first | Designed: `change-design.md`, for the mapper's thread; not built |
+| A-RS10 | Deferred calls, `calls(_.read(id)): Future[R]`, with Scala EE UI's A-U6 | Built (4); A-U6 is Scala EE UI's |
+| A-RS11 | One type for a change on both sides, a design for the mapper first | Designed: `change-design.md`, read by the mapper's thread, its answers taken (section 5 there); to be built |
 | A-RS12 | One trait on both sides on five hosts; 11.3's table; the guide | To come |
 
 ## 2. A-RS8: a class takes `@Path` from its trait
@@ -79,15 +79,51 @@ The stack's 68 search beans make a table's call a bean parameter, which a client
   constructor's parameters of `BlogPost` that carry no annotation, where it said that a trait takes no `@BeanParam`.
   Same log on the five hosts.
 
-## 4. Findings
+## 4. A-RS10: deferred calls
+
+A contract is written without `Future`, as the server implements it. A proxy of a method without `Future` waits, and
+where the platform cannot wait, in a browser and on Node.js, it is refused when the proxy is made (Q-RS17). A shared
+trait carries no `@RestClient` either, which would make it a client bean on the server too, so no proxy of it exists.
+
+* **The API.** `target.calls[PostApi]` plans the trait as a proxy's planner does, with one rule less: a result without
+  `Future` is no problem, since nothing waits. Every other problem of the trait is thrown together in one
+  `DeploymentException`. `posts(_.read(id))` is a `Future[BlogPost]`, `posts(_.read(id), cancellation)` the same
+  with the caller's `Cancellation`, used where the method has no parameter of that type. A method that returns a
+  `Future` gives that `Future`, chosen by a given (`DeferredCalls.Flat`), not a second level.
+* **The macro.** `DeferredCalls.dissect`, after the server's `LinkMacro`, takes the lambda apart where it is written:
+  its body must call one method on the lambda's parameter, every parameter list in order, and becomes the method's
+  name and its arguments, evaluated at the call. Anything else does not compile, and neither does a name that two
+  methods of the trait share with the same number of arguments, since the plan is found by name and count. A concrete
+  method of the trait is no call: its `Future` fails with an `IllegalArgumentException`.
+* **The client's plan.** `MethodPlan.call` takes the caller's `Cancellation` and `deferred`, by which it never waits.
+  No proxy shape is used, so nothing is generated for the trait beyond its description.
+* **With CDI** (Q-RS18's targets). `RestClientCdiExtension` adds a `@Singleton` bean `DeferredCalls[T]` for every
+  trait with `@Path`, its own or a parent's: `final class TaskView(tasks: DeferredCalls[TaskApi])`, or
+  `inject[DeferredCalls[TaskApi]]` in a component, which is what A-U6's `call(api)(_.read(id))(onSuccess)` takes. Its
+  target is found as a proxy's: a `ClientTargets` bean names it, else `@RestClient`'s value, which a contract does not
+  carry, so `declared` is `""` and a frontend names its server's base address once, in its `ClientTargets` bean. The
+  extension observes `ProcessInjectionPoint` and checks the contracts an injection point asks for at deployment; one
+  that only a programmatic lookup asks for is checked when its calls are first made. A bean for every such trait, not
+  only for those an injection point names, is what a component's `inject` needs, which no injection point announces.
+  On a server that uses the client's module too, its resource traits get a bean each, which costs nothing until used.
+* **The checks.** `clientCheck`'s new scenario `deferred-calls`: what the macro refuses (`_.read("1").title`, an
+  overloaded `find`), checked with `typeCheckErrors`; a method without `Future`, a list, a `Response` on a 404, a
+  `Unit`, a method that returns a `Future`, a 404 that fails the `Future`, a concrete method, a call cancelled through
+  the `Cancellation` beside the lambda, and a trait whose calls are refused. Same log on the five hosts. `cdiCheck`'s
+  `cdi-rest-client`: the program's own `ShelfApi`, which `Shelf` implements, called through its bean outside a request
+  and from a resource method, `Borrow`, while its request waits; the client's response filter runs in that request.
+  `cdiValidateCheck`: `cdi-broken` fails with a contract a bean asks for whose method takes `@Context` as well.
+
+## 5. Findings
 
 | Id | Finding | Done |
 |---|---|---|
 | F-OA-1 | CDI's extension made no invoker for a method whose HTTP method is on the trait: CDI's annotated type carries the class's own annotations only | `RestCdiExtension.managedBean` takes the model's reading (`Annotated.read`) and the class's effective `@Path` as well |
 
-## 5. Changes
+## 6. Changes
 
 | Id | Section | Change |
 |---|---|---|
+| C157 | Status, 11.3, 11.7, 18.2, App. A, App. C | Deferred calls of a trait written without `Future`, and their bean with CDI; DR-46 |
 | C156 | Status, 7.2, 11.3, 18.2, App. A, App. C | A client's call sends a bean parameter as its parts; two values for one path variable are a problem; DR-38 revised, DR-45 |
 | C155 | Status, 5.3, 18.2, App. A, App. C | A class takes `@Path`, its media types and its name bindings from the trait it implements; two paths are a deployment problem; CDI's invokers by the model's reading (F-OA-1); the client's reading of a parent trait corrected; DR-44 |

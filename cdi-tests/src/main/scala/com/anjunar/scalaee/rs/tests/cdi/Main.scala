@@ -6,7 +6,7 @@ import com.anjunar.scalaee.cdi.se.{SeContainer, SeContainerInitializer}
 import com.anjunar.scalaee.http.testing.TestResponse
 import com.anjunar.scalaee.reflection.{Reflection, Type}
 import com.anjunar.scalaee.rs.cdi.{RestCdi, RestCdiExtension}
-import com.anjunar.scalaee.rs.client.Client
+import com.anjunar.scalaee.rs.client.{Client, DeferredCalls}
 import com.anjunar.scalaee.rs.client.cdi.{ContextEngine, RestClientCdiExtension}
 import com.anjunar.scalaee.rs.runtime.memory.MemoryResponse
 import com.anjunar.scalaee.rs.testkit.RestTestKit
@@ -240,5 +240,18 @@ object Scenarios:
       show("R GET /api/relay/1, before the service answers", r)
       println(s"the engine answered ${ServiceEngine.pump()} calls")
       show("R", r)
+      // The one API (A-RS10): a contract's calls, a bean, outside a request and from a resource method.
+      println(s"contracts with calls: ${RestClientCdiExtension.contracts.map(_.name).mkString(", ")}")
+      for b <- manager.getBeans(Reflection.typeOf[DeferredCalls[ShelfApi]]) do println(s"DeferredCalls[ShelfApi]: a synthetic bean, scope @${b.scope.simpleName}")
+      val shelf = container.select[DeferredCalls[ShelfApi]].get
+      val title = shelf(_.title("2"))
+      println(s"the engine answered ${ServiceEngine.pump()} calls")
+      println(s"S3 title(2) through DeferredCalls[ShelfApi] outside a request -> ${title.value.fold("open")(_.fold(t => s"${t.getClass.getSimpleName}: ${t.getMessage}", identity))}")
+      Log.take().foreach(l => println(s"  log: $l"))
+      val b = server.request("GET", "/api/borrow/1", headers = Seq("X-Request" -> "B2"))
+      server.runAll()
+      show("B2 GET /api/borrow/1, before the shelf answers", b)
+      println(s"the engine answered ${ServiceEngine.pump()} calls")
+      show("B2", b)
       println(s"server errors: ${server.errors.size}")
     }

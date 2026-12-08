@@ -221,6 +221,46 @@ trait WrongBeanApi:
   @GET def loop(@BeanParam bean: Loop): Future[String]
   @GET @Path("/{id}") def twice(@BeanParam bean: Keyed, @PathParam id: String): Future[String]
 
+// --- Deferred calls (since 1.1, the stack plan's A-RS10): a service's trait as its server implements it, with @Path,
+// without @RestClient and without Future, called where nothing waits.
+
+@Path("/service/posts")
+trait PostService:
+  @GET @Path("/{id}") @Produces("application/json")
+  def read(@PathParam id: String): BlogPost
+
+  @GET @Produces("application/json")
+  def list(@QueryParam limit: Int, @QueryParam tag: Option[String]): Seq[BlogPost]
+
+  @GET @Path("/{id}")
+  def raw(@PathParam id: String): Response
+
+  @DELETE @Path("/{id}")
+  def delete(@PathParam id: String): Unit
+
+  /** A method whose result is a `Future` itself: its deferred call gives that `Future`. */
+  @GET @Path("/{id}") @Produces("application/json")
+  def later(@PathParam id: String): Future[BlogPost]
+
+  /** Not a call of the service. */
+  def describe(id: String): String = s"post $id"
+
+@Path("/service")
+trait SlowService:
+  @GET @Path("/slow") @Produces("text/plain")
+  def slow(@QueryParam ms: Int): String
+
+  @GET @Path("/echo") @Produces("application/json")
+  def find(@QueryParam q: String): Json
+
+  @GET @Path("/echo") @Produces("application/json")
+  def find(@QueryParam n: Int): Json
+
+/** A service's trait with a problem: its calls are refused as a proxy is. */
+@Path("/service")
+trait WrongService:
+  @GET @Path("/echo") def where(@com.anjunar.scalaee.rs.core.Context uri: com.anjunar.scalaee.rs.core.UriInfo): String
+
 /** A body read as it arrives, where the engine streams (A-RS3). */
 @RestClient @Path("/service")
 trait StreamApi:

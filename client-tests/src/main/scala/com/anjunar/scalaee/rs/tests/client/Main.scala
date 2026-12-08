@@ -60,6 +60,7 @@ object Main:
     "links"               -> links,
     "proxy-converters"    -> proxyConverters,
     "proxy-beans"         -> proxyBeans,
+    "deferred-calls"      -> deferredCalls,
     "streams"             -> streams,
     "http-proxy"          -> httpProxy,
     "end"                 -> (() => Future.unit)
@@ -564,6 +565,39 @@ object Main:
       catch
         case e: DeploymentException =>
           println(s"WrongBeanApi: ${e.problems.size} problem(s)")
+          e.problems.foreach(p => println(s"  $p"))
+
+  /** Deferred calls (since 1.1, the stack plan's A-RS10): a service's trait without `Future` called on every host, a
+    * browser's too, each call's result a `Future`; a `Cancellation` beside the lambda; what the macro refuses where the
+    * call is written, and a trait whose calls are refused.
+    */
+  private def deferredCalls(): Future[Unit] =
+    val c     = mapped()
+    val posts = c.target(base).calls[PostService]
+    val slow  = c.target(base).calls[SlowService]
+    val stop  = new Cancellation
+    val refused = scala.compiletime.testing.typeCheckErrors("posts(_.read(\"1\").title)") ++
+      scala.compiletime.testing.typeCheckErrors("slow(_.find(\"x\"))")
+    refused.foreach(e => println(s"refused where it is written: ${e.message}"))
+    for
+      _ <- line("read(\"2\"), a method without Future")(posts(_.read("2")))(show)
+      _ <- line("list(1, None)")(posts(_.list(1, None)))(_.map(show).mkString(", "))
+      _ <- line("raw on a 404: Response")(posts(_.raw("999")))(r => s"status ${r.status}")
+      _ <- line("delete: Unit")(posts(_.delete("2")))(_ => "done")
+      _ <- line("later, a method whose result is a Future, called as it is")(posts(_.later("2")))(show)
+      _ <- line("read on a 404")(posts(_.read("999")))(show)
+      _ <- line("describe, no call of the service")(posts(_.describe("2")))(identity)
+      _ <- {
+        val call = slow(_.slow(3000), stop)
+        Host.delay(150).flatMap { _ => stop.cancel(); line("slow, cancelled through the Cancellation beside the lambda")(call)(identity) }
+      }
+    yield
+      try
+        c.target(base).calls[WrongService]
+        println("FAIL WrongService: its calls were made")
+      catch
+        case e: DeploymentException =>
+          println(s"WrongService: ${e.problems.size} problem(s)")
           e.problems.foreach(p => println(s"  $p"))
 
   /** The JDK's engine sends an `InputStream` as it reads it and gives one as the body arrives; `fetch` has both whole. */

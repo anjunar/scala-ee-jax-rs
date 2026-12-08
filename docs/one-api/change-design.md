@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-08 |
-| State | Design, not built. For the JSON mapper's thread to read before anything is built, as the stack's plan asks (`ANJUNAR-STACK-PLAN.md`, A-RS11; section 3, point 5) |
+| State | Design, not built. Read by the JSON mapper's thread before anything is built, as the stack's plan asks (`ANJUNAR-STACK-PLAN.md`, A-RS11; section 3, point 5); its answers in section 5, all taken |
 | Builds on | The mapper's `PreparedChange[T]`, `Tracked[T]` and, since its `910204d`, `identityJson` (A-J7); this project's `JsonMapperFeature` (`docs/ARCHITECTURE.md` 11.6, 12.4); the one API's A-RS8 to A-RS10 (`docs/one-api/report.md`) |
 
 ## 1. The problem
@@ -108,3 +108,41 @@ misread it:
    write that `prepare` reads as the whole state?
 4. **Objections** to `Change` wrapping a `PreparedChange` it only receives from `prepare` and `prepareNew`, and to the
    name `Change`, which the mapper does not use?
+
+## 5. The mapper's answers (2026-12-08)
+
+The mapper's thread read the design and found that it reads the mapper correctly and needs nothing new of it. Its
+answers, each taken as it recommends:
+
+1. **Identity.** `identityJson(tracked.model, typeOf[T])` it is, by the binding of the run-time class (JM 6.8 rule 6).
+   An identity is always one value: the bindings refuse an identity that is no `Json.Str` or `Json.Num` at start, and a
+   composite one is not supported; only a `JsonCodec` of the application's own on the identity's type could give
+   another, so the client's refusal of anything else stays, as a guard. `null` and `""` give no identity, and the call
+   fails before it is sent. A number is sent as its lexeme. An identity in the body that differs from the target's is
+   `identity-mismatch` on the server (JM 6.8 rule 2).
+2. **Changes on a loaded target.** `prepare(json, target, tpe, view, MergeOptions.default)` is the intended pair (JM
+   12.3). The server's view must cover what the client tracked: a changed property outside it is `not-accepted`, under
+   lenient rules only a note, and so dropped without a word. So a contract names the view on the change's parameter,
+   and the client tracks with that view. The mapper offers `Tracked.view` and `Tracked.always`, small and additive; with
+   them the client refuses, before sending, a tracked change whose view is not the one the call writes with. Asked for;
+   A-RS11 is built without the check and adds it once they exist. `Change.of(tracked)` is refused with an
+   `IllegalArgumentException` before sending where the server calls `prepareNew` (no `@PathParam`), since a partial
+   document would make an object of defaults. A property of an `always` view, such as a version, is no lock: a read-only
+   one that differs is a note under lenient rules, so optimistic locking is compared by the server or the ORM.
+3. **A whole object.** A key the document leaves out means "unchanged" (JM 9.2). `Change.of(value)` writes with
+   `WriteOptions.default.withInclusion(Inclusion.All)`, explicitly, so that a client mapper whose default leaves out
+   empty values does not turn a `PUT` into a partial change. It is documented as "the whole state of the properties the
+   view selects", with three exceptions: a property outside the view stays as it is; a `@JsonInline` map cannot be
+   emptied by a whole document (a tracked change can, with `{}`); read-only and computed properties are compared, and a
+   difference is `read-only`. Input views without computed members are recommended, as `NewPost` is.
+4. **No objections**, and the mapper has no type named `Change`. What `Change` inherits from `PreparedChange` is
+   documented on it: `apply()` runs at most once, else an `IllegalStateException`, and may throw
+   `StaleChangeException`; a change belongs to its thread and unit of work and does not outlive its request; `target`
+   is `null` after `prepareNew` with problems. `Change` passes `notes` on beside `apply()` and `target`, since under
+   lenient rules they are the only trace of what was dropped.
+
+**From the ORM's thread (2026-12-08 18:27).** The ORM compares versions in `OrmJson.prepare(…)` since its `15f562d`
+(F-OV1): a stale aggregate is 409, a missing version 428, through `scala-ee-orm-rs`'s mappers. A binder that calls
+`mapper.prepare` on a loaded root itself passes that by. So the server's preparation of a `Change[T]` becomes
+pluggable: the feature prepares through a `ChangePreparation` the application may register, by default the mapper's
+`prepare` and `prepareNew`, and `scala-ee-orm-rs` registers one that calls `OrmJson.prepare`. The documents point to it.

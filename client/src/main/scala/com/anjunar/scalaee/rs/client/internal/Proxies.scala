@@ -98,7 +98,10 @@ final class MethodPlan(
     val args = arguments.map(one).mkString(", ")
     s"$name: $verb ${template.template} ($args) -> ${if waits then "Future of " else ""}${result.show}${if accept.isEmpty then "" else " accepts " + accept.mkString(",")}"
 
-  def call(target: WebTarget, values: Seq[Any]): Any =
+  /** Sends the call with the arguments' values. A proxy's call waits where the method's result is no `Future`; a deferred
+    * call (A-RS10) never waits, and its `cancellation` is used where the method has no `Cancellation` of its own.
+    */
+  def call(target: WebTarget, values: Seq[Any], cancellation: Cancellation | Null = null, deferred: Boolean = false): Any =
     val client                      = target.client
     val path                        = mutable.Map.empty[String, String]
     val query                       = mutable.ArrayBuffer.empty[(String, String)]
@@ -143,9 +146,10 @@ final class MethodPlan(
     headers.foreach((n, v) => builder.header(n, v))
     // One Cookie header with every pair (RFC 6265 5.4).
     if cookies.nonEmpty then builder.header("Cookie", cookies.map((n, v) => n + "=" + v).mkString("; "))
+    if cancel == null then cancel = cancellation
     if cancel != null then builder.cancellation(cancel.nn)
     val future = builder.callFor(verb, entity, result, annotations)
-    if waits then future else client.engine.await(future)
+    if waits || deferred then future else client.engine.await(future)
 
 object Proxies:
   val FormType: Type = summon[TypeToken[Form]].tpe
@@ -166,8 +170,10 @@ object Proxies:
       i += 1
     value
 
-  /** The plans of a trait, or its problems (11.3). */
-  def plans(descriptor: ClassDescriptor[?], client: Client): Either[Vector[String], Map[String, MethodPlan]] =
+  /** The plans of a trait, or its problems (11.3). For deferred calls (A-RS10) a result without `Future` is no problem
+    * where the platform cannot wait, since nothing waits.
+    */
+  def plans(descriptor: ClassDescriptor[?], client: Client, deferred: Boolean = false): Either[Vector[String], Map[String, MethodPlan]] =
     val problems      = mutable.ArrayBuffer.empty[String]
     val classPath     = descriptor.annotation[Path].fold("")(_.value)
     val classProduces = descriptor.annotation[Produces].fold(Seq.empty[String])(_.value)
@@ -276,7 +282,7 @@ object Proxies:
           val (result, waits) = Types.argumentOf(m.returnType, Types.FutureSym) match
             case Some(inner) => (inner, true)
             case None        => (m.returnType, false)
-          if !waits && !client.engine.canBlock then problems += s"$where: its result is not a Future, and this platform cannot wait for a call"
+          if !waits && !deferred && !client.engine.canBlock then problems += s"$where: its result is not a Future, and this platform cannot wait for a call"
           val entityType = Types.argumentOf(result, Types.OptionSym).getOrElse(result)
           val readsText  = produces.headOption.getOrElse(MediaType.APPLICATION_JSON)
           val reads      = parsed(readsText, "@Produces")

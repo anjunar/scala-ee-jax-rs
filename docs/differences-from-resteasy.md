@@ -95,7 +95,8 @@ request, and `ContainerRequestContext.resourceInfo` in a request filter, for a u
 `maxResponseBytes`, `close`, `target(Link)` and `invocation(Link)`, `Link` with `Response.links`, and a proxy's
 parameters through the client's `ParamConverterProvider`s (A-RS3); the test kit with CDI's request context (A-RS6);
 a resource class's `@Path`, media types and name bindings from a trait it implements, so that one trait declares a
-service for the server and a client (A-RS8, DR-44); `@BeanParam` in a client's call (A-RS9, DR-45).
+service for the server and a client (A-RS8, DR-44); `@BeanParam` in a client's call (A-RS9, DR-45); deferred calls
+of such a trait, written without `Future`, and their bean with CDI (A-RS10, DR-46).
 
 **Scala's types for Jakarta's** (10.1): an `Option[T]` parameter is absent as `None`, a `Seq`, `List`, `Set` or
 `Vector` as empty; a result of `None` is 204, as RESTEasy's `null`; `Future[T]` where RESTEasy has
@@ -310,6 +311,11 @@ out. Only the JVM was compared; in a browser `fetch` decides those headers and r
   contains itself and two values for one path variable are problems when the trait is planned. RESTEasy's proxies read
   a bean's annotated fields and `get` methods by Java reflection, leave out a `@Context` one and skip what carries no
   annotation (`FormProcessor`). **[D]**
+* **DR-46 A trait without `Future` is called through deferred calls** (since 1.1, A-RS10; 11.3, 11.7):
+  `target.calls[T]` and `calls(_.read(id))` send a method's call by its plan and give a `Future` on every platform, for a
+  trait with `@Path` and no `@RestClient`, the one its server implements; with CDI every such trait's calls are a bean
+  `DeferredCalls[T]`. RESTEasy has no such call: its proxies of a synchronous method wait, and MicroProfile Rest
+  Client's asynchronous methods return a `CompletionStage` in the trait itself. **[D]**
 * **DR-42 A proxy's parameter needs a conversion** (since 1.1, A-RS3; 11.3): a registered `ParamConverterProvider`'s
   `toString`, else a built-in type or an enum's case name, alone or in `Option`, a Scala collection,
   `java.util.Optional` or a `java.util` collection. Any other type is a problem when the trait is planned, which names

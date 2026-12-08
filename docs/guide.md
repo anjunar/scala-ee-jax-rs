@@ -313,6 +313,26 @@ client does not expect becomes Jakarta's exception for it (`NotFoundException` a
 response, buffered, so its problem document can be read (section 6). `ClientContracts.compare` of the test
 kit compares a trait with the server's model and names what has drifted (`mapper-tests`, `rs5-contracts`).
 
+**The calls of a shared trait** (since 1.1). The trait a server's resource class implements (section 2) carries `@Path`
+and no `@RestClient`, and its methods are written without `Future`, as the server implements them. A client calls it
+through `calls`, where nothing waits, in a browser too:
+
+```scala
+@Path("posts")
+trait PostApi:
+  @GET @Path("{id}") @Produces("application/json")
+  def read(@PathParam("id") id: String): BlogPost
+
+val posts = client.target("/service").calls[PostApi]
+posts(_.read("7")).foreach(post => ...)          // a Future[BlogPost]
+posts(_.read("7"), cancellation)                 // cancelled with the caller's Cancellation
+```
+
+A call is a lambda that calls one method on its parameter, `_.read(id)`; anything else, and a name that two methods
+share with the same number of arguments, does not compile. A method that returns a `Future` gives that `Future`. Its
+parameters and problems are a proxy's, all together in one `DeploymentException` from `calls`, except that a result
+without `Future` is none. `client-tests` runs it as `deferred-calls`.
+
 **Since 1.1** (A-RS3): `ClientBuilder.connectTimeout(d)`, `proxy(host, port)` (the JDK's engine; `fetch` refuses a
 client with one) and `maxResponseBytes(n)`, which fails a call whose body is larger, by its `Content-Length` or while it
 arrives; `client.close()`, after which a target or a call is an `IllegalStateException`; `client.target(link)` and
@@ -326,7 +346,9 @@ a `java.net.URI`.
 **With CDI** (`scala-ee-jax-rs-client-cdi`, 11.7), `@RestClient("/service")` traits are beans; a bean that implements
 `ClientTargets` gives each its base address, one that implements `ClientCustomizer` adjusts the `Client` bean, and
 client filters may be beans. A call made inside a request is answered in that request's contexts. Since 1.1 the
-`Client` bean is closed when the container shuts down.
+`Client` bean is closed when the container shuts down, and the calls of every trait with `@Path` are a bean as well,
+`DeferredCalls[PostApi]`; a contract carries no `@RestClient`, so a `ClientTargets` bean gives its base address
+(`declared` is `""`), and the problems of one that a bean takes are deployment problems.
 
 ## 10. Tests
 
