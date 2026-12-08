@@ -1,0 +1,5 @@
+POST /rs6/notes [Content-Type: text/x-note] <5 bytes> -> 200 content-type=text/plain;charset=UTF-8 content-length=10 | note hello
+POST /rs6/notes [Content-Type: text/x-note] <7 bytes> -> 409 content-type=text/plain;charset=UTF-8 content-length=22 | mapped: a refused note
+POST /rs6/notes [Content-Type: text/x-note] <13 bytes> -> 422 content-type=text/plain;charset=UTF-8 content-length=10 | not a note
+POST /rs6/notes [Content-Type: text/x-note] <6 bytes> -> 400 content-type=text/plain;charset=UTF-8 content-length=32 | the entity does not read as Note
+POST /rs6/notes [Content-Type: text/x-note] <2 bytes> -> 400 content-type=text/plain;charset=UTF-8 content-length=32 | the entity does not read as Note

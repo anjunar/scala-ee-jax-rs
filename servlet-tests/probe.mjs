@@ -23,9 +23,9 @@ function fnv(bytes) {
   return h.toString(16).padStart(8, '0');
 }
 
-function start() {
+function start(extra = []) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command[0], command.slice(1), { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(command[0], [...command.slice(1), ...extra], { stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '', err = '', done = false;
     const timer = setTimeout(() => { if (!done) { done = true; child.kill(); reject(new Error(`no READY line within 60 s: ${out}${err}`)); } }, 60000);
     child.stdout.on('data', (d) => {
@@ -115,7 +115,7 @@ function request(method, path, { headers = {}, body = null, chunked = false } = 
   return Buffer.concat([head, chunk(b.subarray(0, half)), chunk(b.subarray(half)), Buffer.from('0\r\n\r\n', 'latin1')]);
 }
 
-const { child, port, stderr } = await start();
+let { child, port, stderr } = await start();
 
 async function probe(method, path, options = {}) {
   const result = await exchange(port, request(method, path, options), options.halfClose === true);
@@ -186,7 +186,21 @@ for (const [name, requests] of scenarios) {
   out.push(`=== ${name}`);
   for (const [method, path, options] of requests) out.push(...await probe(method, path, options));
 }
-console.log(out.join('\n'));
 child.stdin.end();
-const err = stderr().trim();
+const errors = [stderr().trim()];
+
+// RS6: Servlet's answers to XR-RS1 points 5 and 6 (its S7), on a second server started with `--allow`, which turns on
+// ServerOptions.AllowEncodedSlash and ServerOptions.AllowHalfOpen.
+({ child, port, stderr } = await start(['--allow']));
+out.push('=== servlet-options');
+for (const [method, path, options] of [
+  ['GET', '/api/echo/a%2Fb', { note: 'an encoded slash in a path parameter' }],
+  ['GET', '/api/echo/a%2fb%20c', { note: 'in lower case, with a space' }],
+  ['GET', '/api/wait/future/30', { halfClose: true, note: 'the client half-closes, the request waits' }],
+  ['GET', '/api/echo/x', { halfClose: true, note: 'the client half-closes' }],
+]) out.push(...await probe(method, path, options));
+child.stdin.end();
+errors.push(stderr().trim());
+console.log(out.join('\n'));
+const err = errors.filter((e) => e).join('\n');
 if (err) console.error(err);

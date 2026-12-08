@@ -1,0 +1,126 @@
+=== resources
+GET /widgets -> 200 content-type=application/octet-stream | list page=- tags= limit=10
+GET /widgets?page=2&tag=a&tag=b&limit=5 -> 200 content-type=application/octet-stream | list page=2 tags=a,b limit=5
+GET /widgets/7 -> 200 content-type=text/plain;charset=UTF-8 | widget 7
+GET /widgets/abc -> 404
+GET /widgets/1/name -> 200 content-type=text/plain;charset=UTF-8 | one
+GET /widgets/2/name -> 204
+POST /widgets [Content-Type: text/plain] <5 bytes> -> 201 location=widgets/5
+PUT /widgets/3 [Content-Type: text/plain] <5 bytes> -> 204
+DELETE /widgets/1 -> 204
+DELETE /widgets/2 -> 404
+GET /widgets/count -> 404
+GET /widgets/ratio -> 404
+GET /widgets/flag -> 404
+GET /widgets/bytes -> 200 content-type=application/octet-stream | bytes 010203
+GET /widgets/any?kind=int -> 404
+GET /widgets/any?kind=text -> 404
+HEAD /widgets/7 -> 200 content-type=text/plain;charset=UTF-8
+OPTIONS /widgets/7 -> 200 allow=HEAD, DELETE, GET, OPTIONS, PUT content-type=text/plain;charset=UTF-8 | HEAD, DELETE, GET, OPTIONS, PUT
+PATCH /widgets/7 -> 405 allow=HEAD, DELETE, GET, OPTIONS, PUT
+GET /gadgets -> 404
+GET /widgets/7 [Accept: image/png] -> 406
+POST /widgets [Content-Type: application/json] <2 bytes> -> 415
+GET /widgets/7 [Accept: text] -> thrown UnhandledException: IllegalArgumentException: RESTEASY003340: Failure parsing MediaType string: text
+POST /widgets [Content-Type: text] <1 bytes> -> 500 content-type=application/octet-stream | RESTEASY003340: Failure parsing MediaType string: text
+=== negotiation
+GET /widgets/plain -> 404
+GET /widgets/plain [Accept: text/html] -> 200 content-type=text/html;charset=UTF-8 | text
+GET /widgets/plain [Accept: text/*] -> 404
+GET /widgets/plain [Accept: application/*] -> 200 content-type=application/octet-stream | text
+GET /widgets/json [Accept: text/plain;q=0.5, application/json] -> 200 content-type=application/json | {"a":1}
+GET /widgets/json [Accept: text/plain] -> 200 content-type=text/plain;charset=UTF-8 | {"a":1}
+GET /widgets/json [Accept: text/plain, application/json] -> 200 content-type=application/json | {"a":1}
+GET /widgets/count [Accept: application/json] -> 500 content-type=text/plain;charset=UTF-8 | Could not find MessageBodyWriter for response object of type: java.lang.Integer of media type: application/json
+GET /widgets/count [Accept: text/*] -> 404
+=== shadowing
+GET /users -> 200 content-type=application/octet-stream | users
+GET /users/5 -> 200 content-type=application/octet-stream | user 5
+GET /users/5/settings -> 200 content-type=application/octet-stream | settings 5
+GET /users/5/profile -> 404
+=== parameters-converted
+GET /params/path/1/2/123e4567-e89b-12d3-a456-426614174000/a%20b+c -> 200 content-type=application/octet-stream | n=1 l=2 u=123e4567-e89b-12d3-a456-426614174000 s=a b+c
+GET /params/path/1/x/123e4567-e89b-12d3-a456-426614174000/s -> 404
+GET /params/path/1/2/not-a-uuid/s -> 404
+GET /params/encoded/a%20b?q=c%20d+e -> 200 content-type=application/octet-stream | s=a b raw=a%20b q=c d e rawQ=c%20d+e
+GET /params/query?n=4&t=b&t=a&t=b&b=TRUE&c=z&big=1.50&d=given -> 200 content-type=application/octet-stream | n=4 list=b,a,b set=a,b vector=b,a,b d=given b=true c=z big=1.50
+GET /params/query -> 200 content-type=application/octet-stream | n=- list= set= vector= d=x y b=- c=- big=-
+GET /params/query?n=x -> 404
+GET /params/query?b=yes -> 200 content-type=application/octet-stream | n=- list= set= vector= d=x y b=false c=- big=-
+GET /params/query?c=zz -> 200 content-type=application/octet-stream | n=- list= set= vector= d=x y b=- c=- big=-
+GET /params/required -> 200 content-type=application/octet-stream | n=0
+GET /params/required?n=5 -> 200 content-type=application/octet-stream | n=5
+GET /params/header [X-Count: 3] [X-Tag: a] [X-Tag: b] -> 200 content-type=application/octet-stream | count=3 tags=a|b none=-
+GET /params/header [X-Count: three] -> 400
+GET /params/header -> 200 content-type=application/octet-stream | count=0 tags= none=-
+GET /params/cookie [Cookie: session=s1; theme="dark"; $Path=/x; n=2] -> 200 content-type=application/octet-stream | session=s1 theme=dark path=/x n=2 other=-
+GET /params/cookie [Cookie: theme=light] -> 200 content-type=application/octet-stream | session=null theme=light path=- n=- other=-
+GET /params/cookie [Cookie: session=s1; theme=light; n=two] -> 400
+GET /params/matrix/car;color=red;n=1;n=2 -> 200 content-type=application/octet-stream | name=car color=red n=1,2
+GET /params/matrix/car;n=one -> 404
+POST /params/form [Content-Type: application/x-www-form-urlencoded] <25 bytes> -> 200 content-type=application/octet-stream | name=Ada L. n=3 tags=x,y
+POST /params/form [Content-Type: application/x-www-form-urlencoded] <3 bytes> -> 200 content-type=application/octet-stream | name=null n=3 tags=
+POST /params/form [Content-Type: application/x-www-form-urlencoded] <14 bytes> -> 400
+GET /params/described?slug=s1&code=ab&span=1-3&color=Green&size=s -> refused at deployment: RESTEASY003876: Unable to find a constructor that takes a String param or a valueOf() or fromString() method for jakarta.ws.rs.QueryParam("span") with a base type of Span
+GET /params/described?color=Blue -> refused at deployment: RESTEASY003876: Unable to find a constructor that takes a String param or a valueOf() or fromString() method for jakarta.ws.rs.QueryParam("span") with a base type of Span
+GET /params/described?span=13 -> refused at deployment: RESTEASY003876: Unable to find a constructor that takes a String param or a valueOf() or fromString() method for jakarta.ws.rs.QueryParam("span") with a base type of Span
+GET /params/money?price=12.5EUR -> 200 content-type=application/octet-stream | price=Money(1250)
+GET /params/money?price=12 -> 404
+GET /params/money?price=free -> 402 content-type=text/plain;charset=UTF-8 | pay first
+=== parameters-bean
+GET /beans?q=x&sort=a&sort=b [X-Trace: t1] -> 200 content-type=application/octet-stream | q=x page=1 trace=t1 sort=a,b
+GET /beans -> 200 content-type=application/octet-stream | q=- page=1 trace=- sort=
+GET /beans?page=zz -> 404
+=== constructor
+GET /made/5?v=true -> 200 content-type=application/octet-stream | made 5 verbose=true path=/made/5 instances=1
+GET /made/6 -> 200 content-type=application/octet-stream | made 6 verbose=- path=/made/6 instances=2
+GET /made/x -> 404
+=== results
+GET /results/unit -> 204
+GET /results/none -> 204
+GET /results/some -> 200 content-type=text/plain;charset=UTF-8 | here
+GET /results/response -> 202 content-type=application/octet-stream x-kind=response | accepted
+GET /results/typed -> 200 content-type=text/html;charset=UTF-8 | <p/>
+GET /results/now -> 200 content-type=text/plain;charset=UTF-8 | now
+GET /results/later-none -> 204
+GET /results/null -> 204
+HEAD /results/some -> 200 content-type=text/plain;charset=UTF-8
+GET /results/response [Accept: text/html] -> 202 content-type=text/html;charset=UTF-8 x-kind=response | accepted
+GET /results/response [Accept: text/*] -> 406
+=== exceptions
+GET /results/failed -> 403
+GET /results/broken -> 500 content-type=application/octet-stream | broken
+GET /results/not-found -> 404
+GET /results/with-entity -> 409 content-type=text/plain;charset=UTF-8 | conflict!
+GET /results/crash -> 500 content-type=application/octet-stream | crash
+GET /widgets/any?kind=other -> 404
+=== body
+POST /body/text [Content-Type: text/plain;charset=UTF-8] <6 bytes> -> 200 content-type=application/octet-stream | 5 chars: h\u00e9llo
+POST /body/text [Content-Type: text/plain;charset=ISO-8859-1] <5 bytes> -> 200 content-type=application/octet-stream | 5 chars: h\u00e9llo
+POST /body/bytes [Content-Type: application/octet-stream] <3 bytes> -> 200 content-type=application/octet-stream | 3 bytes
+POST /body/text -> 200 content-type=application/octet-stream | 0 chars: 
+=== async-response
+GET /rs3/async/now -> 200 content-type=*/* | resumed by the method itself
+GET /rs3/async/value -> 200 content-type=*/* | a value
+GET /rs3/async/response -> 201 content-type=application/octet-stream | made
+GET /rs3/async/null -> 204
+GET /rs3/async/mapped -> 404
+GET /rs3/async/unmapped -> 500 content-type=application/octet-stream | it broke
+GET /rs3/async/cancelled -> 503 retry-after=5
+GET /rs3/async/timeout -> 503
+GET /rs3/async/handled -> 200 content-type=*/* | the handler answered after the timeout
+GET /rs3/async/extended -> 503
+GET /rs3/async/throws -> 500 content-type=application/octet-stream | thrown before an answer
+=== streams
+GET /rs3/streams/small -> 200 content-type=application/octet-stream | small
+GET /rs3/streams/large -> 200 content-type=application/octet-stream | part 1; part 2; part 3; part 4; part 5; 
+GET /rs3/streams/fails-early -> 200 content-type=application/octet-stream | x
+GET /rs3/streams/fails-late -> 200 content-type=application/octet-stream | part 1; part 2; part 3; 
+GET /rs3/streams/text -> 200 content-type=text/plain;charset=UTF-8 | a text longer than the buffer of the test
+HEAD /rs3/streams/large -> 200 content-type=application/octet-stream
+=== rs6-readers
+POST /rs6/notes [Content-Type: text/x-note] <5 bytes> -> 200 content-type=text/plain;charset=UTF-8 | note hello
+POST /rs6/notes [Content-Type: text/x-note] <7 bytes> -> 409 content-type=text/plain;charset=UTF-8 | mapped: a refused note
+POST /rs6/notes [Content-Type: text/x-note] <13 bytes> -> 422 content-type=text/plain;charset=UTF-8 | not a note
+POST /rs6/notes [Content-Type: text/x-note] <6 bytes> -> 500 content-type=text/plain;charset=UTF-8 | a broken note
+POST /rs6/notes [Content-Type: text/x-note] <2 bytes> -> 500 content-type=text/plain;charset=UTF-8 | the note stopped

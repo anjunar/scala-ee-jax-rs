@@ -63,7 +63,8 @@ object Main:
     "async-writer"           -> asyncWriter,
     "streams"                -> streams,
     "async-deployment"       -> asyncDeployment,
-    "interleaving"           -> interleaving
+    "interleaving"           -> interleaving,
+    "rs6-readers"            -> readers
   )
 
   def conformance(): Unit =
@@ -430,6 +431,13 @@ object Main:
     for p <- Seq("argument", "state", "checked", "arithmetic", "null", "entity", "forbidden", "number/x", "number/3", "later") do send(f, get(s"/rs2/mappers/$p"))
     send(f, get("/rs2/mappers/missing"))
     send(f, get("/rs2/mappers/state", "Accept" -> "application/json"))
+
+  // --- RS6, F-RS5-1: what a reader throws reaches the exception mappers (C117); RESTEasy gets the same requests
+
+  private def readers(): Unit =
+    val f = floor(d[rs6.NoteResource])(_.providers(d[rs6.NoteReader], d[rs6.RefusedMapper]))
+    for text <- Seq("hello", "refused", "unprocessable", "broken", "io") do
+      send(f, MemoryRequest.withBody("POST", "/rs6/notes", text, "Content-Type" -> "text/x-note"))
 
   // --- RS2: 9.4, the providers in the report, and their problems
 

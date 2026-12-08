@@ -1,0 +1,265 @@
+=== resources
+  same     GET /widgets -> 200 content-type=application/octet-stream | list page=- tags= limit=10
+  same     GET /widgets?page=2&tag=a&tag=b&limit=5 -> 200 content-type=application/octet-stream | list page=2 tags=a,b limit=5
+  same     GET /widgets/7 -> 200 content-type=text/plain;charset=UTF-8 | widget 7
+  kept     GET /widgets/abc
+             ours:     404 content-type=text/plain;charset=UTF-8 | the path parameter 'id': 'abc' does not convert to Int
+             RESTEasy: 404 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+  same     GET /widgets/1/name -> 200 content-type=text/plain;charset=UTF-8 | one
+  same     GET /widgets/2/name -> 204 
+  same     POST /widgets [Content-Type: text/plain] <5 bytes> -> 201 location=widgets/5
+  same     PUT /widgets/3 [Content-Type: text/plain] <5 bytes> -> 204 
+  same     DELETE /widgets/1 -> 204 
+  same     DELETE /widgets/2 -> 404 
+  kept     GET /widgets/count
+             ours:     200 content-type=text/plain;charset=UTF-8 | 3
+             RESTEasy: 404 
+             why:      DR-5 matching by the literal characters first (6, RS0's R4): /widgets/count matches the method of the path count before the template {id}; RESTEasy lets every matching template of the class compete and sorts by the produced type before the template (R4), so {id} with its @Produces("text/plain") wins and answers 404 when the value does not convert
+  kept     GET /widgets/ratio
+             ours:     200 content-type=text/plain;charset=UTF-8 | 0.5
+             RESTEasy: 404 
+             why:      DR-5 matching by the literal characters first (6, RS0's R4): /widgets/count matches the method of the path count before the template {id}; RESTEasy lets every matching template of the class compete and sorts by the produced type before the template (R4), so {id} with its @Produces("text/plain") wins and answers 404 when the value does not convert
+  kept     GET /widgets/flag
+             ours:     200 content-type=text/plain;charset=UTF-8 | true
+             RESTEasy: 404 
+             why:      DR-5 matching by the literal characters first (6, RS0's R4): /widgets/count matches the method of the path count before the template {id}; RESTEasy lets every matching template of the class compete and sorts by the produced type before the template (R4), so {id} with its @Produces("text/plain") wins and answers 404 when the value does not convert
+  same     GET /widgets/bytes -> 200 content-type=application/octet-stream | bytes 010203
+  kept     GET /widgets/any?kind=int
+             ours:     200 content-type=text/plain;charset=UTF-8 | 7
+             RESTEasy: 404 
+             why:      DR-5 matching by the literal characters first (6, RS0's R4): /widgets/count matches the method of the path count before the template {id}; RESTEasy lets every matching template of the class compete and sorts by the produced type before the template (R4), so {id} with its @Produces("text/plain") wins and answers 404 when the value does not convert
+  kept     GET /widgets/any?kind=text
+             ours:     200 content-type=application/octet-stream | seven
+             RESTEasy: 404 
+             why:      DR-5 matching by the literal characters first (6, RS0's R4): /widgets/count matches the method of the path count before the template {id}; RESTEasy lets every matching template of the class compete and sorts by the produced type before the template (R4), so {id} with its @Produces("text/plain") wins and answers 404 when the value does not convert
+  same     HEAD /widgets/7 -> 200 content-type=text/plain;charset=UTF-8
+  kept     OPTIONS /widgets/7
+             ours:     200 allow=DELETE, GET, HEAD, OPTIONS, PUT
+             RESTEasy: 200 allow=DELETE, GET, HEAD, OPTIONS, PUT content-type=text/plain;charset=UTF-8 | HEAD, DELETE, GET, OPTIONS, PUT
+             why:      DR-26 OPTIONS answers with Allow and no body (RFC 9110 9.3.7); RESTEasy writes the methods as a text/plain body too (R4)
+  same     PATCH /widgets/7 -> 405 allow=DELETE, GET, HEAD, OPTIONS, PUT
+  same     GET /gadgets -> 404 
+  same     GET /widgets/7 [Accept: image/png] -> 406 
+  same     POST /widgets [Content-Type: application/json] <2 bytes> -> 415 
+  kept     GET /widgets/7 [Accept: text]
+             ours:     400 content-type=text/plain;charset=UTF-8 | the Accept 'text' is not a list of media types
+             RESTEasy: thrown UnhandledException: IllegalArgumentException: RESTEASY003340: Failure parsing MediaType string: text 
+             why:      DR-20 a header that does not parse is the client's error: 400 with a message for an Accept or a Content-Type that is no media type (RFC 9110 12.5.1, 8.3); RESTEasy fails with 500 or throws to the container
+  kept     POST /widgets [Content-Type: text] <1 bytes>
+             ours:     400 content-type=text/plain;charset=UTF-8 | the Content-Type 'text' is not a media type
+             RESTEasy: 500 content-type=application/octet-stream | RESTEASY003340: Failure parsing MediaType string: text
+             why:      DR-20 a header that does not parse is the client's error: 400 with a message for an Accept or a Content-Type that is no media type (RFC 9110 12.5.1, 8.3); RESTEasy fails with 500 or throws to the container
+=== negotiation
+  kept     GET /widgets/plain
+             ours:     200 content-type=application/octet-stream | text
+             RESTEasy: 404 
+             why:      DR-5 matching by the literal characters first (6, RS0's R4): /widgets/count matches the method of the path count before the template {id}; RESTEasy lets every matching template of the class compete and sorts by the produced type before the template (R4), so {id} with its @Produces("text/plain") wins and answers 404 when the value does not convert
+  same     GET /widgets/plain [Accept: text/html] -> 200 content-type=text/html;charset=UTF-8 | text
+  kept     GET /widgets/plain [Accept: text/*]
+             ours:     406 
+             RESTEasy: 404 
+             why:      DR-5 matching by the literal characters first (6, RS0's R4): /widgets/count matches the method of the path count before the template {id}; RESTEasy lets every matching template of the class compete and sorts by the produced type before the template (R4), so {id} with its @Produces("text/plain") wins and answers 404 when the value does not convert
+  same     GET /widgets/plain [Accept: application/*] -> 200 content-type=application/octet-stream | text
+  same     GET /widgets/json [Accept: text/plain;q=0.5, application/json] -> 200 content-type=application/json | {"a":1}
+  same     GET /widgets/json [Accept: text/plain] -> 200 content-type=text/plain;charset=UTF-8 | {"a":1}
+  kept     GET /widgets/json [Accept: text/plain, application/json]
+             ours:     200 content-type=text/plain;charset=UTF-8 | {"a":1}
+             RESTEasy: 200 content-type=application/json | {"a":1}
+             why:      DR-9 ties in negotiation: where two acceptable types have the same q and qs, the client's order decides, then the server's (D9, as in experiment 5); RESTEasy takes the order of @Produces
+  kept     GET /widgets/count [Accept: application/json]
+             ours:     406 
+             RESTEasy: 500 content-type=text/plain;charset=UTF-8 | Could not find MessageBodyWriter for response object of type: java.lang.Integer of media type: application/json
+             why:      DR-14 3.8 with the writers (F-RS2-2, as in RS2's corpus): no writer writes an Int as application/json, so the type is not chosen and the answer is 406; RESTEasy chooses it and fails with 500
+  kept     GET /widgets/count [Accept: text/*]
+             ours:     200 content-type=text/plain;charset=UTF-8 | 3
+             RESTEasy: 404 
+             why:      DR-5 matching by the literal characters first (6, RS0's R4): /widgets/count matches the method of the path count before the template {id}; RESTEasy lets every matching template of the class compete and sorts by the produced type before the template (R4), so {id} with its @Produces("text/plain") wins and answers 404 when the value does not convert
+=== shadowing
+  same     GET /users -> 200 content-type=application/octet-stream | users
+  same     GET /users/5 -> 200 content-type=application/octet-stream | user 5
+  same     GET /users/5/settings -> 200 content-type=application/octet-stream | settings 5
+  same     GET /users/5/profile -> 404 
+=== parameters-converted
+  same     GET /params/path/1/2/123e4567-e89b-12d3-a456-426614174000/a%20b+c -> 200 content-type=application/octet-stream | n=1 l=2 u=123e4567-e89b-12d3-a456-426614174000 s=a b+c
+  kept     GET /params/path/1/x/123e4567-e89b-12d3-a456-426614174000/s
+             ours:     404 content-type=text/plain;charset=UTF-8 | the path parameter 'l': 'x' does not convert to Long
+             RESTEasy: 404 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+  kept     GET /params/path/1/2/not-a-uuid/s
+             ours:     404 content-type=text/plain;charset=UTF-8 | the path parameter 'u': 'not-a-uuid' does not convert to UUID
+             RESTEasy: 404 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+  same     GET /params/encoded/a%20b?q=c%20d+e -> 200 content-type=application/octet-stream | s=a b raw=a%20b q=c d e rawQ=c%20d+e
+  same     GET /params/query?n=4&t=b&t=a&t=b&b=TRUE&c=z&big=1.50&d=given -> 200 content-type=application/octet-stream | n=4 list=b,a,b set=a,b vector=b,a,b d=given b=true c=z big=1.50
+  same     GET /params/query -> 200 content-type=application/octet-stream | n=- list= set= vector= d=x y b=- c=- big=-
+  kept     GET /params/query?n=x
+             ours:     404 content-type=text/plain;charset=UTF-8 | the query parameter 'n': 'x' does not convert to Int
+             RESTEasy: 404 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+  kept     GET /params/query?b=yes
+             ours:     404 content-type=text/plain;charset=UTF-8 | the query parameter 'b': 'yes' does not convert to Boolean
+             RESTEasy: 200 content-type=application/octet-stream | n=- list= set= vector= d=x y b=false c=- big=-
+             why:      DR-11 a value converts or is the client's error: a Boolean is true or false in any case, a Char one character (7.2); RESTEasy takes Boolean.valueOf, which makes "yes" false, and passes null for a Character it cannot convert
+  kept     GET /params/query?c=zz
+             ours:     404 content-type=text/plain;charset=UTF-8 | the query parameter 'c': 'zz' does not convert to Char
+             RESTEasy: 200 content-type=application/octet-stream | n=- list= set= vector= d=x y b=- c=- big=-
+             why:      DR-11 a value converts or is the client's error: a Boolean is true or false in any case, a Char one character (7.2); RESTEasy takes Boolean.valueOf, which makes "yes" false, and passes null for a Character it cannot convert
+  kept     GET /params/required
+             ours:     400 content-type=text/plain;charset=UTF-8 | the query parameter 'n' is required, and the request has none
+             RESTEasy: 200 content-type=application/octet-stream | n=0
+             why:      DR-10 required parameters (ADR-RS11): a parameter of a type that is not an Option, a collection or a default value must be in the request, or the answer is 400 with a message; RESTEasy passes 0 or null to the method
+  same     GET /params/required?n=5 -> 200 content-type=application/octet-stream | n=5
+  same     GET /params/header [X-Count: 3] [X-Tag: a] [X-Tag: b] -> 200 content-type=application/octet-stream | count=3 tags=a|b none=-
+  kept     GET /params/header [X-Count: three]
+             ours:     400 content-type=text/plain;charset=UTF-8 | the header 'X-Count': 'three' does not convert to Int
+             RESTEasy: 400 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+  kept     GET /params/header
+             ours:     400 content-type=text/plain;charset=UTF-8 | the header 'X-Count' is required, and the request has none
+             RESTEasy: 200 content-type=application/octet-stream | count=0 tags= none=-
+             why:      DR-10 required parameters (ADR-RS11): a parameter of a type that is not an Option, a collection or a default value must be in the request, or the answer is 400 with a message; RESTEasy passes 0 or null to the method
+  same     GET /params/cookie [Cookie: session=s1; theme="dark"; $Path=/x; n=2] -> 200 content-type=application/octet-stream | session=s1 theme=dark path=/x n=2 other=-
+  kept     GET /params/cookie [Cookie: theme=light]
+             ours:     400 content-type=text/plain;charset=UTF-8 | the cookie 'session' is required, and the request has none
+             RESTEasy: 200 content-type=application/octet-stream | session=null theme=light path=- n=- other=-
+             why:      DR-10 required parameters (ADR-RS11): a parameter of a type that is not an Option, a collection or a default value must be in the request, or the answer is 400 with a message; RESTEasy passes 0 or null to the method
+  kept     GET /params/cookie [Cookie: session=s1; theme=light; n=two]
+             ours:     400 content-type=text/plain;charset=UTF-8 | the cookie 'n': 'two' does not convert to Int
+             RESTEasy: 400 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+  same     GET /params/matrix/car;color=red;n=1;n=2 -> 200 content-type=application/octet-stream | name=car color=red n=1,2
+  kept     GET /params/matrix/car;n=one
+             ours:     404 content-type=text/plain;charset=UTF-8 | the matrix parameter 'n': 'one' does not convert to Int
+             RESTEasy: 404 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+  same     POST /params/form [Content-Type: application/x-www-form-urlencoded] <25 bytes> -> 200 content-type=application/octet-stream | name=Ada L. n=3 tags=x,y
+  kept     POST /params/form [Content-Type: application/x-www-form-urlencoded] <3 bytes>
+             ours:     400 content-type=text/plain;charset=UTF-8 | the form parameter 'name' is required, and the request has none
+             RESTEasy: 200 content-type=application/octet-stream | name=null n=3 tags=
+             why:      DR-10 required parameters (ADR-RS11): a parameter of a type that is not an Option, a collection or a default value must be in the request, or the answer is 400 with a message; RESTEasy passes 0 or null to the method
+  kept     POST /params/form [Content-Type: application/x-www-form-urlencoded] <14 bytes>
+             ours:     400 content-type=text/plain;charset=UTF-8 | the form parameter 'n': 'three' does not convert to Int
+             RESTEasy: 400 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+  kept     GET /params/described?slug=s1&code=ab&span=1-3&color=Green&size=s
+             ours:     200 content-type=application/octet-stream | slug=Slug(s1) code=Code(AB) span=Span(1..3) color=Green size=Small
+             RESTEasy: refused at deployment: RESTEASY003876: Unable to find a constructor that takes a String param or a valueOf() or fromString() method for jakarta.ws.rs.QueryParam("span") with a base type of Span 
+             why:      DR-4 the parse of a companion (C19, rule 3) is this project's addition to valueOf, fromString and a constructor of one String; RESTEasy refuses the class at deployment, so no request reaches it
+  kept     GET /params/described?color=Blue
+             ours:     404 content-type=text/plain;charset=UTF-8 | the query parameter 'color': 'Blue' does not convert to Color
+             RESTEasy: refused at deployment: RESTEASY003876: Unable to find a constructor that takes a String param or a valueOf() or fromString() method for jakarta.ws.rs.QueryParam("span") with a base type of Span 
+             why:      DR-4 the parse of a companion (C19, rule 3) is this project's addition to valueOf, fromString and a constructor of one String; RESTEasy refuses the class at deployment, so no request reaches it
+  kept     GET /params/described?span=13
+             ours:     404 content-type=text/plain;charset=UTF-8 | the query parameter 'span': '13' does not convert to Span
+             RESTEasy: refused at deployment: RESTEASY003876: Unable to find a constructor that takes a String param or a valueOf() or fromString() method for jakarta.ws.rs.QueryParam("span") with a base type of Span 
+             why:      DR-4 the parse of a companion (C19, rule 3) is this project's addition to valueOf, fromString and a constructor of one String; RESTEasy refuses the class at deployment, so no request reaches it
+  same     GET /params/money?price=12.5EUR -> 200 content-type=application/octet-stream | price=Money(1250)
+  kept     GET /params/money?price=12
+             ours:     404 content-type=text/plain;charset=UTF-8 | the query parameter 'price': '12' does not convert to Money (MoneyConverters)
+             RESTEasy: 404 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+  same     GET /params/money?price=free -> 402 content-type=text/plain;charset=UTF-8 | pay first
+=== parameters-bean
+  same     GET /beans?q=x&sort=a&sort=b [X-Trace: t1] -> 200 content-type=application/octet-stream | q=x page=1 trace=t1 sort=a,b
+  same     GET /beans -> 200 content-type=application/octet-stream | q=- page=1 trace=- sort=
+  kept     GET /beans?page=zz
+             ours:     404 content-type=text/plain;charset=UTF-8 | the query parameter 'page': 'zz' does not convert to Int
+             RESTEasy: 404 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+=== constructor
+  kept     GET /made/5?v=true
+             ours:     200 content-type=application/octet-stream | made 5 verbose=true path=made/5 instances=1
+             RESTEasy: 200 content-type=application/octet-stream | made 5 verbose=true path=/made/5 instances=1
+             why:      DR-13 UriInfo.path is relative to the base URI without a leading slash, as its documentation says and Jersey does; RESTEasy starts it with a slash
+  kept     GET /made/6
+             ours:     200 content-type=application/octet-stream | made 6 verbose=- path=made/6 instances=2
+             RESTEasy: 200 content-type=application/octet-stream | made 6 verbose=- path=/made/6 instances=2
+             why:      DR-13 UriInfo.path is relative to the base URI without a leading slash, as its documentation says and Jersey does; RESTEasy starts it with a slash
+  kept     GET /made/x
+             ours:     404 content-type=text/plain;charset=UTF-8 | the path parameter 'id': 'x' does not convert to Int
+             RESTEasy: 404 
+             why:      DR-12 the runtime names what failed: a parameter that does not convert gets the status RESTEasy gives too (404 for a path, query or matrix parameter, 400 for a header, a cookie or a form field, Spec 3.2), with a plain-text message that names the parameter, the value and the type; RESTEasy answers bare and logs
+=== results
+  same     GET /results/unit -> 204 
+  same     GET /results/none -> 204 
+  same     GET /results/some -> 200 content-type=text/plain;charset=UTF-8 | here
+  same     GET /results/response -> 202 content-type=application/octet-stream x-kind=response | accepted
+  same     GET /results/typed -> 200 content-type=text/html;charset=UTF-8 | <p/>
+  same     GET /results/now -> 200 content-type=text/plain;charset=UTF-8 | now
+  same     GET /results/later-none -> 204 
+  same     GET /results/null -> 204 
+  same     HEAD /results/some -> 200 content-type=text/plain;charset=UTF-8
+  same     GET /results/response [Accept: text/html] -> 202 content-type=text/html;charset=UTF-8 x-kind=response | accepted
+  same     GET /results/response [Accept: text/*] -> 406 
+=== exceptions
+  same     GET /results/failed -> 403 
+  kept     GET /results/broken
+             ours:     500 
+             RESTEasy: 500 content-type=application/octet-stream | broken
+             why:      DR-18 7.6, as in RS2's corpus: an unmapped exception is reported and answered 500 without an entity (Spec 3.3.4); RESTEasy 7.0.5 writes its message as the entity, which may say more than an answer should (R7)
+  same     GET /results/not-found -> 404 
+  same     GET /results/with-entity -> 409 content-type=text/plain;charset=UTF-8 | conflict!
+  kept     GET /results/crash
+             ours:     500 
+             RESTEasy: 500 content-type=application/octet-stream | crash
+             why:      DR-18 7.6, as in RS2's corpus: an unmapped exception is reported and answered 500 without an entity (Spec 3.3.4); RESTEasy 7.0.5 writes its message as the entity, which may say more than an answer should (R7)
+  kept     GET /widgets/any?kind=other
+             ours:     500 
+             RESTEasy: 404 
+             why:      DR-5 matching by the literal characters first (6, RS0's R4): /widgets/count matches the method of the path count before the template {id}; RESTEasy lets every matching template of the class compete and sorts by the produced type before the template (R4), so {id} with its @Produces("text/plain") wins and answers 404 when the value does not convert
+=== body
+  same     POST /body/text [Content-Type: text/plain;charset=UTF-8] <6 bytes> -> 200 content-type=application/octet-stream | 5 chars: h\u00e9llo
+  same     POST /body/text [Content-Type: text/plain;charset=ISO-8859-1] <5 bytes> -> 200 content-type=application/octet-stream | 5 chars: h\u00e9llo
+  same     POST /body/bytes [Content-Type: application/octet-stream] <3 bytes> -> 200 content-type=application/octet-stream | 3 bytes
+  same     POST /body/text -> 200 content-type=application/octet-stream | 0 chars: 
+=== async-response
+  kept     GET /rs3/async/now
+             ours:     200 content-type=application/octet-stream | resumed by the method itself
+             RESTEasy: 200 content-type=*/* | resumed by the method itself
+             why:      DR-16 a value resumed without a type is written as application/octet-stream (3.8 turns */* into it); RESTEasy sends the wildcard */* as the Content-Type, which is no media type (RFC 9110 8.3)
+  kept     GET /rs3/async/value
+             ours:     200 content-type=application/octet-stream | a value
+             RESTEasy: 200 content-type=*/* | a value
+             why:      DR-16 a value resumed without a type is written as application/octet-stream (3.8 turns */* into it); RESTEasy sends the wildcard */* as the Content-Type, which is no media type (RFC 9110 8.3)
+  same     GET /rs3/async/response -> 201 content-type=application/octet-stream | made
+  same     GET /rs3/async/null -> 204 
+  same     GET /rs3/async/mapped -> 404 
+  kept     GET /rs3/async/unmapped
+             ours:     500 
+             RESTEasy: 500 content-type=application/octet-stream | it broke
+             why:      DR-18 7.6, as in RS2's corpus: an unmapped exception is reported and answered 500 without an entity (Spec 3.3.4); RESTEasy 7.0.5 writes its message as the entity, which may say more than an answer should (R7)
+  same     GET /rs3/async/cancelled -> 503 retry-after=5
+  same     GET /rs3/async/timeout -> 503 
+  kept     GET /rs3/async/handled
+             ours:     200 content-type=application/octet-stream | the handler answered after the timeout
+             RESTEasy: 200 content-type=*/* | the handler answered after the timeout
+             why:      DR-16 a value resumed without a type is written as application/octet-stream (3.8 turns */* into it); RESTEasy sends the wildcard */* as the Content-Type, which is no media type (RFC 9110 8.3)
+  same     GET /rs3/async/extended -> 503 
+  kept     GET /rs3/async/throws
+             ours:     500 
+             RESTEasy: 500 content-type=application/octet-stream | thrown before an answer
+             why:      DR-18 7.6, as in RS2's corpus: an unmapped exception is reported and answered 500 without an entity (Spec 3.3.4); RESTEasy 7.0.5 writes its message as the entity, which may say more than an answer should (R7)
+=== streams
+  same     GET /rs3/streams/small -> 200 content-type=application/octet-stream | small
+  same     GET /rs3/streams/large -> 200 content-type=application/octet-stream | part 1; part 2; part 3; part 4; part 5; 
+  kept     GET /rs3/streams/fails-early
+             ours:     500 
+             RESTEasy: 200 content-type=application/octet-stream | x
+             why:      DR-27 the mock's trait, not RESTEasy's on a server: a stream that fails before anything is committed is answered 500 (8.5, the response buffer); the mock's response has no buffer and commits at its first byte, so its 200 with the byte written is what no container sends
+  same     GET /rs3/streams/fails-late -> 200 content-type=application/octet-stream | part 1; part 2; part 3; 
+  same     GET /rs3/streams/text -> 200 content-type=text/plain;charset=UTF-8 | a text longer than the buffer of the test
+  same     HEAD /rs3/streams/large -> 200 content-type=application/octet-stream
+=== rs6-readers
+  same     POST /rs6/notes [Content-Type: text/x-note] <5 bytes> -> 200 content-type=text/plain;charset=UTF-8 | note hello
+  same     POST /rs6/notes [Content-Type: text/x-note] <7 bytes> -> 409 content-type=text/plain;charset=UTF-8 | mapped: a refused note
+  same     POST /rs6/notes [Content-Type: text/x-note] <13 bytes> -> 422 content-type=text/plain;charset=UTF-8 | not a note
+  kept     POST /rs6/notes [Content-Type: text/x-note] <6 bytes>
+             ours:     400 content-type=text/plain;charset=UTF-8 | the entity does not read as Note
+             RESTEasy: 500 content-type=text/plain;charset=UTF-8 | a broken note
+             why:      DR-17 7.3, as in RS2's corpus: what a reader throws goes to the exception mapper for it first (F-RS5-1, C117; equal to RESTEasy above), a WebApplicationException is answered as it is, and anything else, an IOException included, is a body that does not read: 400 with a message that names the type, not the exception's text; RESTEasy answers 500 with the exception's message
+  kept     POST /rs6/notes [Content-Type: text/x-note] <2 bytes>
+             ours:     400 content-type=text/plain;charset=UTF-8 | the entity does not read as Note
+             RESTEasy: 500 content-type=text/plain;charset=UTF-8 | the note stopped
+             why:      DR-17 7.3, as in RS2's corpus: what a reader throws goes to the exception mapper for it first (F-RS5-1, C117; equal to RESTEasy above), a WebApplicationException is answered as it is, and anything else, an IOException included, is a body that does not read: 400 with a message that names the type, not the exception's text; RESTEasy answers 500 with the exception's message
+68 same, 46 kept differences, 0 unexplained

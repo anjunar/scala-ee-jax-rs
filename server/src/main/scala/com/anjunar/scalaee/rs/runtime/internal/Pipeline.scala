@@ -320,7 +320,16 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
   var method: String           = exchange.method
   var rawPath: String          = exchange.rawPath
   var rawQuery: Option[String] = exchange.rawQuery
-  var baseUri: URI             = exchange.baseUri
+
+  // RS6 (B-RS7's profile): asked for only by UriInfo, links, a relative location and a pre-matching filter, so not
+  // parsed for a request that needs none of them.
+  private var base: URI | Null = null
+
+  def baseUri: URI =
+    if base == null then base = exchange.baseUri
+    base.nn
+
+  def baseUri_=(uri: URI): Unit = base = uri
 
   /** `Vary` from `Request.selectVariant`, given to the response (7.7). */
   var vary: String | Null = null

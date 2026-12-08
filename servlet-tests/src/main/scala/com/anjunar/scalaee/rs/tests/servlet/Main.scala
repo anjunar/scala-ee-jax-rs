@@ -3,7 +3,7 @@ package com.anjunar.scalaee.rs.tests.servlet
 import scala.concurrent.ExecutionContext
 import scala.util.{Failure, Success}
 
-import com.anjunar.scalaee.http.{HandlerWrapper, HttpHandler, HttpServerExchange}
+import com.anjunar.scalaee.http.{HandlerWrapper, HttpHandler, HttpServer, HttpServerExchange, ServerOptions}
 import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection, TypeToken}
 import com.anjunar.scalaee.rs.common.Blocking
 import com.anjunar.scalaee.rs.runtime.RestApplication
@@ -40,7 +40,12 @@ object Main:
         exchange.requestHeaders.get("X-User").foreach(u =>
           exchange.putAttachment(Authentication.Key, Authentication(u, "X-USER", if u == "alice" then Set("admin") else Set.empty)))
         next.handleRequest(exchange)
-    val configuration = SeBootstrap.Configuration(servlet = options, deployment = _.addInitialHandlerChainWrapper(mechanism))
+    // `--allow`: Servlet's answers to XR-RS1 points 5 and 6 (its S7), an encoded slash let through and a half-closed
+    // client answered.
+    val allow = Host.arguments(args).contains("--allow")
+    val server: HttpServer.Builder => HttpServer.Builder =
+      if allow then _.setOption(ServerOptions.AllowEncodedSlash, true).setOption(ServerOptions.AllowHalfOpen, true) else identity
+    val configuration = SeBootstrap.Configuration(servlet = options, server = server, deployment = _.addInitialHandlerChainWrapper(mechanism))
     SeBootstrap.start(deployment.application.get, configuration).onComplete {
       case Success(instance) =>
         println(s"READY ${instance.port}")

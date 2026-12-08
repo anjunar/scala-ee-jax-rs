@@ -90,6 +90,18 @@ object Timers:
   * with `RestServlet.info` or `RestServlet.initializer`; nothing is discovered (C21).
   */
 final class RestServlet(val application: RestApplication, val options: RestServletOptions = RestServletOptions.default) extends HttpServlet:
+  // The base URI of the last request, by its text: parsed once per host and prefix, not once per request (RS6, B-RS7's
+  // profile). Immutable, published whole.
+  @volatile private var lastBase: (String, URI) | Null = null
+
+  private[servlet] def baseUri(text: String): URI =
+    val last = lastBase
+    if last != null && last.nn._1 == text then last.nn._2
+    else
+      val uri = URI.create(text)
+      lastBase = (text, uri)
+      uri
+
   override protected def service(request: HttpServletRequest, response: HttpServletResponse): Unit =
     val path = RestServlet.relative(request)
     if path == null then
@@ -185,7 +197,7 @@ private[servlet] final class ServletExchange(
   lazy val baseUri: URI =
     val url  = request.requestURL
     val root = url.substring(0, url.length - request.requestURI.length)
-    URI.create(root + RestServlet.prefix(request) + "/")
+    servlet.baseUri(root + RestServlet.prefix(request) + "/")
 
   /** Built once and only when asked, names in lower case (C70). */
   lazy val headers: Map[String, Seq[String]] =

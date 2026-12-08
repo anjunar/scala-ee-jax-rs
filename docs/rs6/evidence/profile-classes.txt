@@ -1,0 +1,46 @@
+# µs of CPU per request: 43.8 and 29.2
+   1.43    4.23    2.80  O
+   1.00   14.40   13.40  native writev
+   0.81    0.83    0.02  sci_List
+   0.71    0.71    0.00  Lcom_anjunar_scalaee_rs_runtime_internal_Call
+   0.66    0.88    0.21  T
+   0.55    0.55    0.00  node encoding
+   0.47    0.47    0.01  sci_Vector
+   0.46    0.46    0.00  Lcom_anjunar_scalaee_rs_common_TextPlatform$
+   0.40    0.40    0.00  Lcom_anjunar_scalaee_rs_runtime_internal_MethodPlan
+   0.39    0.39    0.00  Lcom_anjunar_scalaee_rs_runtime_internal_Tree
+   0.35    0.65    0.30  (garbage collector)
+   0.34    0.49    0.15  (top level)
+   0.30    1.70    1.40  (program)
+   0.29    0.29    0.00  Lcom_anjunar_scalaee_rs_runtime_internal_Step3$
+   0.27    0.27    0.00  Lcom_anjunar_scalaee_rs_runtime_internal_Template$
+   0.24    0.24    0.00  sci_MapBuilderImpl
+   0.22    0.22    0.00  sci_List$
+   0.19    0.19    0.00  ju_UUID$
+   0.19    0.20    0.01  sr_AbstractFunction1_$$Lambda$7afc3dd0acc1681fb022ef921c83979087aaa919
+   0.19    0.83    0.65  node _http_server
+   0.18    0.18    0.00  Lcom_anjunar_scalaee_rs_runtime_internal_Template
+   0.17    0.17    0.00  jl_Integer$
+   0.16    0.16    0.00  native encodeUtf8String
+   0.16    0.16    0.00  sci_VectorMap
+   0.16    0.31    0.15  scm_ArrayBuffer
+   0.15    0.24    0.09  scm_HashMap
+   0.15    0.15    0.00  sci_VectorBuilder
+   0.13    0.17    0.04  sci_Nil$
+   0.13    0.19    0.06  sjsr_WrappedVarArgs
+   0.12    0.37    0.26  node readable
+   0.12    0.12    0.00  sc_Iterator$$anon$9
+   0.12    0.27    0.15  node timers
+   0.12    0.12    0.01  ju_Arrays$
+   0.12    0.12    0.00  Lcom_anjunar_scalaee_rs_servlet_ServletExchange
+   0.12    0.12    0.00  Lcom_anjunar_scalaee_rs_core_MultivaluedMap
+   0.11    0.19    0.08  scm_ArrayBuffer$
+   0.11    0.20    0.09  sr_Statics$
+   0.11    0.11    0.00  sci_Vector$
+   0.10    0.41    0.31  node _http_common
+   0.10    0.34    0.24  Lcom_anjunar_scalaee_http_HttpServerExchange
+   0.09    0.09    0.00  Lcom_anjunar_scalaee_rs_runtime_internal_PathText$
+   0.09    0.09    0.00  Lcom_anjunar_scalaee_rs_servlet_RestServlet$
+   0.08    0.08    0.00  Lcom_anjunar_scalaee_rs_core_MediaType
+   0.07    0.11    0.04  jl_Character$
+   0.07    0.14    0.07  s_None$

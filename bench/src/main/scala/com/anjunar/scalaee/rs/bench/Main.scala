@@ -60,7 +60,7 @@ object Main:
       val app = RestApplication.builder
         .resources(d[Posts])
         .providers(d[NoSniff])
-        .register(new JsonMapperFeature(JsonMapper.permitAll))
+        .register(JsonMapperFeature(JsonMapper.permitAll))
         .path("api")
         .build()
       info.addServlet(RestServlet.info(app, RestServletOptions.default.withMaxBodySize(64 * 1024)))

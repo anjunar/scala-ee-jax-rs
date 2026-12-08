@@ -1,0 +1,2 @@
+B-RS7 throughput: 0,467 of the bare servlet on Node.js (proposal: at least 0.8): MISSED
+errors: none
