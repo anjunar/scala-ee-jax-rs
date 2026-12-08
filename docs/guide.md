@@ -274,7 +274,10 @@ server raised. A client mapper built with `Inclusion.NonNull` or `NonEmpty` does
 keeps its stored one.
 
 Two rules for the client. Save an object with the view it was read with, or a narrower one: a wider view writes what
-the client never received, its defaults, and the server takes them as changes, which no input rule refuses. And a
+the client never received, its defaults, and the server takes them as changes, which no input rule refuses. The
+feature keeps this rule for you: it remembers the view each object it read was read under, and a call that sends one
+under a view that selects more fails before anything is sent, with a `ProcessingException` that names both views. An
+object the client made itself has no such view and goes as it is. And a
 client's mapper declares no version (`Builder.version`; with the ORM, `OrmJson.configureClient(builder)`):
 a declared version is never read from a document, so the client would keep its own and every save would be stale.
 

@@ -108,8 +108,8 @@ Found by the audit thread's lab after the design (runs 11 and a client with the 
 * **A wider view than the read's.** An object read with a narrower view and saved whole with a wider one sends the
   client's defaults for what it never received, and the server writes them (`email` to `""`, `note` to `null` in the
   run); strict rules do not refuse it, both being writable. The rule: save with the view an object was read with, or
-  a narrower one. Whether the client should refuse the other case, by remembering per object the view it was read
-  with, is the owner's question (F-ER-1).
+  a narrower one. The owner decided on 2026-12-08 that the client refuses the other case: it remembers per object
+  the view it was read with and fails the call before it is sent (F-ER-1, built in C163).
 * **A client's mapper with a declared version** never takes the server's version from an answer, a declared version
   being never written from a document, so every save is stale. A client's mapper declares none; with the ORM it is
   built with `OrmJson.configureClient(builder)` (F-ER-2).

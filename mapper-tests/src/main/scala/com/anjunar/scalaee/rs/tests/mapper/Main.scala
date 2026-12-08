@@ -107,7 +107,8 @@ object Main:
       "rs5-links"      -> (() => links()),
       "rs5-large"      -> (() => large()),
       "one-contract"   -> (() => oneContract()),
-      "access-turn"    -> (() => accessTurn())
+      "access-turn"    -> (() => accessTurn()),
+      "read-view"      -> (() => readView())
     ).foreach { (name, body) =>
       println(s"=== $name")
       Store.reset()
@@ -337,6 +338,32 @@ object Main:
     access.mode = "fails"
     call(waiting, "GET", "/api/one/posts/1")
     reported(waiting)
+    line("  stored")(post(Store.posts("2")))
+
+  /** A client's save under a wider view than its read's (since 1.1, F-ER-1, the owner's decision of 2026-12-08): each
+    * object the client reads keeps its view, and a body under a view that selects more is refused before it is sent;
+    * what the read carried, the answer of a save, and an object the client made itself are sent.
+    */
+  private def readView(): Unit =
+    val s      = RestTestKit.deploy(application(descriptor[PostResource]))
+    val client = s.clientBuilder.register(JsonMapperFeature(mapper)).build()
+    val posts  = client.target(s.baseUri.toString).calls[PostContract]
+    def done[T](f: Future[T]): T = client.engine.await(f)
+    val row = done(posts(_.list(None, new Paging(2, 1)))).head
+    line("list(page 2 of 1), a row under PostSummary")(post(row))
+    line("save(the row), sent under FullPost")(post(done(posts(_.save(row, row)))))
+    val later = done(posts(_.later(Store.posts("2"))))
+    line("later(post 2), under PostSummary")(post(later))
+    line("save(it), sent under FullPost")(post(done(posts(_.save(later, later)))))
+    line("  stored")(post(Store.posts("2")))
+    val whole = done(posts(_.read(Store.posts("2"))))
+    whole.title = "Read whole"
+    val saved = done(posts(_.save(whole, whole)))
+    line("save(post 2 read under FullPost)")(post(saved))
+    saved.title = "The answer"
+    line("save(the answer, read under FullPost)")(post(done(posts(_.save(saved, saved)))))
+    val made = new BlogPost("2", "Made here", "second", "Made", Vector("scala"), None, Store.posts("2").version)
+    line("save(an object the client made)")(post(done(posts(_.save(made, made)))))
     line("  stored")(post(Store.posts("2")))
 
   /** A resource method called outside HTTP (10.7 [E]): by position, with stage 6, without filters or mappers. */

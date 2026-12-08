@@ -54,6 +54,10 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
   would have served: a parameter no converter makes or no binder takes, an entity no reader reads, a result no writer
   writes, where the provider is of that kind and, for a reader or a writer, of a type that fits (F-C2-2). They are in
   `skippedInValidation`; the deployment at the start reports them if they are real.
+* With the mapper's feature a client refuses a save under a wider view than an object's read (F-ER-1, the owner's
+  decision of 2026-12-08): it remembers the view each object it read was read under, an answer or an element of one,
+  and fails a call whose body, or an element of it, goes under a view that selects more (the mapper's `covers`),
+  before anything is sent. An object the client made itself goes as it is.
 * Documents (A-RS7): the stale statements of 12.7, 12.9 and 14 corrected, the requests this project received recorded
   (17.4), the guide's and `differences-from-resteasy.md`'s sections for 1.1.
 

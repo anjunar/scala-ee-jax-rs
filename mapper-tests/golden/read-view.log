@@ -1,0 +1,14 @@
+list(page 2 of 1), a row under PostSummary -> BlogPost(id=2, title=Second, slug=, text=, tags=[], author=-, version=0)
+  events: list tag -, page 2 of 1; prepare write Seq[BlogPost] for PostResource.list with a view; resolve BlogPost 2
+save(the row), sent under FullPost -> ProcessingException: this BlogPost was read under PostSummary and is sent under FullPost, which selects more: what the read did not carry would go as the client's values, and the server would write them (F-ER-1). Send it under the view it was read with or a narrower one, or read it under the wider view first
+later(post 2), under PostSummary -> BlogPost(id=2, title=Second, slug=, text=, tags=[], author=-, version=0)
+  events: load BlogPost 2; prepare write BlogPost for PostResource.later with a view
+save(it), sent under FullPost -> ProcessingException: this BlogPost was read under PostSummary and is sent under FullPost, which selects more: what the read did not carry would go as the client's values, and the server would write them (F-ER-1). Send it under the view it was read with or a narrower one, or read it under the wider view first
+  stored -> BlogPost(id=2, title=Second, slug=second, text=More, tags=[scala], author=Grace, version=4)
+save(post 2 read under FullPost) -> BlogPost(id=2, title=Read whole, slug=second, text=More, tags=[scala], author=Grace, version=5)
+  events: load BlogPost 2; prepare write BlogPost for PostResource.read with a view; resolve User u2; prepare read BlogPost for PostResource.save with a view; load BlogPost 2; load BlogPost 2; version 4 checked; resolve User u2; save post 2, the path's object: true; prepare write BlogPost for PostResource.save with a view; resolve User u2
+save(the answer, read under FullPost) -> BlogPost(id=2, title=The answer, slug=second, text=More, tags=[scala], author=Grace, version=6)
+  events: prepare read BlogPost for PostResource.save with a view; load BlogPost 2; load BlogPost 2; version 5 checked; resolve User u2; save post 2, the path's object: true; prepare write BlogPost for PostResource.save with a view; resolve User u2
+save(an object the client made) -> BlogPost(id=2, title=Made here, slug=second, text=Made, tags=[scala], author=-, version=7)
+  events: prepare read BlogPost for PostResource.save with a view; load BlogPost 2; load BlogPost 2; version 6 checked; save post 2, the path's object: true; prepare write BlogPost for PostResource.save with a view
+  stored -> BlogPost(id=2, title=Made here, slug=second, text=Made, tags=[scala], author=-, version=7)

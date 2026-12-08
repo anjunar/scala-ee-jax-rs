@@ -31,6 +31,10 @@ import com.anjunar.scalaee.rs.model.*
   * parameter of a trait, is sent as its identity, which the server's loader loads it by, so that one trait serves both
   * sides with `@PathParam("id") post: BlogPost`.
   *
+  * The client, since 1.1 (F-ER-1, the owner's decision of 2026-12-08): each object it reads, an answer or an element of
+  * one, keeps the view it was read under, and a body under a view that selects more than that one is refused before it
+  * is sent, since what the read did not carry would go as the client's values and the server would write them.
+  *
   * The server, since 1.1 (A-RS11): an entity parameter of a loaded type, in a method with exactly one path or query
   * parameter of the same type, is the stored object that parameter names with the document applied, under strict input
   * rules, `save(@PathParam("id") user: User, body: User)`; a document the mapper finds `stale` is a conflict (409).
@@ -132,6 +136,60 @@ final class JsonMapperFeature private (
         case _ => context.proceed()
 
   // --- The client
+
+  /** The view each object read was read under (F-ER-1), weakly by the object's identity. */
+  private val readViews = new ReadViews
+
+  /** Marks what the mapper read, the answer itself or its elements, with the view it was read under; the outermost of
+    * the reader interceptors, so that an answer merged into an object (`mergeInto`) marks that object.
+    */
+  private object MarkRead extends ReaderInterceptor:
+    def aroundReadFrom(context: ReaderInterceptorContext): Any =
+      val value = context.proceed()
+      if handles(context.tpe, context.mediaType) then mark(value, new ReadView(Views.of(context.annotations)))
+      value
+
+  private def mark(value: Any, view: ReadView): Unit = value match
+    case null           => ()
+    case o: Option[?]   => o.foreach(mark(_, view))
+    case m: Map[?, ?]   => m.valuesIterator.foreach(mark(_, view))
+    case i: Iterable[?] => i.foreach(mark(_, view))
+    case r: AnyRef if Reflection.registry.forClass(r.getClass).exists(_.kind == ClassKind.Class) => readViews.put(r, view)
+    case _              => ()
+
+  /** Refuses a body, or an element of one, read under a view that does not cover the view it is sent under (F-ER-1):
+    * the mapper's `covers`, `null` for a class's default view on both sides. An object the client made has no mark and
+    * goes as it is. The call fails before anything is sent.
+    */
+  private object CheckRead extends WriterInterceptor:
+    def aroundWriteTo(context: WriterInterceptorContext): Unit =
+      if handles(context.tpe, context.mediaType) then
+        val writing = Views.of(context.annotations)
+        refusal(context.entity, writing, context.tpe).foreach(m => throw new IllegalArgumentException(m))
+      context.proceed()
+
+  private def refusal(value: Any, writing: ViewOf[?] | Null, tpe: Type): Option[String] = value match
+    case null           => None
+    case o: Option[?]   => o.flatMap(refusal(_, writing, tpe))
+    case m: Map[?, ?]   => m.valuesIterator.map(refusal(_, writing, tpe)).collectFirst { case Some(r) => r }
+    case i: Iterable[?] => i.iterator.map(refusal(_, writing, tpe)).collectFirst { case Some(r) => r }
+    case r: AnyRef =>
+      val read = readViews.get(r)
+      if read == null || covered(read.nn.source, writing, tpe) then None
+      else
+        def named(v: ViewOf[?] | Null): String = if v == null then "the default view" else v.nn.name
+        Some(
+          s"this ${r.getClass.getSimpleName} was read under ${named(read.nn.source)} and is sent under ${named(writing)}, which selects " +
+            "more: what the read did not carry would go as the client's values, and the server would write them (F-ER-1). " +
+            "Send it under the view it was read with or a narrower one, or read it under the wider view first"
+        )
+    case _ => None
+
+  private def covered(reading: ViewOf[?] | Null, writing: ViewOf[?] | Null, tpe: Type): Boolean =
+    if reading eq writing then true
+    else
+      try mapper.covers(tpe, if reading == null then null else reading.nn.view, if writing == null then null else writing.nn.view)
+      catch case _: IllegalArgumentException => true // a view of another class: the call refuses it itself
 
   /** An object of a class with an identity as a parameter of a trait (since 1.1, A-RS12; 11.6): its identity, as the
     * mapper writes it in `{"id": …}` (`identityJson`), a string's text or a number's lexeme. An object without one
@@ -443,8 +501,10 @@ final class JsonMapperFeature private (
     context.register(Reader)
     context.register(Writer)
     if context.configuration.runtimeType == RuntimeType.CLIENT then
+      context.register(MarkRead, MarkReadPriority)
       context.register(Merge)
       context.register(Identities)
+      context.register(CheckRead)
     else
       context.register(new SyntaxProblems(validationFailed))
       context.register(ProblemInstances)
@@ -467,6 +527,9 @@ object JsonMapperFeature:
 
   /** The write's turn runs last among the response filters, which run by descending priority (7.4). */
   private final val WriteTurnPriority = Int.MinValue + 1
+
+  /** The client's mark of what it read is the outermost of the reader interceptors, which run by ascending priority. */
+  private final val MarkReadPriority = Int.MinValue + 1
 
   /** The `detail` of a conflict the mapper found: a declared version that is not the object's (JM 6.8). */
   private final val StaleDocument = "The document was written against an older state"
@@ -543,6 +606,9 @@ object JsonMapperFeature:
     tpe.classSymbol == root.classSymbol || (tpe.classSymbol.flatMap(Reflection.registry.bySymbol) match
       case Some(d) => d.baseTypes.exists(_.classSymbol == root.classSymbol)
       case None    => false)
+
+/** The view an object was read under, its `@UseView`'s object, `null` for the class's default view (F-ER-1). */
+private[mapper] final class ReadView(val source: ViewOf[?] | Null)
 
 /** `@UseView` among annotations. */
 private[mapper] object Views:

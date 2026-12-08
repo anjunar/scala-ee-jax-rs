@@ -6,7 +6,7 @@
 | Branch | `master`, 1.1.0-SNAPSHOT. `1.0.x` holds 1.0 and is not touched here |
 | Asked by | The owner's decision of 2026-12-08 for one JAX-RS API, "nur eine einzige und nicht 2" and "Ja, umstellen": one trait that the server's resource class implements and a client calls, no second copy of the contract for the client (`ANJUNAR-STACK-PLAN.md`, Q-AS14 and the items A-RS8 to A-RS12). The project's coordinator passed the items on in the order proposed, A-RS8 first. The owner's word of the same day stands: decide as much as possible without him, ask only where a decision is really hard |
 | Evidence before | `_stack/lab/one-rest-contract` (README, `Contracts.scala`, the sketch of a deferred call in `support/`): a trait with plain parameters serves both sides on 1.0.0 already |
-| Architecture | `docs/ARCHITECTURE.md` draft 0.21, the changes C155 to C161 of section 8 |
+| Architecture | `docs/ARCHITECTURE.md` draft 0.23, the changes C155 to C161 and C163 of section 8 |
 
 The stack's plan names its items A-RS8 to A-RS12. `docs/ARCHITECTURE.md` uses some of the same ids for its assumptions
 (17.2), so there they are written "the stack plan's A-RS*n*".
@@ -178,7 +178,7 @@ built.
 * **Traps** from the audit thread's lab (`_stack/lab/entity-as-parameter`, runs 7, 10 and 11 and a client with the
   version hook), in the guide: a rule on the state before a change belongs in a check, since the method sees the
   document's state; an object read with a narrower view and saved whole with a wider one sends defaults for what the
-  client never received, which the server writes (F-ER-1); a client's mapper that declares the version never takes
+  client never received, which the server writes (F-ER-1, which the client refuses since C163); a client's mapper that declares the version never takes
   the server's from an answer, so every save is stale (F-ER-2).
 * **Not built: the request for a loader** (the ORM's request with 5ca6b9e, `EntityLoader.load` with the
   `BindingContext`). A path parameter's entity is loaded by a parameter converter, which has no request in this API, as
@@ -191,7 +191,7 @@ built.
 
 | Id | Finding | Done |
 |---|---|---|
-| F-ER-1 | From the audit thread's run 11: an object read with a narrower view and saved whole with a wider one sends the client's defaults for what it never received, and the server writes them; strict rules do not refuse it, both properties being writable | The guide's rule, save with the view an object was read with or a narrower one; whether the client refuses the other case is the owner's question, which the audit thread put to him |
+| F-ER-1 | From the audit thread's run 11: an object read with a narrower view and saved whole with a wider one sends the client's defaults for what it never received, and the server writes them; strict rules do not refuse it, both properties being writable | The guide's rule, save with the view an object was read with or a narrower one. The owner decided on 2026-12-08 that the client refuses the other case ("ja"): `JsonMapperFeature` remembers on the client the view each object it read was read under and fails a call whose body, or an element of it, goes under a view that selects more, by the mapper's `covers` (its 40886ec), before anything is sent; `read-view` on four hosts (C163) |
 | F-ER-2 | From the audit thread's run with the ORM's version hook on a client's mapper: a declared version is never written from a document, so the client never takes the server's and every save is stale | The guide: a client's mapper declares no version, with the ORM `OrmJson.configureClient(builder)` |
 | F-C2-1 | From the stack's port: `MediaType`'s names were no constants, so an annotation could not name them | `final val`s (C159) |
 | F-C2-2 | From the stack's port: `cdiValidate` reported problems that a provider with an injected constructor and none without parameters would have prevented ("no body writer writes …", "no converter makes …", "no body reader reads …"). A validation bootstrap leaves such a provider out (F-RS4-7), and skipped only the provider's own problems | The model marks the problems a missing provider may cause, with the kinds of provider and, for a reader or a writer, the type (`ModelBuilder`, `Wanted`); CDI's extension leaves out those that a left-out provider of that kind may have served, in `skippedInValidation`. `cdi-broken` has a reader and writer, a converter and a binder with an injected dependency, whose problems `cdiValidateCheck` must not find, and a result no left-out writer can write, which it must; without the change it finds the four (C161) |
@@ -201,6 +201,7 @@ built.
 
 | Id | Section | Change |
 |---|---|---|
+| C163 | Status, 11.6, 12.4 | The client refuses a save under a view that selects more than the one its object was read under (F-ER-1) |
 | C161 | Status, 12.3 | A validation bootstrap leaves out the problems a left-out provider's absence may cause (F-C2-2) |
 | C160 | Status, 10.7, 11.3, 11.6, 12.4, 18.2, App. C | The entity itself as the body of a save, the stored object with the document applied under strict input rules; `stale` is 409; `MethodBinder`; DR-47 |
 | C159 | Status, App. C | `MediaType`'s names are constants (F-C2-1) |
