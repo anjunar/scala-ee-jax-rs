@@ -138,8 +138,11 @@ final class RequestContext(call: Call) extends ContainerRequestContext:
   private def beforeMatching(what: String): Unit =
     if !preMatching then throw new IllegalStateException(s"$what is only possible in a @PreMatching request filter")
 
-  def property(name: String): Option[Any]         = call.properties.get(name)
-  def setProperty(name: String, value: Any): Unit = call.properties(name) = value
+  def property(name: String): Option[Any] = call.properties.get(name)
+
+  /** Setting `null` removes, as the Spec says (since 1.1, F-ORS-1). */
+  def setProperty(name: String, value: Any): Unit =
+    if value == null then call.properties -= name else call.properties(name) = value
   def removeProperty(name: String): Unit          = call.properties.remove(name)
   def propertyNames: Seq[String]                  = call.properties.keys.toSeq
 

@@ -15,11 +15,14 @@ import com.anjunar.scalaee.rs.ext.*
 // and the media type the interceptors left. A member of the writer chain is synchronous or waits; the arrays hold one
 // of the two at each place, the other null, so that no member's type is tested.
 
-/** The properties of a request or a call, as an interceptor sees them. */
+/** The properties of a request or a call, as an interceptor sees them. Setting `null` removes (Spec's
+  * `InterceptorContext.setProperty`; since 1.1, F-ORS-1).
+  */
 trait ChainProperties:
   protected def properties: mutable.Map[String, Any]
-  def property(name: String): Option[Any]         = properties.get(name)
-  def setProperty(name: String, value: Any): Unit = properties(name) = value
+  def property(name: String): Option[Any] = properties.get(name)
+  def setProperty(name: String, value: Any): Unit =
+    if value == null then properties -= name else properties(name) = value
   def removeProperty(name: String): Unit          = properties.remove(name)
   def propertyNames: Seq[String]                  = properties.keys.toSeq
 

@@ -20,6 +20,9 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
 * The test kit with CDI's request context around each request's turns: `RestTestKit.serve(rest.application,
   rest.turns)` (A-RS6).
 * The client's CDI module closes the `Client` bean when the container shuts down.
+* Behind the REST servlet a request's properties are the servlet request's attributes, as Jakarta REST says for a
+  Servlet container: a servlet filter and a REST filter see what the other sets (F-ORS-1, `ExchangeKey.Attributes`).
+  A property set to `null` is removed.
 * Documents (A-RS7): the stale statements of 12.7, 12.9 and 14 corrected, the requests this project received recorded
   (17.4), the guide's and `differences-from-resteasy.md`'s sections for 1.1.
 

@@ -3,9 +3,11 @@ package com.anjunar.scalaee.rs.tests.servlet
 import java.io.{InputStream, OutputStream}
 import java.nio.charset.StandardCharsets.UTF_8
 
+import scala.annotation.StaticAnnotation
 import scala.concurrent.{Future, Promise}
 import scala.concurrent.duration.*
 
+import com.anjunar.scalaee.reflection.annotation.reflect
 import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.*
@@ -163,3 +165,50 @@ class Named:
   @GET @Produces("text/plain")
   def users(@PathParam("name") name: String, @Context uri: UriInfo): String =
     s"name=[$name] path=${uri.getPath(false)} absolute=${uri.absolutePath}"
+
+// F-ORS-1 (the ORM's scala-ee-orm-rs, 1.1): behind the REST servlet a request's properties are the servlet request's
+// attributes (Spec 6.2, `ContainerRequestContext.getProperty`). Main puts a servlet filter on `/api/properties` that sets
+// two attributes before the chain and notes the attributes it sees after it, and a request attribute listener that notes
+// every change of an attribute named `t.…`: `+` added, `~` replaced, `-` removed. The REST filter and the writer
+// interceptor read and change them as properties; `/api/heard` answers what the previous request noted.
+
+@reflect @NameBinding final class Attributed extends StaticAnnotation
+
+/** What the listener and the servlet filter noted. */
+object Noted:
+  private val notes = scala.collection.mutable.ArrayBuffer.empty[String]
+  def note(s: String): Unit = synchronized { notes += s }
+  def take(): String = synchronized:
+    val s = if notes.isEmpty then "nothing" else notes.mkString(" ")
+    notes.clear()
+    s
+
+@Provider @Attributed
+class PropertiesFilter extends ContainerRequestFilter:
+  def filter(request: ContainerRequestContext): Unit =
+    request.setProperty("t.rest", s"saw ${request.property("t.servlet").getOrElse("nothing")}")
+    request.removeProperty("t.doomed")
+    request.setProperty("t.nulled", "set")
+    request.setProperty("t.nulled", null)
+
+@Provider @Attributed
+class PropertiesInterceptor extends WriterInterceptor:
+  def aroundWriteTo(context: WriterInterceptorContext): Unit =
+    context.setProperty("t.interceptor", "set")
+    val names = context.propertyNames.filter(_.startsWith("t.")).sorted
+    context.entity = s"${context.entity}: ${names.map(n => s"$n=${context.property(n).getOrElse("-")}").mkString(" ")}"
+    context.proceed()
+
+@Path("properties") @Attributed
+class PropertiesResource:
+  @GET @Produces("text/plain")
+  def get(): String = "properties"
+
+@Path("heard")
+class HeardResource:
+  /** After a moment, so that the previous request's filter has surely finished. */
+  @GET @Produces("text/plain")
+  def get(): Future[String] =
+    val p = Promise[String]()
+    Host.after(100)(p.success(Noted.take()))
+    p.future

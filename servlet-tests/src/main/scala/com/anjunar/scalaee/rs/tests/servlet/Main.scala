@@ -8,7 +8,7 @@ import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection, TypeToken}
 import com.anjunar.scalaee.rs.common.Blocking
 import com.anjunar.scalaee.rs.runtime.RestApplication
 import com.anjunar.scalaee.rs.servlet.{RestServletOptions, SeBootstrap}
-import com.anjunar.scalaee.servlet.{Authentication, Filter, FilterChain, ServletRequest, ServletResponse}
+import com.anjunar.scalaee.servlet.{Authentication, Filter, FilterChain, ServletRequest, ServletRequestAttributeEvent, ServletRequestAttributeListener, ServletResponse}
 import com.anjunar.scalaee.servlet.container.Servlets
 import com.anjunar.scalaee.servlet.http.HttpServletResponse
 
@@ -25,10 +25,10 @@ object Main:
   private def d[T](using TypeToken[T]): ClassDescriptor[?] = Reflection.registry.resolve[T]
 
   def main(args: Array[String]): Unit =
-    val resources = Seq(d[Echo], d[Security], d[Wait], d[Streams], d[StreamsLater], d[Admin], d[Named]) ++ (if blocking then Seq(d[Upload]) else Nil)
+    val resources = Seq(d[Echo], d[Security], d[Wait], d[Streams], d[StreamsLater], d[Admin], d[Named], d[PropertiesResource], d[HeardResource]) ++ (if blocking then Seq(d[Upload]) else Nil)
     val deployment = RestApplication.builder
       .resources(resources*)
-      .providers(d[NoSniff])
+      .providers(d[NoSniff], d[PropertiesFilter], d[PropertiesInterceptor])
       .path("api")
       .blocking(blocking)
       .deploy()
@@ -60,8 +60,23 @@ object Main:
     val guard = new Filter:
       def doFilter(request: ServletRequest, response: ServletResponse, chain: FilterChain): Unit =
         response.asInstanceOf[HttpServletResponse].sendError(403)
+    // F-ORS-1: a servlet filter in front of the REST servlet whose attributes the REST filter reads as properties, and
+    // which sees after the chain what the REST filter and the writer interceptor set; a listener notes every change.
+    val attributes = new Filter:
+      def doFilter(request: ServletRequest, response: ServletResponse, chain: FilterChain): Unit =
+        request.setAttribute("t.servlet", "servlet")
+        request.setAttribute("t.doomed", "doomed")
+        chain.doFilter(request, response)
+        Noted.note(s"| after the chain: ${request.attributeNames.filter(_.startsWith("t.")).sorted.mkString(" ")}")
+    val listener = new ServletRequestAttributeListener:
+      private def note(sign: String, e: ServletRequestAttributeEvent): Unit = if e.name.startsWith("t.") then Noted.note(s"$sign${e.name}")
+      override def attributeAdded(e: ServletRequestAttributeEvent): Unit    = note("+", e)
+      override def attributeReplaced(e: ServletRequestAttributeEvent): Unit = note("~", e)
+      override def attributeRemoved(e: ServletRequestAttributeEvent): Unit  = note("-", e)
     val configuration = SeBootstrap.Configuration(servlet = options, server = server, deployment = _.addInitialHandlerChainWrapper(mechanism)
-      .addFilter(Servlets.filter("admin-guard", guard)).addFilterUrlMapping("admin-guard", "/api/admin/*"))
+      .addFilter(Servlets.filter("admin-guard", guard)).addFilterUrlMapping("admin-guard", "/api/admin/*")
+      .addFilter(Servlets.filter("attributes", attributes)).addFilterUrlMapping("attributes", "/api/properties")
+      .addListener(Servlets.listener(listener)))
     SeBootstrap.start(deployment.application.get, configuration).onComplete {
       case Success(instance) =>
         println(s"READY ${instance.port}")

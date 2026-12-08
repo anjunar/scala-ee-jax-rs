@@ -5,7 +5,7 @@
 | Date | 2026-12-08 |
 | Branch | `master`, 1.1.0-SNAPSHOT. `1.0.x` holds 1.0 and is not touched here |
 | Asked by | The stack's plan of 2026-12-08 (`ANJUNAR-STACK-PLAN.md` section 3, from `ANJUNAR-STACK-AUDIT.md` 6.7), approved by the owner and passed on by the project's coordinator, with the documents' items F-AS1 and F-AS11. The owner's word of the same day: decide as much as possible without him, ask only where a decision is really hard. The ORM's design of its unit of work (`scala-ee-orm/docs/uow/design.md` 5), whose questions Q-UOW1 to Q-UOW4 were decided as recommended |
-| Architecture | `docs/ARCHITECTURE.md` draft 0.14, the changes C142 to C152 of section 8 |
+| Architecture | `docs/ARCHITECTURE.md` draft 0.14, the changes C142 to C152 of section 8; draft 0.15, the change C153 of section 9 |
 
 The stack's plan names its items A-RS1 to A-RS7. `docs/ARCHITECTURE.md` uses the same ids for its assumptions (17.2),
 so there they are written "the stack's A-RS*n*".
@@ -211,7 +211,8 @@ golden files; HotSpot and the native image are Oracle GraalVM 25.0.4.1, Node.js 
 ## 7. What is left
 
 * The release of 1.1 is the owner's, with the family's next release.
-* The ORM's `scala-ee-orm-rs` on these stages (12.7).
+* The ORM's `scala-ee-orm-rs` on these stages (12.7): built since by the ORM on `846fd5b` (its `docs/orm-rs/report.md`);
+  its finding F-ORS-1 is section 9.
 * The browser's own body types (`Blob`, `FormData`) and engines for Android and Scala Native (XR-UI3) wait for a user
   (11.4, 12.9).
 
@@ -230,3 +231,34 @@ golden files; HotSpot and the native image are Oracle GraalVM 25.0.4.1, Node.js 
 | C150 | 11.4 | Streamed bodies on the JDK's engine, `ClientEngine.streams` (2.3) |
 | C151 | 12.3, 9.5 | The test kit with CDI's request context: `TurnScope`, `RestCdi.turns` (2.6) |
 | C152 | Status, "Builds on", 1, 12.7, 12.9, 14, 17.1, 17.4, 18.2, App. A, App. C | The documents: the ORM exists and answered XR-RS6; 12.9's built rows; 14's limits; XR-RS4's meaning; the requests received; 1.1 in the roadmap (2.7; F-AS1, F-AS11, F-RS11-2) |
+
+## 9. After the report: F-ORS-1
+
+The ORM built `scala-ee-orm-rs` on these stages (its `docs/orm-rs/report.md`) and reported one finding here,
+**F-ORS-1**: behind the REST servlet a request's properties were the runtime's own map, not the servlet request's
+attributes. Jakarta REST says that in a Servlet container they are synchronized with the `ServletRequest`
+(`ContainerRequestContext.getProperty`, and the same for the interceptors' contexts), and RESTEasy 7.0.5 does so
+(`PreMatchContainerRequestContext.getProperty` asks `HttpServletInputMessage.getAttribute`, the servlet request's).
+Without it the ORM's servlet filter and its REST provider could not find each other's unit of work.
+
+* **The seam.** `ExchangeKey.Attributes` and the trait `RequestAttributes` (`get`, `set`, `remove`, `names`) in
+  `runtime.spi`: where the floor gives them, the request's properties are a view of them (`FloorProperties`), asked
+  once per request when a property is first used; otherwise the runtime keeps its map, as before. The in-memory floor
+  gives none; a test may give one through its attributes.
+* **The adapter.** `RestServlet`'s exchange gives `ServletAttributes` over the servlet request that reached the
+  servlet: `property`, `setProperty`, `removeProperty` and `propertyNames` of `ContainerRequestContext` and of the
+  reader and writer interceptors' contexts are `getAttribute`, `setAttribute`, `removeAttribute` and
+  `attributeNames`. A servlet's request attribute listeners hear the REST filters' changes. `propertyNames` lists every
+  attribute, the container's and other filters' too, as the specification says.
+* **`null`.** Setting a property to `null` removes it, on every floor and on the client's interceptors, as the
+  specification says; Servlet's `setAttribute` does the same. Before, the runtime's map kept a `null` value.
+* **The check.** `servletCheck` has a scenario more, `servlet-properties`: a servlet filter on `/api/properties`
+  sets `t.servlet` and `t.doomed` and notes after the chain the attributes it sees; the REST filter reads
+  `t.servlet`, sets `t.rest`, removes `t.doomed`, sets `t.nulled` and sets it to `null`; the writer interceptor sets
+  `t.interceptor` and lists the properties; a request attribute listener notes every change. The same lines on the
+  four hosts. The replay of `server-tests` through the servlet is unchanged, `apiCheck` passes against 1.0.0, and the
+  other checks run again as in section 5.
+
+| Id | Section | Change |
+|---|---|---|
+| C153 | Status, 9.5, 12.2, 12.7, 17.4, App. C | A request's properties are the servlet request's attributes behind the REST servlet (`ExchangeKey.Attributes`, `RequestAttributes`); a property set to `null` is removed (F-ORS-1) |

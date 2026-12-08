@@ -12,7 +12,7 @@ import com.anjunar.scalaee.reflection.ClassDescriptor
 import com.anjunar.scalaee.rs.WebApplicationException
 import com.anjunar.scalaee.rs.core.{SecurityContext, UserPrincipal}
 import com.anjunar.scalaee.rs.runtime.RestApplication
-import com.anjunar.scalaee.rs.runtime.spi.{ExchangeKey, RequestBody, ResponseSink, RestExchange}
+import com.anjunar.scalaee.rs.runtime.spi.{ExchangeKey, RequestAttributes, RequestBody, ResponseSink, RestExchange}
 import com.anjunar.scalaee.servlet.{AsyncContext, AsyncEvent, AsyncListener, ServletContainerInitializer, ServletContext}
 import com.anjunar.scalaee.servlet.container.{ServletInfo, Servlets}
 import com.anjunar.scalaee.servlet.http.{HttpServlet, HttpServletRequest, HttpServletResponse}
@@ -463,6 +463,7 @@ private[servlet] final class ServletExchange(
     if key eq ExchangeKey.Security then Some(security.asInstanceOf[T])
     else if key eq RestServlet.ServletRequestKey then Some(request.asInstanceOf[T])
     else if key eq RestServlet.ServletResponseKey then Some(servletResponse.asInstanceOf[T])
+    else if key eq ExchangeKey.Attributes then Some(new ServletAttributes(request).asInstanceOf[T])
     else None
 
   /** Servlet's authentication of the request (XR-RS1 point 10): its principal, its roles, its scheme. An application's
@@ -479,6 +480,16 @@ private[servlet] final class ServletExchange(
     def authenticationScheme: Option[String]       = request.authType
 
   def report(cause: Throwable): Unit = options.report(cause)
+
+/** The request's properties are the servlet request's attributes (Spec 6.2, `ContainerRequestContext.getProperty`: in a
+  * Servlet container they are synchronized with the `ServletRequest`): a servlet filter in front of the REST servlet and
+  * a REST filter see what the other sets (F-ORS-1, since 1.1). Asked once per request, when a property is first used.
+  */
+private[servlet] final class ServletAttributes(request: HttpServletRequest) extends RequestAttributes:
+  def get(name: String): Option[Any]      = request.getAttribute(name)
+  def set(name: String, value: Any): Unit = request.setAttribute(name, value)
+  def remove(name: String): Unit          = request.removeAttribute(name)
+  def names: Seq[String]                  = request.attributeNames
 
 private[servlet] object Ascii:
   def lower(s: String): String =

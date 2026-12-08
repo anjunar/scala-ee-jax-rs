@@ -129,6 +129,9 @@ Since 1.1:
   filter may refuse a request without waiting for the upload, and an `InputStream` parameter reads the body as the
   client sends it behind any number of such filters. Reading the stream without the annotation throws an
   `IllegalStateException` that names it.
+* **A request's properties are the servlet request's attributes** behind the REST servlet, as in any Servlet
+  container: a servlet filter in front of it and a REST filter or interceptor see what the other sets. Setting a
+  property to `null` removes it.
 * **The matched method in a request filter**: `requestContext.resourceInfo` is `Some` from the filters bound to the
   method on, `None` in a `@PreMatching` one (A-RS2).
 * **`RequestCompletion`**, global or name-bound, by descending priority (A-RS2): `beforeWrite(request, response)` runs

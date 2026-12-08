@@ -117,6 +117,11 @@ GET /api/streams/fails-late: 200 content-type=text/plain;charset=UTF-8 transfer-
 GET /api/streams-later: 200 content-type=text/plain;charset=UTF-8 transfer-encoding=chunked x-content-type-options=nosniff
   body 139264 bytes fnv1a 4d0ea5a3
   the response ended before its end: incomplete
+=== servlet-properties
+GET /api/properties: 200 content-type=text/plain;charset=UTF-8 content-length=66 x-content-type-options=nosniff
+  body properties: t.interceptor=set t.rest=saw servlet t.servlet=servlet
+GET /api/heard: 200 content-type=text/plain;charset=UTF-8 content-length=123 x-content-type-options=nosniff
+  body +t.servlet +t.doomed +t.rest -t.doomed +t.nulled -t.nulled +t.interceptor | after the chain: t.interceptor t.rest t.servlet
 === servlet-options
 GET /api/echo/a%2Fb (an encoded slash in a path parameter): 200 content-type=text/plain;charset=UTF-8 content-length=50 x-content-type-options=nosniff
   body v=[a/b] path=echo/a%2Fb base=http://localhost/api/

@@ -203,6 +203,14 @@ const scenarios = [
     ['GET', '/api/streams/fails-late'],
     ['GET', '/api/streams-later'],
   ]],
+  // F-ORS-1 (1.1): the request's properties are the servlet request's attributes. A servlet filter on /api/properties
+  // sets t.servlet and t.doomed; the REST filter reads t.servlet, sets t.rest, removes t.doomed, sets t.nulled and sets
+  // it to null; the writer interceptor sets t.interceptor and lists the properties. /api/heard answers what the
+  // attribute listener heard (+ added, ~ replaced, - removed) and what the servlet filter saw after the chain.
+  ['servlet-properties', [
+    ['GET', '/api/properties'],
+    ['GET', '/api/heard'],
+  ]],
 ];
 
 const out = [];

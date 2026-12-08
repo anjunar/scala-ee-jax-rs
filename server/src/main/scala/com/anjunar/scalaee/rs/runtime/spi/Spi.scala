@@ -103,6 +103,24 @@ object ExchangeKey:
   /** Who the request is for, where the floor knows it; without it the security context has no user and is not secure. */
   val Security: ExchangeKey[SecurityContext] = new ExchangeKey("security")
 
+  /** Where the floor keeps the request's properties itself, as a servlet request's attributes: the properties that the
+    * request's filters and interceptors see are then those (Spec 6.2, `ContainerRequestContext.getProperty`). Without it
+    * the runtime keeps them in a map of its own. Since 1.1 (F-ORS-1).
+    */
+  val Attributes: ExchangeKey[RequestAttributes] = new ExchangeKey("attributes")
+
+/** The request's attributes as the floor keeps them (`ExchangeKey.Attributes`): read and written by name by the
+  * request's filters and interceptors and by the floor's own code, in the request's turns. Since 1.1.
+  */
+trait RequestAttributes:
+  def get(name: String): Option[Any]
+
+  /** Never given `null`: the runtime removes instead. */
+  def set(name: String, value: Any): Unit
+
+  def remove(name: String): Unit
+  def names: Seq[String]
+
 /** The resource instance of one request, from stage 4 to stage 11 (7.1, 9.3). */
 trait Lease:
   def instance: Any

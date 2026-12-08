@@ -1012,11 +1012,16 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
       streamReplaced = false
     body
 
-  private var props: mutable.HashMap[String, Any] | Null = null
+  private var props: mutable.Map[String, Any] | Null = null
 
-  /** The request's properties, shared by its filters and interceptors (Spec 6.2). */
+  /** The request's properties, shared by its filters and interceptors (Spec 6.2): the floor's attributes where it keeps
+    * them (`ExchangeKey.Attributes`, a servlet request's; F-ORS-1), else a map of the request's own.
+    */
   def properties: mutable.Map[String, Any] =
-    if props == null then props = mutable.HashMap.empty
+    if props == null then
+      props = exchange.attribute(ExchangeKey.Attributes) match
+        case Some(a) => new FloorProperties(a)
+        case None    => mutable.HashMap.empty
     props.nn
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -1209,3 +1214,18 @@ object Call:
           if !out.contains(name) then out(name) = Cookie(name, value)
           last = name
     out.toMap
+
+/** The request's properties where the floor keeps them (`ExchangeKey.Attributes`; F-ORS-1): every read and write goes
+  * to the floor, so that what the floor's own code sets is a property and a property is the floor's attribute.
+  */
+final class FloorProperties(attributes: RequestAttributes) extends mutable.AbstractMap[String, Any]:
+  def get(key: String): Option[Any]     = attributes.get(key)
+  def iterator: Iterator[(String, Any)] = attributes.names.iterator.flatMap(n => attributes.get(n).map(n -> _))
+
+  def addOne(elem: (String, Any)): this.type =
+    if elem._2 == null then attributes.remove(elem._1) else attributes.set(elem._1, elem._2)
+    this
+
+  def subtractOne(key: String): this.type =
+    attributes.remove(key)
+    this

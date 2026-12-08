@@ -27,7 +27,12 @@ import com.anjunar.scalaee.rs.core.*
 
 /** The request as a request filter sees it (Spec 6.2). */
 trait ContainerRequestContext:
+  /** The request's properties, shared with its interceptors. Behind the REST servlet they are the servlet request's
+    * attributes, as in a Servlet container (since 1.1).
+    */
   def property(name: String): Option[Any]
+
+  /** Setting `null` removes (since 1.1). */
   def setProperty(name: String, value: Any): Unit
   def removeProperty(name: String): Unit
   def propertyNames: Seq[String]
