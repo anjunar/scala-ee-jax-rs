@@ -22,6 +22,7 @@ object Main:
       "cdi-discovery"   -> Scenarios.discovery,
       "cdi-lifecycle"   -> Scenarios.lifecycle,
       "cdi-interleaved" -> Scenarios.interleaved,
+      "cdi-every-order" -> Scenarios.everyOrder,
       "cdi-client-gone" -> Scenarios.clientGone,
       "cdi-auto-start"  -> AutoStart.on,
       "cdi-rest-client" -> Scenarios.restClient
@@ -118,6 +119,60 @@ object Scenarios:
       println(s"the server ran ${server.runAll()} turns")
       show("A", a)
       show("B", b)
+    }
+
+  /** RS3's interleaving with CDI (RS4's leftover): two requests through five stages that wait, every member a bean that
+    * injects the request-scoped Work, the ten gates opened in each of the 252 orders, one after the other on
+    * the same server; a member that sees another request's Work, or none, is counted.
+    */
+  def everyOrder(): Unit =
+    val stages = Seq("filter", "converter", "result", "response", "writer")
+    def orders(a: Int, b: Int): Seq[List[String]] =
+      if a == 0 && b == 0 then Seq(Nil)
+      else (if a > 0 then orders(a - 1, b).map("a" :: _) else Nil) ++ (if b > 0 then orders(a, b - 1).map("b" :: _) else Nil)
+    val all = orders(stages.size, stages.size)
+    var first: Map[String, String] = Map.empty
+    var same      = 0
+    var unended   = 0
+    var made      = 0
+    var destroyed = 0
+    var wrong     = Vector.empty[String]
+    var seen      = 0
+    var errors    = 0
+    withServer { (container, server) =>
+      val work = container.select[Work].get
+      for order <- all do
+        Turnstiles.reset()
+        Sightings.reset()
+        val exchanges = Map(
+          "a" -> server.request("GET", "/api/turns/a", headers = Seq("X-Request" -> "a")),
+          "b" -> server.request("GET", "/api/turns/b", headers = Seq("X-Request" -> "b"))
+        )
+        server.runAll()
+        var next = Map("a" -> 0, "b" -> 0)
+        for who <- order do
+          val at = next(who)
+          next = next.updated(who, at + 1)
+          Turnstiles.open(s"$who ${stages(at)}")
+          server.runAll()
+          if at == stages.size - 1 && !exchanges(who).complete then unended += 1
+        val shown = exchanges.map((who, r) => who -> (if r.complete then s"${r.status} X-Flushed=${r.header("X-Flushed").getOrElse("-")} '${r.text}'" else "still open"))
+        if first.isEmpty then first = shown
+        if shown == first then same += 1
+        val lines = Log.take()
+        made += lines.count(l => l.startsWith("Work of ") && l.endsWith(" made"))
+        destroyed += lines.count(l => l.startsWith("Work of ") && l.endsWith(" destroyed"))
+        wrong ++= Sightings.wrong
+        seen += Sightings.seen
+        errors = server.errors.size
+      val outside = try s"the Work of ${work.owner}" catch case NonFatal(t) => s"none (${t.getClass.getSimpleName})"
+      println(s"${all.size} orders of 2 requests through ${stages.size} stages that wait, every member a bean")
+      for (who, r) <- first.toSeq.sorted do println(s"  $who -> $r")
+      println(s"  the same responses in $same of ${all.size} orders; still open after the last gate: $unended")
+      println(s"  members that compared the Work they saw: $seen; saw another request's or none: ${wrong.size}")
+      wrong.distinct.take(5).foreach(w => println(s"    $w"))
+      println(s"  Work made $made times, destroyed $destroyed times; outside the requests: $outside")
+      println(s"  server errors: $errors")
     }
 
   /** The client with CDI (11.7, Q-RS18): the Client bean from the customizer, with the client filters that are beans;

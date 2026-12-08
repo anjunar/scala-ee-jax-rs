@@ -1,9 +1,14 @@
   BlogPosts: a bean, scope @Dependent
   NotFoundMapper: a bean, scope @Singleton
+  PassLoader: a bean, scope @Singleton
   Relay: a bean, scope @Dependent
   RequestLog: a bean, scope @Singleton
+  TurnBegin: a bean, scope @Singleton
+  TurnEnd: a bean, scope @Singleton
+  TurnFlush: a bean, scope @Singleton
+  Turns: a bean, scope @Dependent
   Stats: a bean, scope @Singleton
-  invokers: 7
+  invokers: 8
   UriInfo: a synthetic bean, scope @RequestScoped
   HttpHeaders: a synthetic bean, scope @RequestScoped
   Request: a synthetic bean, scope @RequestScoped
@@ -16,6 +21,8 @@
   POST /posts/gate BlogPosts.open
   GET /relay/{id} Relay.relay
   GET /stats Stats.count
+  GET /turns/{id} Turns.get
+  instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker
   instance: from the instance factory; call: CDI's invoker

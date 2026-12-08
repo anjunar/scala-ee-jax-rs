@@ -1,0 +1,7 @@
+252 orders of 2 requests through 5 stages that wait, every member a bean
+  a -> 200 X-Flushed=a 'a after filter a'
+  b -> 200 X-Flushed=b 'b after filter b'
+  the same responses in 252 of 252 orders; still open after the last gate: 0
+  members that compared the Work they saw: 2520; saw another request's or none: 0
+  Work made 504 times, destroyed 504 times; outside the requests: none (ContextNotActiveException)
+  server errors: 0

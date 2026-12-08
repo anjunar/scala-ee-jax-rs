@@ -255,3 +255,40 @@ Run after RS5's changes, each on all its hosts:
 | C120 | 10.7 | The experimental additions as built: `ResourceInvoker`, `Links.to` with `application.link` and `.variable`; A-RS7 with F-RS5-9 |
 | C121 | 11.3, 11.6, 11.7 | `@UseView` on a trait's method and problems read back built; `ClientContracts` without headers (F-RS5-5); the client's CDI module as built, Q-RS18 as recommended pending the owner's word (F-RS5-7) |
 | C122 | 1, 18.2, App. A | RS5 built (E-RS15); CL1's and CL2's rows: the client's CDI module, `@UseView` on a trait and problems read back built; RS6 next |
+
+## 7. RS4's leftovers, built after RS5
+
+RS4's report (6) left three pieces of its conformance; they were built on the same day after RS5's commit, each in a
+commit of its own, and change no line of the product.
+
+* **`servletCheck` on four hosts** (`b1225e4`). `servlet-tests`' server is also built as a native image without
+  metadata and linked to WebAssembly with JSPI, where it deploys with `blocking(true)`, so that `SeBootstrap` starts
+  Node's engine with `ServerOptions.DirectStyle`. Both logs are identical to the JVM's, the upload read as a stream
+  included: the adapter's `block` for WebAssembly, built in RS4 and run by no program then, runs (9.5).
+* **The replay of `server-tests` through the servlet** (`f0ba0e0`). With `--servlet` the program sends every request it
+  sends whole through the REST servlet on Servlet's test kit, the same application deployed there once, and prints the
+  response in the floor's form: names in lower case, without the container's `Date`, no length for a status without
+  content, as the wire engines send none (RFC 9110 8.6). `servletCheck` compares its 64 sections with `server-tests`'
+  golden files, the floor's, and the differences with `servlet-tests/golden/replay.log`: 3,198 lines, five sections
+  that differ, the same on HotSpot, in a native image and on Node.js with both backends. Every difference is the
+  container's by design:
+
+  | Section | Difference | Why |
+  |---|---|---|
+  | `results`, `preconditions`, `response-builder` | `Content-Type` before the fields the application set | The container writes it first; the order of different fields carries no meaning (RFC 9110 5.3) |
+  | `deployment-discovery` | A request outside the application's path is the container's `404 Not Found` page, not an empty 404 | The application is not asked; the container answers what no servlet maps |
+  | `streams` | Other counts of writes; a `HEAD` counts the dropped body as a write | The container's response buffer, not the floor's 16 bytes, decides when bytes go out |
+  | `streams` | The late failure: the client gets the head and then the cut connection, without the three parts the floor showed; it is reported twice | The parts were in the container's buffer when the response was aborted; the adapter's report and Servlet's error listener each hear the exception that aborts the turn (F-RS5-12) |
+
+  Nothing else differs: every other request the program sends whole, with matching, parameters, entities, filters,
+  mappers, waiting stages and `AsyncResponse` among them, gives the same answer through the servlet as on the floor.
+* **The CDI interleaving in every order** (`cdi-every-order` in `cdiCheck`). RS3's interleaving with CDI: two requests
+  through a request filter, a converter, the resource method, a response filter and a writer interceptor that wait,
+  every member a bean that injects the request-scoped `Work`, the ten gates opened in each of the 252 orders on
+  Servlet's test kit. The same responses in all orders; 2,520 comparisons of the `Work` a member sees through its
+  client proxy with the request it serves, none wrong; `Work` made 504 times and destroyed 504 times; no request
+  context active between the requests. Identical on the four hosts; `cdi-discovery` lists the five classes more.
+
+| Id | Finding | What was done |
+|---|---|---|
+| F-RS5-12 | A failure after the commit through the servlet reaches the adapter's report and Servlet's error listener: the adapter throws it from the turn so that Servlet closes the connection (RS4, F-RS4-2), and Servlet hears what a turn throws | Accepted: the report is the runtime's (7.6), the listener the server's, and an application that logs both sees the failure twice. For `docs/differences-from-resteasy.md`; no change before the pilot shows it matters |
