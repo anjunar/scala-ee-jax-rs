@@ -6,6 +6,8 @@ import com.anjunar.scalaee.cdi.se.{SeContainer, SeContainerInitializer}
 import com.anjunar.scalaee.http.testing.TestResponse
 import com.anjunar.scalaee.reflection.{Reflection, Type}
 import com.anjunar.scalaee.rs.cdi.{RestCdi, RestCdiExtension}
+import com.anjunar.scalaee.rs.client.Client
+import com.anjunar.scalaee.rs.client.cdi.{ContextEngine, RestClientCdiExtension}
 import com.anjunar.scalaee.servlet.cdi.ServletCdi
 import com.anjunar.scalaee.servlet.container.Servlets
 import com.anjunar.scalaee.servlet.testkit.{ServletTestKit, TestServer}
@@ -21,7 +23,8 @@ object Main:
       "cdi-lifecycle"   -> Scenarios.lifecycle,
       "cdi-interleaved" -> Scenarios.interleaved,
       "cdi-client-gone" -> Scenarios.clientGone,
-      "cdi-auto-start"  -> AutoStart.on
+      "cdi-auto-start"  -> AutoStart.on,
+      "cdi-rest-client" -> Scenarios.restClient
     )
     for (name, body) <- scenarios do
       println(s"=== $name")
@@ -115,4 +118,33 @@ object Scenarios:
       println(s"the server ran ${server.runAll()} turns")
       show("A", a)
       show("B", b)
+    }
+
+  /** The client with CDI (11.7, Q-RS18): the Client bean from the customizer, with the client filters that are beans;
+    * the @RestClient trait a bean on the target the TestTargets bean names; a call outside any request; a resource
+    * method that calls the service while its request waits, whose client response filter runs in that request's
+    * contexts although the answer arrives later, outside every request.
+    */
+  def restClient(): Unit =
+    withServer { (container, server) =>
+      ServiceEngine.server = server
+      val manager = container.beanManager
+      val client  = container.select[Client].get
+      client.engine match
+        case e: ContextEngine => println(s"the Client bean: ${e.getClass.getSimpleName} over ${e.engine.name}")
+        case e                => println(s"the Client bean: ${e.name}")
+      for b <- manager.getBeans(Reflection.typeOf[PostsClient]) do println(s"PostsClient: a synthetic bean, scope @${b.scope.simpleName}")
+      println(s"skipped in validation: ${manager.getExtension[RestClientCdiExtension].skippedInValidation.size}")
+      Log.take().foreach(l => println(s"  log: $l"))
+      val posts = container.select[PostsClient].get
+      println(s"S1 read(1) outside a request -> ${posts.read("1")}")
+      Log.take().foreach(l => println(s"  log: $l"))
+      println(s"S2 read(9) outside a request -> ${try posts.read("9") catch case NonFatal(t) => s"${t.getClass.getSimpleName}: ${t.getMessage}"}")
+      Log.take().foreach(l => println(s"  log: $l"))
+      val r = server.request("GET", "/api/relay/1", headers = Seq("X-Request" -> "R"))
+      server.runAll()
+      show("R GET /api/relay/1, before the service answers", r)
+      println(s"the engine answered ${ServiceEngine.pump()} calls")
+      show("R", r)
+      println(s"server errors: ${server.errors.size}")
     }

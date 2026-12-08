@@ -1,0 +1,28 @@
+GET /api/blog/posts/post/1
+  -> 200 [application/json] {"id":"1","title":"First","slug":"first","text":"Hello","tags":["scala","rest"],"author":{"id":"u1","name":"Ada"},"version":1}
+  events: load BlogPost 1; prepare write BlogPost for BlogPostController.read with a view
+GET /api/blog/posts/post/9
+  -> 404
+  events: load BlogPost 9
+GET /api/blog/posts/post/slug/second
+  -> 200 [application/json] {"id":"2","title":"Second","slug":"second","text":"More","tags":["scala"],"author":{"id":"u2","name":"Grace"},"version":4}
+  events: prepare write BlogPost for BlogPostController.readBySlug with a view
+GET /api/blog/posts/post/slug/none
+  -> 404
+GET /api/blog/posts?tag=scala&limit=1
+  -> 200 [application/json] [{"id":"1","title":"First"}]
+  events: prepare write Seq[BlogPost] for BlogPostsController.list with a view
+GET /api/blog/posts
+  -> 200 [application/json] [{"id":"1","title":"First"},{"id":"2","title":"Second"}]
+  events: prepare write Seq[BlogPost] for BlogPostsController.list with a view
+GET /api/blog/posts/later/2
+  -> 200 [application/json] {"id":"2","title":"Second"}
+  events: load BlogPost 2; prepare write BlogPost for BlogPostsController.later with a view
+GET /api/blog/posts/post/1/editor
+  -> 403 [application/problem+json] {"type":"/problems/forbidden","title":"Forbidden","status":403,"detail":"this needs an administrator","instance":"/api/blog/posts/post/1/editor"}
+GET /api/blog/posts/post/1/editor [X-User: bob;reader]
+  -> 403 [application/problem+json] {"type":"/problems/forbidden","title":"Forbidden","status":403,"detail":"this needs an administrator","instance":"/api/blog/posts/post/1/editor"}
+GET /api/blog/posts/post/1/editor [X-User: ada;admin]
+  -> 200 [application/json] {"id":"1","title":"First","slug":"first","text":"Hello","tags":["scala","rest"],"author":{"id":"u1","name":"Ada"},"version":1}
+  events: load BlogPost 1; prepare write BlogPost for BlogPostController.editor with a view
+reports -> 0

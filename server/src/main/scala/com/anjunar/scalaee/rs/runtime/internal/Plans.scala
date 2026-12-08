@@ -6,7 +6,7 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.reflection.{ClassRegistry, Constructor, Method, Property}
 import com.anjunar.scalaee.rs.common.{Types => Shared}
 import com.anjunar.scalaee.rs.core.Configuration
-import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ParameterBinder}
+import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ParameterBinder, ParameterValidator}
 import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.spi.InstanceFactory
 
@@ -22,7 +22,9 @@ final class Plans(
     registry: ClassRegistry,
     problem: (String, ResourceMethod) => Unit,
     /** Whether the platform the deployment is for may block (8.1). */
-    blocking: Boolean = true
+    blocking: Boolean = true,
+    /** The validators of stage 6 (12.5), in their order. */
+    validators: Seq[ParameterValidator] = Nil
 ):
   import Types.*
 
@@ -94,7 +96,8 @@ final class Plans(
       paramsWait = binders.exists(_.waits),
       suspends,
       streams,
-      waits
+      waits,
+      checksOf(rm)
     )
 
   /** An `InputStream` entity: read as the client sends where the platform blocks, else a stream over memory (8.5). */
@@ -164,3 +167,18 @@ final class Plans(
           case b: ParameterBinder[?]      => new BoundValue(b.asInstanceOf[ParameterBinder[Any]], p)
           case b: AsyncParameterBinder[?] => new WaitingBound(b.asInstanceOf[AsyncParameterBinder[Any]], p)
           case _                          => new Unplanned(s"the parameter binder $name is not one")
+
+  /** Stage 6 (7.1, 12.5): per parameter, the validators that check it; null where none checks any. */
+  private def checksOf(rm: ResourceMethod): Array[ArgumentCheck] | Null =
+    if validators.isEmpty then null
+    else
+      val checks = rm.parameters.zipWithIndex.flatMap { (p, i) =>
+        val vs =
+          try validators.filter(_.validates(rm, p))
+          catch
+            case NonFatal(e) =>
+              problem(s"${rm.name}: a parameter validator failed for '${p.name}': $e", rm)
+              Nil
+        if vs.isEmpty then None else Some(new ArgumentCheck(i, rm, p, vs.toArray))
+      }
+      if checks.isEmpty then null else checks.toArray

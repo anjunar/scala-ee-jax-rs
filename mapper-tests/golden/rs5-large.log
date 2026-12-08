@@ -1,0 +1,4 @@
+document bytes -> 10000042
+answer -> 200 application/json 10000064 bytes, streamed true
+  events: prepare read BlogPost for BlogPostsController.preview with a view; prepare write BlogPost for BlogPostsController.preview with a view
+same text -> true

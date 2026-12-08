@@ -1,0 +1,15 @@
+summary(1) -> BlogPost(id=1, title=First, slug=, text=, tags=[], author=-, version=0)
+  events: load BlogPost 1; prepare write BlogPost for BlogPostController.read with a view
+read(2) -> BlogPost(id=2, title=Second, slug=second, text=More, tags=[scala], author=Grace, version=4)
+  events: load BlogPost 2; prepare write BlogPost for BlogPostController.read with a view; resolve User u2
+create -> BlogPost(id=3, title=Client post, slug=client-post, text=From the client, tags=[client], author=Ada, version=1)
+  events: prepare read BlogPost for BlogPostController.create with a view; resolve User u1; prepared: 0 problems, 0 changes; prepare write BlogPost for BlogPostController.create with a view; resolve User u1
+stored -> BlogPost(id=3, title=Client post, slug=client-post, text=From the client, tags=[client], author=Ada, version=1)
+failure -> BadRequestException 400
+  events: prepare read BlogPost for BlogPostController.create with a view; prepared: 1 problems, 0 changes
+problems -> /title constraint: must not be blank
+document -> Some(400 /problems/validation-failed /api/blog/posts/post)
+mergeInto -> true BlogPost(id=1, title=First, slug=first, text=Hello, tags=[scala,rest], author=Ada, version=1)
+  events: load BlogPost 1; prepare write BlogPost for BlogPostController.read with a view; resolve User u1
+404 as a response -> 404 0 problems
+  events: load BlogPost 9

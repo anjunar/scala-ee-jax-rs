@@ -23,7 +23,10 @@ object ClientTypes:
 enum ArgumentKind:
   case Path, Query, Header, Form, Entity, Cancel
 
-final class ArgumentPlan(val kind: ArgumentKind, val name: String, val tpe: Type)
+/** A parameter of a trait's method: where its value goes; for the entity, the annotations its writer is given: the
+  * parameter's, then the method's, so that a method's `@UseView` applies to an entity that names none (11.6).
+  */
+final class ArgumentPlan(val kind: ArgumentKind, val name: String, val tpe: Type, val annotations: Seq[Annotation] = Nil)
 
 final class MethodPlan(
     val name: String,
@@ -66,7 +69,7 @@ final class MethodPlan(
         case ArgumentKind.Form =>
           hasForm = true
           Convert.toStrings(v).foreach(s => form += a.name -> s)
-        case ArgumentKind.Entity => entity = new Entity(v, a.tpe, contentType)
+        case ArgumentKind.Entity => entity = new Entity(v, a.tpe, contentType, a.annotations)
         case ArgumentKind.Cancel => cancel = v.asInstanceOf[Cancellation]
       i += 1
     if hasForm then entity = new Entity(Form(form.toVector), Proxies.FormType, MediaType.APPLICATION_FORM_TYPE)
@@ -121,7 +124,7 @@ object Proxies:
               if Types.is(p.tpe, ClientTypes.CancellationSym) then new ArgumentPlan(ArgumentKind.Cancel, p.name, p.tpe)
               else
                 if !client.canWrite(p.tpe, content) then problems += s"$where: no registered provider writes ${p.tpe.show} as '${content.render}'"
-                new ArgumentPlan(ArgumentKind.Entity, p.name, p.tpe)
+                new ArgumentPlan(ArgumentKind.Entity, p.name, p.tpe, annotations ++ read.method)
             }
           }.toArray
           val named = arguments.filter(_.kind == ArgumentKind.Path).map(_.name)

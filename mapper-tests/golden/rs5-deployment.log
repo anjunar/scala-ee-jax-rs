@@ -1,0 +1,20 @@
+GET /blog/posts/post/{id} BlogPostController.read (post: path 'id')
+GET /blog/posts/post/slug/{slug} BlogPostController.readBySlug (slug: path 'slug')
+GET /blog/posts/post/{id}/editor BlogPostController.editor (post: path 'id')
+POST /blog/posts/post BlogPostController.create (change: bound by Changes)
+PUT /blog/posts/post/{id} BlogPostController.update (change: bound by Changes)
+DELETE /blog/posts/post/{id} BlogPostController.delete (post: path 'id')
+GET /blog/posts BlogPostsController.list (tag: query 'tag', limit: query 'limit')
+POST /blog/posts/preview BlogPostsController.preview (post: entity)
+GET /blog/posts/later/{id} BlogPostsController.later (post: path 'id')
+PUT /blog/posts/raced/{id} BlogPostsController.raced (change: bound by Changes)
+POST /commands/invite Commands.invite (invitation: entity)
+GET /commands/page Commands.page (paging: bean Paging)
+POST /commands/check Commands.check (invitation: entity)
+GET /scoped Scoped.tenantName ()
+problems: none
+BrokenResource, deployed alone:
+  problem: BrokenResource.unguarded: 0 policy annotations, not one
+  problem: BrokenResource.otherRoot: the view UserNames is a view of User, its result a BlogPost
+  problem: BrokenResource.edit: no EntityLoader loads the target Invitation of 'change'
+  problem: BrokenResource.query: @Valid on the parameter 'q' (query 'q'), which is neither the entity nor a bean parameter; only those are validated (12.5)

@@ -1,0 +1,298 @@
+package com.anjunar.scalaee.rs.tests.mapper
+
+import scala.util.control.NonFatal
+
+import com.anjunar.scalaee.json.Json
+import com.anjunar.scalaee.json.mapper.JsonMapper
+import com.anjunar.scalaee.json.mapper.spi.AccessControl
+import com.anjunar.scalaee.json.mapper.validation.*
+import com.anjunar.scalaee.reflection.*
+import com.anjunar.scalaee.rs.*
+import com.anjunar.scalaee.rs.client.{Client, Entity, RestClient}
+import com.anjunar.scalaee.rs.core.Response
+import com.anjunar.scalaee.rs.json.ProblemDetails
+import com.anjunar.scalaee.rs.json.mapper.*
+import com.anjunar.scalaee.rs.runtime.{Links, RestApplication, RestApplicationBuilder}
+import com.anjunar.scalaee.rs.runtime.memory.MemoryResponse
+import com.anjunar.scalaee.rs.testkit.{ClientContracts, RestTestKit, RestTestServer}
+import com.anjunar.scalaee.rs.validation.ValidationFeature
+import com.anjunar.scalaee.validation.{ValidatorFactory, Validator}
+
+// RS5's conformance program (docs/ARCHITECTURE.md 18.2, mapperCheck): the mapper's glue and the validation module on
+// the test kit, the application's BlogPostController as a test, the client's half with @UseView and problems read back,
+// the experimental invoker and typed links, the comparison of a client trait with the model, and a document of 10 MB.
+// One section per scenario; the same log on HotSpot, in a native image and on Node.js (JavaScript, WebAssembly).
+
+/** The client's copy of the controller's contract (11.3): the views it reads and writes with (11.6). */
+@RestClient @Path("/blog/posts/post")
+trait BlogPostApi:
+  @GET @Path("/{id}") @Produces("application/json") @UseView(PostSummary)
+  def summary(@PathParam("id") id: String): BlogPost
+
+  @GET @Path("/{id}") @Produces("application/json") @UseView(FullPost)
+  def read(@PathParam("id") id: String): BlogPost
+
+  @POST @Consumes("application/json") @Produces("application/json") @UseView(FullPost)
+  def create(@HeaderParam("X-User") user: String, @UseView(NewPost) post: BlogPost): BlogPost
+
+/** A trait that has drifted from the server: a verb, a template, a query parameter and a media type the server does
+  * not have.
+  */
+@RestClient @Path("/blog/posts")
+trait DriftedApi:
+  @GET @Produces("application/json")
+  def list(@QueryParam("tag") tag: String, @QueryParam("sort") sort: String): Seq[BlogPost]
+
+  @DELETE @Path("/preview")
+  def preview(): Unit
+
+  @GET @Path("/post/{id}/history") @Produces("application/json")
+  def history(@PathParam("id") id: String): Seq[BlogPost]
+
+  @GET @Path("/post/{id}") @Produces("application/xml")
+  def asXml(@PathParam("id") id: String): String
+
+object Main:
+  // The mapper as the application builds it: validation per object through the bridge, its resolver over the store.
+  private val builder = JsonMapper.builder.access(AccessControl.permitAll).resolver(new StoreResolver).identity[BlogPost](_.id).identity[User](_.id)
+  private val factory = ValidatorFactory.builder.forMapper(builder).build()
+  val mapper: JsonMapper = builder.validation(factory).build()
+  /** Validation's own validator, for stage 6 and the application's `orThrow()` (12.5). */
+  val validator: Validator = ValidatorFactory.default.validator
+
+  private def descriptor[T](using t: TypeToken[T]): ClassDescriptor[?] =
+    t.tpe.classSymbol.flatMap(Reflection.registry.bySymbol).getOrElse(sys.error("not described: " + t.tpe.show))
+
+  private def feature: JsonMapperFeature =
+    JsonMapperFeature(mapper).loader(new StoreLoader).check(new VersionCheck).preparation(new LoggedPreparation)
+
+  private def application(resources: ClassDescriptor[?]*): RestApplicationBuilder =
+    RestApplication.builder
+      .path("api")
+      .resources(resources*)
+      .providers(descriptor[VersionConflicts], descriptor[HeaderAuthentication], descriptor[Policies], descriptor[OnePolicy])
+      .register(feature)
+      .register(ValidationFeature(validator))
+
+  private def blog: RestApplicationBuilder =
+    application(descriptor[BlogPostController], descriptor[BlogPostsController], descriptor[Commands], descriptor[Scoped])
+
+  /** The commands behind a mapper that validates nothing, so that stage 6 validates them (12.5). */
+  private def commands: RestApplicationBuilder =
+    RestApplication.builder
+      .path("api")
+      .resources(descriptor[Commands])
+      .providers(descriptor[HeaderAuthentication], descriptor[Policies], descriptor[OnePolicy])
+      .register(JsonMapperFeature(JsonMapper.permitAll))
+      .register(ValidationFeature(validator))
+
+  private val Admin  = "X-User" -> "ada;admin"
+  private val Reader = "X-User" -> "bob;reader"
+  private val JsonType = "content-type" -> "application/json"
+
+  private var timing = false
+
+  def main(args: Array[String]): Unit =
+    timing = ProgramArguments.of(args).contains("--timing")
+    Seq(
+      "rs5-deployment" -> (() => deployment()),
+      "rs5-read"       -> (() => read()),
+      "rs5-create"     -> (() => create()),
+      "rs5-update"     -> (() => update()),
+      "rs5-validation" -> (() => validation()),
+      "rs5-client"     -> (() => client()),
+      "rs5-contracts"  -> (() => contracts()),
+      "rs5-invoker"    -> (() => invoker()),
+      "rs5-links"      -> (() => links()),
+      "rs5-large"      -> (() => large())
+    ).foreach { (name, body) =>
+      println(s"=== $name")
+      Store.reset()
+      Events.take()
+      try body()
+      catch case NonFatal(t) => println(s"FAIL ${t.getClass.getSimpleName}: ${t.getMessage}")
+    }
+
+  private def line(label: String)(body: => Any): Unit =
+    val text =
+      try String.valueOf(body)
+      catch case NonFatal(t) => s"${t.getClass.getSimpleName}: ${t.getMessage}"
+    println(s"$label -> $text")
+    events()
+
+  private def events(): Unit =
+    val e = Events.take()
+    if e.nonEmpty then println(s"  events: ${e.mkString("; ")}")
+
+  private def show(r: MemoryResponse): String =
+    val kind = r.header("content-type").fold("")(t => s" [$t]")
+    s"${r.status}$kind${if r.body.isEmpty then "" else " " + r.text}"
+
+  private def call(server: RestTestServer, method: String, target: String, body: String = "", headers: Seq[(String, String)] = Nil): MemoryResponse =
+    val sent = if body.isEmpty then headers else JsonType +: headers
+    val r    = server.call(method, target, if body.isEmpty then null else body.getBytes("UTF-8"), sent).result.get
+    println(s"$method $target${headers.map((n, v) => s" [$n: $v]").mkString}${if body.isEmpty then "" else " " + body}")
+    println(s"  -> ${show(r)}")
+    events()
+    r
+
+  private def post(p: BlogPost): String =
+    s"BlogPost(id=${p.id}, title=${p.title}, slug=${p.slug}, text=${p.text.take(20)}, tags=${p.tags.mkString("[", ",", "]")}, author=${p.author.fold("-")(_.name)}, version=${p.version})"
+
+  // --- Scenarios
+
+  /** What the module supplies per parameter, and what the deployment refuses: a view of another class, a prepared
+    * change without a loader, `@Valid` where nothing validates, a method without one policy.
+    */
+  private def deployment(): Unit =
+    val d = blog.deploy()
+    for m <- d.model.methods do println(s"$m (${m.parameters.map(p => s"${p.name}: ${p.source.describe}").mkString(", ")})")
+    println(s"problems: ${if d.problems.isEmpty then "none" else d.problems.mkString("; ")}")
+    println("BrokenResource, deployed alone:")
+    val broken = application(descriptor[BrokenResource]).deploy()
+    broken.problems.foreach(p => println(s"  problem: $p"))
+
+  /** Entities by their ids through the loader; the method's view, a collection's, a later result's; a policy. */
+  private def read(): Unit =
+    val s = RestTestKit.deploy(blog)
+    call(s, "GET", "/api/blog/posts/post/1")
+    call(s, "GET", "/api/blog/posts/post/9")
+    call(s, "GET", "/api/blog/posts/post/slug/second")
+    call(s, "GET", "/api/blog/posts/post/slug/none")
+    call(s, "GET", "/api/blog/posts?tag=scala&limit=1")
+    call(s, "GET", "/api/blog/posts")
+    call(s, "GET", "/api/blog/posts/later/2")
+    call(s, "GET", "/api/blog/posts/post/1/editor")
+    call(s, "GET", "/api/blog/posts/post/1/editor", headers = Seq(Reader))
+    call(s, "GET", "/api/blog/posts/post/1/editor", headers = Seq(Admin))
+    line("reports")(s.reports.size)
+
+  /** A prepared change of a new post: the narrower view read, the full one answered (C50); problems in the mapper's
+    * form; a plain entity through the body reader with the method's view.
+    */
+  private def create(): Unit =
+    val s = RestTestKit.deploy(blog)
+    call(s, "POST", "/api/blog/posts/post", """{"id":"77","title":"Third post","text":"New","tags":["new"],"author":{"id":"u2"},"version":9}""", Seq(Admin))
+    call(s, "GET", "/api/blog/posts/post/3")
+    call(s, "POST", "/api/blog/posts/post", """{"title":"Fourth","author":{"id":"u9"}}""", Seq(Admin))
+    call(s, "POST", "/api/blog/posts/post", """{"title":"","text":"blank"}""", Seq(Admin))
+    call(s, "POST", "/api/blog/posts/post", """{"title":5,"tags":["a",null]}""", Seq(Admin))
+    call(s, "POST", "/api/blog/posts/post", """{"title":""", Seq(Admin))
+    call(s, "POST", "/api/blog/posts/post", """{"title":"Not mine"}""", Seq(Reader))
+    call(s, "POST", "/api/blog/posts/preview", """{"title":"Draft","tags":["x"],"version":3}""")
+    call(s, "POST", "/api/blog/posts/preview", """{"title":"A title that is far too long for the constraint on it"}""")
+    line("posts")(Store.posts.values.map(post).mkString("; "))
+
+  /** A prepared change on the post a path parameter names: loaded first, 404 before the body; the version check of
+    * the application (C47); a stale change 409; a delete.
+    */
+  private def update(): Unit =
+    val s = RestTestKit.deploy(blog)
+    call(s, "PUT", "/api/blog/posts/post/1", """{"id":"1","title":"First, changed","tags":["scala"],"author":{"id":"u2"},"version":1}""", Seq(Admin))
+    call(s, "PUT", "/api/blog/posts/post/1", """{"title":"Stale","version":1}""", Seq(Admin))
+    call(s, "PUT", "/api/blog/posts/post/1", """{"title":"Without a version"}""", Seq(Admin))
+    call(s, "PUT", "/api/blog/posts/post/9", """{"title":"Nobody's","version":1}""", Seq(Admin))
+    call(s, "PUT", "/api/blog/posts/post/1", """{"title":"","version":2}""", Seq(Admin))
+    call(s, "PUT", "/api/blog/posts/raced/2", """{"title":"Mine","version":4}""")
+    call(s, "GET", "/api/blog/posts/post/2")
+    call(s, "DELETE", "/api/blog/posts/post/2", headers = Seq(Admin))
+    call(s, "GET", "/api/blog/posts/post/2")
+    line("posts")(Store.posts.values.map(post).mkString("; "))
+
+  /** Stage 6 (12.5): `@Valid` on an entity and on a bean parameter; the application's own `orThrow()`; behind the
+    * application's mapper, which validates what it reads before stage 6 (JM 10).
+    */
+  private def validation(): Unit =
+    val s = RestTestKit.deploy(commands)
+    call(s, "POST", "/api/commands/invite", """{"email":"ada@example.org","seats":2}""")
+    call(s, "POST", "/api/commands/invite", """{"email":" ","seats":9}""")
+    call(s, "GET", "/api/commands/page?page=2&size=10")
+    call(s, "GET", "/api/commands/page?page=0&size=99")
+    call(s, "POST", "/api/commands/check", """{"email":"","seats":0}""")
+    val r = call(s, "POST", "/api/commands/invite", """{"seats":0}""")
+    line("read back")(MappedProblems.of(Json.parse(r.text)).all.map(p => s"${p.pathText} ${p.code} ${p.constraint}: ${p.message}").mkString("; "))
+    println("behind the application's mapper:")
+    call(RestTestKit.deploy(blog), "POST", "/api/commands/invite", """{"email":" ","seats":9}""")
+
+  /** The client's half (11.6): `@UseView` on a trait's methods and its entity, an answer merged into an object, and a
+    * failure's problems read back.
+    */
+  private def client(): Unit =
+    val s      = RestTestKit.deploy(blog)
+    val client = s.clientBuilder.register(JsonMapperFeature(mapper)).build()
+    val api    = client.target(s.baseUri.toString).proxy[BlogPostApi]
+    line("summary(1)")(post(api.summary("1")))
+    line("read(2)")(post(api.read("2")))
+    val draft = new BlogPost("", "Client post", "", "From the client", Vector("client"), Some(Store.users("u1")), 7)
+    line("create")(post(api.create("ada;admin", draft)))
+    line("stored")(post(Store.posts("3")))
+    val blank = new BlogPost("", "", "", "", Vector.empty, None, 0)
+    try api.create("ada;admin", blank)
+    catch
+      case e: WebApplicationException =>
+        line("failure")(s"${e.getClass.getSimpleName} ${e.response.status}")
+        line("problems")(MappedProblems.of(e).all.map(p => s"${p.pathText} ${p.code}: ${p.message}").mkString("; "))
+        line("document")(ProblemDetails.fromJson(e.response.readEntity[Json]).map(d => s"${d.status} ${d.problemType} ${d.instance.getOrElse("-")}"))
+    val held = new BlogPost("1", "Old title", "", "old", Vector.empty, None, 0)
+    val same = client.target(s.baseUri.toString).path("blog/posts/post/1").request().mergeInto(held).get[BlogPost]
+    line("mergeInto")(s"${same eq held} ${post(held)}")
+    val r = client.target(s.baseUri.toString).path("blog/posts/post/9").request().get[Response]
+    line("404 as a response")(s"${r.status} ${MappedProblems.of(r).all.size} problems")
+
+  /** A trait compared with the server's model (11.3 [E]). */
+  private def contracts(): Unit =
+    val s = RestTestKit.deploy(blog)
+    val client = s.clientBuilder.register(JsonMapperFeature(mapper)).build()
+    line("BlogPostApi")(ClientContracts.compare[BlogPostApi](s.application.model, client, "/api") match
+      case Seq() => "matches"
+      case ms    => ms.mkString("; "))
+    ClientContracts.compare[DriftedApi](s.application.model, client, "/api").foreach(m => println(s"DriftedApi: $m"))
+
+  /** A resource method called outside HTTP (10.7 [E]): by position, with stage 6, without filters or mappers. */
+  private def invoker(): Unit =
+    val app = blog.build()
+    def method(name: String) = app.model.methods.find(_.method.name == name).get
+    line("read")(post(app.invoker(method("read")).invoke(Store.posts("1")).asInstanceOf[BlogPost]))
+    line("list")(app.invoker(method("list")).invoke(Some("scala"), 10).asInstanceOf[Seq[BlogPost]].map(_.title).mkString(", "))
+    line("later")(app.invoker(method("later")).invoke(Store.posts("2")).asInstanceOf[scala.concurrent.Future[BlogPost]].value.map(_.map(post)))
+    line("invite")(app.invoker(method("invite")).invoke(new Invitation("ada@example.org", 2)))
+    line("invite, invalid")(app.invoker(method("invite")).invoke(new Invitation("", 9)))
+    line("editor, no policy outside HTTP")(post(app.invoker(method("editor")).invoke(Store.posts("2")).asInstanceOf[BlogPost]))
+    line("delete")(app.invoker(method("delete")).invoke(Store.posts("2")) match { case () => "no result"; case other => other })
+    line("wrong arity")(app.invoker(method("read")).invoke())
+    line("constructor from the request")(app.invoker(method("tenantName")).invoke())
+    line("readBySlug, an exception")(app.invoker(method("readBySlug")).invoke("none"))
+
+  /** Links typed by a method reference (10.7 [E]). */
+  private def links(): Unit =
+    val app  = blog.build()
+    val post = Store.posts("1")
+    line("read")(app.link(Links.to[BlogPostController](_.read(post))))
+    line("readBySlug")(app.link(Links.to[BlogPostController](_.readBySlug("a b/c"))))
+    line("editor")(app.link(Links.to[BlogPostController](_.editor(post))))
+    line("list")(app.link(Links.to[BlogPostsController](_.list(Some("scala"), 5))))
+    line("list, none")(app.link(Links.to[BlogPostsController](_.list(None, 10))))
+    line("update without its target")(app.link(Links.to[BlogPostController](_.update(null))))
+    line("update")(app.link(Links.to[BlogPostController](_.update(null)).variable("id", post)))
+    line("delete")(app.link(Links.to[BlogPostController](_.delete(post))))
+    line("page, a bean parameter")(app.link(Links.to[Commands](_.page(new Paging(2, 10)))))
+    line("page, no bean")(app.link(Links.to[Commands](_.page(null))))
+    line("not deployed")(app.link(Links.to[BrokenResource](_.unguarded())))
+    line("policy of the link")(app.link(Links.to[BlogPostController](_.delete(post))).method.annotations.flatMap(_.instance).map(_.getClass.getSimpleName).mkString(", "))
+
+  /** A document of 10 MB (18.2 RS5): read whole by the floor, parsed, read through the mapper with the method's view,
+    * written back. Timings only with `--timing`, which the golden log does not have.
+    */
+  private def large(): Unit =
+    val s    = RestTestKit.deploy(blog)
+    val text = "x" * (10 * 1000 * 1000)
+    val body = s"""{"title":"Large","text":"$text","tags":["big"]}"""
+    line("document bytes")(body.length)
+    val start = System.nanoTime()
+    val r     = s.call("POST", "/api/blog/posts/preview", body.getBytes("UTF-8"), Seq(JsonType)).result.get
+    val ms    = (System.nanoTime() - start) / 1000000
+    line("answer")(s"${r.status} ${r.header("content-type").getOrElse("-")} ${r.body.length} bytes, streamed ${r.streamed}")
+    line("same text")(Json.parse(r.text) match
+      case Json.Obj(members) => members.toMap.get("text").collect { case Json.Str(t) => t == text }.getOrElse(false)
+      case _                 => false)
+    if timing then println(s"  timing: $ms ms for the request")

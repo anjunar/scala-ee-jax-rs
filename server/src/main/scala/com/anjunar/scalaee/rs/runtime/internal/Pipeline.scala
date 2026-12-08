@@ -15,20 +15,21 @@ import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.common.{BodyInput, Candidates, ReaderChain, Streams, Text, WriterChain, Types => Shared}
 import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.*
-import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ExceptionMapper, ParameterBinder, Providers}
+import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ExceptionMapper, ParameterBinder, ParameterValidator, Providers}
 import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.spi.*
 
 // The pipeline of docs/ARCHITECTURE.md 7.1: the pre-matching filters (stage 1), matching (2), the bound request filters
-// (3), the resource instance (4), the parameters with the entity through the reader interceptors and a reader (5), the
-// call (7), the result as a response (8), the response filters (9), the writer interceptors and a writer (10),
-// completion (11); an exception at any stage is answered by 7.6, its response passing stages 9 and 10 once. The stages
-// follow each other in one method, each entered when the call is at it (C38); a stage whose future is not complete
-// records where the call is, the member or the parameter, and ends the turn, and the floor's `execute` enters the same
-// method there in a later turn (8.1). What may wait (8.2): the body; a request filter, a parameter's converter, binder
-// or body reader, a response filter and a writer interceptor that is one of the counterparts that wait; a result that
-// is a `Future`; an `AsyncResponse`. What a method's plan has is decided at deployment (5.5): each member in the array
-// of its form, so that a request tests no member's type, and a plan whose parameters do not wait binds them as RS1 did.
+// (3), the resource instance (4), the parameters with the entity through the reader interceptors and a reader (5),
+// their object validation where a validator checks them (6), the call (7), the result as a response (8), the response
+// filters (9), the writer interceptors and a writer (10), completion (11); an exception at any stage is answered by
+// 7.6, its response passing stages 9 and 10 once. The stages follow each other in one method, each entered when the
+// call is at it (C38); a stage whose future is not complete records where the call is, the member or the parameter,
+// and ends the turn, and the floor's `execute` enters the same method there in a later turn (8.1). What may wait (8.2):
+// the body; a request filter, a parameter's converter, binder or body reader, a response filter and a writer
+// interceptor that is one of the counterparts that wait; a result that is a `Future`; an `AsyncResponse`. What a
+// method's plan has is decided at deployment (5.5): each member in the array of its form, so that a request tests no
+// member's type, and a plan whose parameters do not wait binds them as RS1 did.
 
 /** How one argument comes from the request (7.2), chosen at deployment. One that waits (8.2) gives its `Future`
   * through `bindLater`, and its outcome is taken in the request's later turn through `resumed`.
@@ -124,8 +125,7 @@ final class EntityValue(tpe: Type, annotations: Seq[Annotation], readers: Candid
 
   override def resumed(outcome: Try[Any], call: Call): Any = outcome match
     case Success(v)                          => v
-    case Failure(w: WebApplicationException) => throw w
-    case Failure(_)                          => throw call.own(400, s"the entity does not read as ${tpe.show}")
+    case Failure(e)                          => throw call.unread(e, tpe)
 
 /** A parameter binder's value (10.7); its exception is answered as one the method threw (7.6). */
 final class BoundValue(binder: ParameterBinder[Any], parameter: ResourceParameter) extends Binder:
@@ -155,6 +155,22 @@ object Binders:
         out(i) = binders(i).bind(call)
         i += 1
       out
+
+/** Stage 6 (7.1, 12.5): one parameter of a method and the validators that check its value. */
+final class ArgumentCheck(val index: Int, val method: ResourceMethod, val parameter: ResourceParameter, val validators: Array[ParameterValidator]):
+  def check(args: Array[Any]): Unit =
+    val value = args(index)
+    var i     = 0
+    while i < validators.length do
+      validators(i).validate(value, method, parameter)
+      i += 1
+
+object ArgumentCheck:
+  def all(checks: Array[ArgumentCheck], args: Array[Any]): Unit =
+    var i = 0
+    while i < checks.length do
+      checks(i).check(args)
+      i += 1
 
 /** What a resource method's result is, as the plan holds it (7.5). */
 object Results:
@@ -198,7 +214,9 @@ final class MethodPlan(
     /** Whether its `InputStream` entity reads the body as the client sends it (8.5). */
     val streams: Boolean = false,
     /** The stages of this plan that may wait, for the deployment report (9.4). */
-    val waits: Seq[String] = Nil
+    val waits: Seq[String] = Nil,
+    /** Stage 6 (12.5): the checks of its arguments; null where nothing checks them. */
+    val checks: Array[ArgumentCheck] | Null = null
 ):
   /** The last type matching chose for a response: a request parses `Accept`'s choice once per change. */
   private var lastType: ChosenType = new ChosenType("", MediaType.WILDCARD_TYPE, "")
@@ -217,6 +235,14 @@ final class MethodPlan(
     val c = constructor
     if c == null then throw new IllegalStateException(s"the instance factory gave no instance of ${method.resource.descriptor.name}")
     c.newInstance(ArraySeq.unsafeWrapArray(Binders.all(constructorBinders, call))*)
+
+  /** The instance outside a request (10.7, the invoker): by its constructor, where that takes no parameter. */
+  def constructOutside(): Any =
+    val c = constructor
+    if c == null then throw new IllegalStateException(s"the instance factory gave no instance of ${method.resource.descriptor.name}")
+    if constructorBinders.length > 0 then
+      throw new IllegalStateException(s"the constructor of ${method.resource.descriptor.name} takes parameters from a request; outside one it cannot be called")
+    c.newInstance()
 
   def invoke(instance: Any, args: Array[Any]): Any =
     val c = caller
@@ -370,6 +396,8 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     if stage == Stage.Params then
       if !p.paramsWait then args = Binders.all(p.binders, this)
       else if !bindWaiting(p.binders) then return
+      val checks = p.checks
+      if checks != null then ArgumentCheck.all(checks, args)
       stage = Stage.Invoke
     if stage == Stage.Invoke then
       result = p.invoke(instance, args)
@@ -876,8 +904,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
   // The entity (7.3)
 
   /** Stage 5's entity: the body's stream through the reader interceptors and a reader. A request without
-    * `Content-Type` is read as application/octet-stream; no reader is 415; a reader's failure that is not a
-    * `WebApplicationException` is 400.
+    * `Content-Type` is read as application/octet-stream; no reader is 415; a reader's failure: see [[unread]].
     */
   def readEntity(tpe: Type, annotations: Seq[Annotation], readers: Candidates): Any =
     val ct    = contentType
@@ -885,9 +912,16 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     val chain = new ReaderChain(plan.nn.providers.readerInterceptors, dispatcher.providers.entities, tpe, annotations, mt, requestHeaders, entityStream, properties, dispatcher.noReader)
     chain.withCandidates(readers)
     try chain.read()
-    catch
-      case w: WebApplicationException => throw w
-      case NonFatal(_)                => throw own(400, s"the entity does not read as ${tpe.show}")
+    catch case NonFatal(e) => throw unread(e, tpe)
+
+  /** A reader's failure (7.3, 7.6): a `WebApplicationException` as it is; an exception an exception mapper answers,
+    * such as the mapper's `JsonMappingException`, to that mapper (Spec 3.3.4); any other a 400 the client caused,
+    * `the entity does not read as T` (C84).
+    */
+  def unread(e: Throwable, tpe: Type): Throwable = e match
+    case w: WebApplicationException                          => w
+    case other if dispatcher.providers.mapperFor(other) != null => other
+    case _                                                   => own(400, s"the entity does not read as ${tpe.show}")
 
   /** The entity where its reader may wait (8.2): the reader's future, or, behind reader interceptors, the entity once
     * the interceptors' `proceed()` waited for it where the platform blocks (C41). A failure is in the future, which

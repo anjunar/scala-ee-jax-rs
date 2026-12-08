@@ -7,7 +7,7 @@ import scala.concurrent.Future
 import com.anjunar.scalaee.reflection.{Annotation, Type}
 import com.anjunar.scalaee.rs.container.ResourceInfo
 import com.anjunar.scalaee.rs.core.{HttpHeaders, MediaType, SecurityContext, UriInfo}
-import com.anjunar.scalaee.rs.model.ResourceParameter
+import com.anjunar.scalaee.rs.model.{ResourceMethod, ResourceParameter}
 
 // Parameter binders (docs/ARCHITECTURE.md 7.2, 10.7): this project's addition to Jakarta REST, in the role of
 // RESTEasy's ContextInjector. A binder supplies a parameter from the request as a whole, where one converted string is
@@ -60,3 +60,15 @@ trait BindingContext:
 
   /** The request's properties, as its filters set them. */
   def property(name: String): Option[Any]
+
+/** Object validation of a resource method's arguments (7.1, stage 6; 12.5): after stage 5 has bound them and before
+  * the method is called. A provider; each parameter of each resource method is offered to it once, at deployment, and
+  * where it [[validates]] one, [[validate]] is given that parameter's value at every request, in the parameters'
+  * order. An exception is answered as one the resource method threw (7.6). It does not wait: validation reads what
+  * stage 5 has bound. Validation's module `scala-ee-jax-rs-validation` is one; the runtime knows nothing of Validation.
+  */
+trait ParameterValidator:
+  /** Whether this validator checks the parameter of the method; asked once, at deployment. */
+  def validates(method: ResourceMethod, parameter: ResourceParameter): Boolean
+
+  def validate(value: Any, method: ResourceMethod, parameter: ResourceParameter): Unit

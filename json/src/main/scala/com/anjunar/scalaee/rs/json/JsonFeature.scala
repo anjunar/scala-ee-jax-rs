@@ -5,7 +5,7 @@ import java.io.{InputStream, OutputStream}
 import com.anjunar.scalaee.json.Json
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.common.{DeclaresMediaTypes, Streams, Text}
-import com.anjunar.scalaee.rs.core.{Feature, FeatureContext, MediaType, MultivaluedMap}
+import com.anjunar.scalaee.rs.core.{Feature, FeatureContext, MediaType, MultivaluedMap, RuntimeType}
 import com.anjunar.scalaee.rs.ext.*
 
 // scala-ee-jax-rs-json (docs/ARCHITECTURE.md 4.1, 7.3, 11.6): the JSON tree of scala-ee-json as an entity, both sides.
@@ -41,8 +41,15 @@ object JsonTreeProvider extends MessageBodyReader[Json], MessageBodyWriter[Json]
     val bytes = Text.encode(value.render, mediaType)
     entityStream.write(bytes, 0, bytes.length)
 
-/** Registers the JSON tree's provider: `ClientBuilder.newBuilder.register(JsonFeature)`. */
+/** Registers the JSON tree's provider and the problem document's on both sides (`ClientBuilder.newBuilder.register(
+  * JsonFeature)`, `RestApplication.builder.register(JsonFeature)`); on the server also the answer to a body that is no
+  * JSON and the filter that gives a problem document its `instance` (12.4).
+  */
 object JsonFeature extends Feature:
   def configure(context: FeatureContext): Boolean =
     context.register(JsonTreeProvider)
+    context.register(ProblemDetailsProvider)
+    if context.configuration.runtimeType == RuntimeType.SERVER then
+      context.register(new SyntaxProblems())
+      context.register(ProblemInstances)
     true

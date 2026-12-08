@@ -2,30 +2,89 @@ package com.anjunar.scalaee.rs.json.mapper
 
 import java.io.{InputStream, OutputStream}
 
+import scala.concurrent.{ExecutionContext, Future}
+import scala.util.control.NonFatal
+
 import com.anjunar.scalaee.json.Json
-import com.anjunar.scalaee.json.mapper.{JsonMapper, MergeOptions, WriteOptions}
+import com.anjunar.scalaee.json.mapper.*
 import com.anjunar.scalaee.reflection.*
+import com.anjunar.scalaee.rs.{NotFoundException, PathParam}
 import com.anjunar.scalaee.rs.client.InvocationBuilder
 import com.anjunar.scalaee.rs.common.{DeclaresMediaTypes, Streams, Text, Types}
-import com.anjunar.scalaee.rs.core.{Feature, FeatureContext, MediaType, MultivaluedMap}
+import com.anjunar.scalaee.rs.container.*
+import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.*
-import com.anjunar.scalaee.rs.json.JsonTreeProvider
+import com.anjunar.scalaee.rs.json.{JsonTreeProvider, ProblemDetails, ProblemDetailsProvider, ProblemInstances, ProblemTypes, SyntaxProblems}
+import com.anjunar.scalaee.rs.model.*
 
-/** The client's half of the glue to the mapper (docs/ARCHITECTURE.md 11.6, 12.4): objects read and written through
-  * it as JSON, and an answer merged into the object a call names with `mergeInto`, by a reader interceptor, since a
-  * reader only creates. The mapper's policy is the application's: the feature takes the mapper as it is built.
+/** The glue between the mapper and HTTP (docs/ARCHITECTURE.md 11.6, 12.4, Q-RS3), one feature for both sides: what
+  * belongs to the side it is registered with is added there (`configuration.runtimeType`).
   *
-  * Registers the JSON tree's provider too, which nearness puts first for `Json` itself (7.3).
+  * Both sides: objects read and written through the mapper as JSON, with the view `@UseView` names; problem documents.
+  * The client: an answer merged into the object a call names with `mergeInto`. The server: prepared changes as
+  * parameters (`PreparedChange[T]`, new or on the entity a path parameter names), entities loaded by their ids through
+  * the application's [[EntityLoader]]s, the mapper's exceptions answered as RFC 9457 problem documents, the views
+  * preloaded and checked at deployment, and the hooks [[ChangeCheck]] and [[CallPreparation]].
+  *
+  * The mapper's policy is the application's: the feature takes the mapper as it is built, in a browser
+  * `JsonMapper.permitAll` (JM Q-J4). Registers the JSON tree's provider too, which nearness puts first for `Json`
+  * itself (7.3).
   */
-final class JsonMapperFeature(mapper: JsonMapper) extends Feature:
-  private def handles(tpe: Type, mediaType: MediaType): Boolean =
-    MediaType.isJson(mediaType) && !Types.is(tpe, Types.StringSym) && !JsonTreeProvider.isTree(tpe)
+final class JsonMapperFeature private (
+    mapper: JsonMapper,
+    loaders: Vector[EntityLoader],
+    asyncLoaders: Vector[AsyncEntityLoader],
+    checks: Vector[ChangeCheck],
+    asyncChecks: Vector[AsyncChangeCheck],
+    preparations: Vector[CallPreparation],
+    asyncPreparations: Vector[AsyncCallPreparation],
+    validationFailed: String,
+    conflict: String
+) extends Feature:
+  import JsonMapperFeature.*
+
+  private def copy(
+      loaders: Vector[EntityLoader] = loaders,
+      asyncLoaders: Vector[AsyncEntityLoader] = asyncLoaders,
+      checks: Vector[ChangeCheck] = checks,
+      asyncChecks: Vector[AsyncChangeCheck] = asyncChecks,
+      preparations: Vector[CallPreparation] = preparations,
+      asyncPreparations: Vector[AsyncCallPreparation] = asyncPreparations,
+      validationFailed: String = validationFailed,
+      conflict: String = conflict
+  ): JsonMapperFeature =
+    new JsonMapperFeature(mapper, loaders, asyncLoaders, checks, asyncChecks, preparations, asyncPreparations, validationFailed, conflict)
+
+  /** Loads entities for path and query parameters and for the targets of prepared changes (server). */
+  def loader(loader: EntityLoader): JsonMapperFeature           = copy(loaders = loaders :+ loader)
+  def loader(loader: AsyncEntityLoader): JsonMapperFeature      = copy(asyncLoaders = asyncLoaders :+ loader)
+  /** Checks a change against its loaded target before it is prepared (server; C47). */
+  def check(check: ChangeCheck): JsonMapperFeature              = copy(checks = checks :+ check)
+  def check(check: AsyncChangeCheck): JsonMapperFeature         = copy(asyncChecks = asyncChecks :+ check)
+  /** Prepares the calls of the mapper a request makes (server; 12.6). */
+  def preparation(p: CallPreparation): JsonMapperFeature        = copy(preparations = preparations :+ p)
+  def preparation(p: AsyncCallPreparation): JsonMapperFeature   = copy(asyncPreparations = asyncPreparations :+ p)
+  /** The `type` of the problem documents for a document the mapper refuses (400) and for a stale change (409); the
+    * application's by default, `/problems/validation-failed` and `/problems/conflict`.
+    */
+  def problemTypes(validationFailed: String, conflict: String): JsonMapperFeature =
+    copy(validationFailed = validationFailed, conflict = conflict)
+
+  private def handles(tpe: Type, mediaType: MediaType): Boolean = MediaType.isJson(mediaType) && throughMapper(tpe)
+
+  private def viewOrNull(source: ViewOf[?] | Null): View[Any] | Null = if source == null then null else source.view.asInstanceOf[View[Any]]
+
+  // --- Both sides
 
   private object Reader extends MessageBodyReader[Any]:
     def isReadable(tpe: Type, annotations: Seq[Annotation], mediaType: MediaType): Boolean = handles(tpe, mediaType)
 
     def readFrom(tpe: Type, annotations: Seq[Annotation], mediaType: MediaType, headers: MultivaluedMap[String, String], entityStream: InputStream): Any =
-      mapper.read[Any](Json.parse(Streams.readText(entityStream, mediaType)))(using new TypeToken[Any](tpe))
+      val json = Json.parse(Streams.readText(entityStream, mediaType))
+      given TypeToken[Any] = new TypeToken[Any](tpe)
+      viewOrNull(Views.of(annotations)) match
+        case null => mapper.read[Any](json)
+        case v    => mapper.read[Any](json, v.nn)
 
   private object Writer extends MessageBodyWriter[Any], DeclaresMediaTypes:
     override def produces: Seq[MediaType] = JsonTreeProvider.JsonTypes
@@ -33,7 +92,7 @@ final class JsonMapperFeature(mapper: JsonMapper) extends Feature:
     def isWriteable(tpe: Type, annotations: Seq[Annotation], mediaType: MediaType): Boolean = handles(tpe, mediaType)
 
     def writeTo(value: Any, tpe: Type, annotations: Seq[Annotation], mediaType: MediaType, headers: MultivaluedMap[String, String], entityStream: OutputStream): Unit =
-      val bytes = Text.encode(mapper.write(value, tpe, null, WriteOptions.default).render, mediaType)
+      val bytes = Text.encode(mapper.write(value, tpe, viewOrNull(Views.of(annotations)), WriteOptions.default).render, mediaType)
       entityStream.write(bytes, 0, bytes.length)
 
   /** `mergeInto` (11.6): where the call names an object of the type being read, the answer is merged into it, and the
@@ -48,15 +107,264 @@ final class JsonMapperFeature(mapper: JsonMapper) extends Feature:
       context.property(InvocationBuilder.MergeTarget) match
         case Some(target) if handles(context.tpe, context.mediaType) && conforms(target, context.tpe) =>
           val json = Json.parse(Streams.readText(context.inputStream, context.mediaType))
-          mapper.prepare(json, target, context.tpe, null, MergeOptions.default).orThrow().apply().target
+          mapper.prepare(json, target, context.tpe, viewOrNull(Views.of(context.annotations)), MergeOptions.default).orThrow().apply().target
         case _ => context.proceed()
+
+  // --- The server
+
+  private object MappingProblems extends ExceptionMapper[JsonMappingException]:
+    def toResponse(exception: JsonMappingException): Response =
+      new ProblemDetails(400, validationFailed, "", Some(ProblemTypes.InvalidValues), None, Some(exception.problems.toJson)).response
+
+  private object StaleChanges extends ExceptionMapper[StaleChangeException]:
+    def toResponse(exception: StaleChangeException): Response =
+      new ProblemDetails(409, conflict, "", Some(exception.getMessage)).response
+
+  /** Path and query parameters of an entity's type, through the loaders (12.4): no entity is 404. */
+  private object Loaded extends ParamConverterProvider:
+    def getConverter(tpe: Type, annotations: Seq[Annotation]): Option[ParamConverter[?]] =
+      loaders.find(_.handles(tpe)).map { l =>
+        new ParamConverter[Any]:
+          def fromString(value: String): Any   = l.load(tpe, value).getOrElse(throw missing(tpe, value))
+          def toString(value: Any): String     = l.id(value)
+      }
+
+    override def getAsyncConverter(tpe: Type, annotations: Seq[Annotation]): Option[AsyncParamConverter[?]] =
+      asyncLoaders.find(_.handles(tpe)).map { l =>
+        new AsyncParamConverter[Any]:
+          def fromString(value: String): Future[Any] = l.load(tpe, value).map(_.getOrElse(throw missing(tpe, value)))(using ExecutionContext.parasitic)
+          def toString(value: Any): String           = l.id(value)
+      }
+
+  private def pathOf(annotations: Seq[Annotation]): Option[String] =
+    annotations.iterator.flatMap(_.instance).collectFirst { case p: PathParam => p.value }
+
+  /** Whether a prepared change on a path parameter's entity has to wait: its loader or a check does. */
+  private def waits(tpe: Type, annotations: Seq[Annotation]): Boolean =
+    pathOf(annotations).isDefined && {
+      val element = tpe.typeArguments.headOption
+      asyncChecks.nonEmpty || element.exists(e => !loaders.exists(_.handles(e)) && asyncLoaders.exists(_.handles(e)))
+    }
+
+  private def document(context: BindingContext): Json =
+    val bytes = context.entity
+    Json.parse(Text.decode(bytes, 0, bytes.length, context.mediaType.orNull))
+
+  private def viewOf(context: BindingContext): View[Any] | Null =
+    viewOrNull(Views.of(context.parameter.annotations) match
+      case null => Views.of(context.resourceInfo.resource.annotations)
+      case v    => v)
+
+  private def idOf(context: BindingContext, explicit: String): String =
+    val name = if explicit.isEmpty then context.parameter.name else explicit
+    context.uriInfo.pathParameters.get(name).flatMap(_.headOption).getOrElse("")
+
+  /** `PreparedChange[T]`: without a binding annotation `mapper.prepareNew`; with `@PathParam` the target through a
+    * loader, a missing one 404 before the body is read, then the checks, then `mapper.prepare` (12.4, C46, C47).
+    */
+  private object Changes extends ParameterBinder[Any]:
+    def binds(tpe: Type, annotations: Seq[Annotation]): Boolean = isChange(tpe) && !waits(tpe, annotations)
+
+    def bind(context: BindingContext): Any =
+      val element = context.parameter.tpe.typeArguments.head
+      pathOf(context.parameter.annotations) match
+        case None => mapper.prepareNew(document(context), element, viewOf(context), MergeOptions.default)
+        case Some(explicit) =>
+          val id     = idOf(context, explicit)
+          val loader = loaders.find(_.handles(element)).getOrElse(throw new IllegalStateException(s"no EntityLoader loads ${element.show}"))
+          val target = loader.load(element, id).getOrElse(throw missing(element, id))
+          val json   = document(context)
+          checks.foreach(_.check(target, json, context))
+          mapper.prepare(json, target, element, viewOf(context), MergeOptions.default)
+
+  private object WaitingChanges extends AsyncParameterBinder[Any]:
+    private given ExecutionContext = ExecutionContext.parasitic
+
+    def binds(tpe: Type, annotations: Seq[Annotation]): Boolean = isChange(tpe) && waits(tpe, annotations)
+
+    def bind(context: BindingContext): Future[Any] =
+      val element = context.parameter.tpe.typeArguments.head
+      val id      = idOf(context, pathOf(context.parameter.annotations).getOrElse(""))
+      val target: Future[Any] = loaders.find(_.handles(element)) match
+        case Some(l) => Future.fromTry(scala.util.Try(l.load(element, id).getOrElse(throw missing(element, id))))
+        case None =>
+          asyncLoaders.find(_.handles(element)) match
+            case Some(l) => l.load(element, id).map(_.getOrElse(throw missing(element, id)))
+            case None    => Future.failed(new IllegalStateException(s"no EntityLoader loads ${element.show}"))
+      target.flatMap { t =>
+        val json = document(context)
+        checks.foreach(_.check(t, json, context))
+        asyncChecks.foldLeft(Future.unit)((f, c) => f.flatMap(_ => c.check(t, json, context)))
+          .map(_ => mapper.prepare(json, t, element, viewOf(context), MergeOptions.default))
+      }
+
+  /** Per resource method (7.4): the method's view for an entity parameter that names none, since a reader is given
+    * the parameter's annotations (Spec 4.2.1); and the preparation of the mapper's calls, where there is any.
+    */
+  private object PerMethod extends DynamicFeature:
+    def configure(resourceInfo: ResourceInfo, context: FeatureContext): Unit =
+      val rm         = resourceInfo.resource
+      val methodView = rm.annotations.find(a => a.instance.exists(_.isInstanceOf[UseView]))
+      val entity     = rm.parameters.find(p => p.source == ParameterSource.Entity && throughMapper(p.tpe))
+      for a <- methodView; p <- entity if Views.of(p.annotations) == null do context.register(new MethodView(a))
+      if preparations.nonEmpty || asyncPreparations.nonEmpty then
+        val read = entity.map(p => (p.tpe, Views.of(p.annotations)))
+          .orElse(rm.parameters.find(p => isChange(p.tpe)).map(p => (p.tpe.typeArguments.head, Views.of(p.annotations))))
+        for (tpe, own) <- read do
+          val call = (request: ContainerRequestContext) =>
+            new MapperCall(request, rm, true, tpe, Option(if own != null then own else Views.of(rm.annotations)).map(_.view))
+          if asyncPreparations.isEmpty then context.register(new PrepareRead(call)) else context.register(new PrepareReadLater(call))
+        if resultElement(rm.result).nonEmpty then
+          val view = Option(Views.of(rm.annotations)).map(_.view)
+          val call = (request: ContainerRequestContext, tpe: Type) => new MapperCall(request, rm, false, tpe, view)
+          if asyncPreparations.isEmpty then context.register(new PrepareWrite(call)) else context.register(new PrepareWriteLater(call))
+
+  private final class MethodView(annotation: Annotation) extends ReaderInterceptor:
+    def aroundReadFrom(context: ReaderInterceptorContext): Any =
+      if Views.of(context.annotations) == null then context.annotations = context.annotations :+ annotation
+      context.proceed()
+
+  private final class PrepareRead(call: ContainerRequestContext => MapperCall) extends ContainerRequestFilter:
+    def filter(requestContext: ContainerRequestContext): Unit =
+      val c = call(requestContext)
+      preparations.foreach(_.prepare(c))
+
+  private final class PrepareReadLater(call: ContainerRequestContext => MapperCall) extends AsyncContainerRequestFilter:
+    def filter(requestContext: ContainerRequestContext): Future[Unit] = prepareAll(call(requestContext))
+
+  /** Before the writer: only for an entity the mapper writes. */
+  private def written(response: ContainerResponseContext): Option[Type] =
+    if !response.hasEntity then None
+    else response.entityType.filter(t => throughMapper(t) && response.mediaType.forall(MediaType.isJson))
+
+  private final class PrepareWrite(call: (ContainerRequestContext, Type) => MapperCall) extends ContainerResponseFilter:
+    def filter(requestContext: ContainerRequestContext, responseContext: ContainerResponseContext): Unit =
+      for t <- written(responseContext) do
+        val c = call(requestContext, t)
+        preparations.foreach(_.prepare(c))
+
+  private final class PrepareWriteLater(call: (ContainerRequestContext, Type) => MapperCall) extends AsyncContainerResponseFilter:
+    def filter(requestContext: ContainerRequestContext, responseContext: ContainerResponseContext): Future[Unit] =
+      written(responseContext).fold(Future.unit)(t => prepareAll(call(requestContext, t)))
+
+  private def prepareAll(call: MapperCall): Future[Unit] =
+    given ExecutionContext = ExecutionContext.parasitic
+    try
+      preparations.foreach(_.prepare(call))
+      asyncPreparations.foldLeft(Future.unit)((f, p) => f.flatMap(_ => p.prepare(call)))
+    catch case NonFatal(e) => Future.failed(e)
+
+  /** At deployment (9.4): every view preloaded, so that one that does not resolve fails the deployment; its root
+    * compared with the entities it applies to, through collections, `Option`, `Future` and `PreparedChange`, since the
+    * mapper's forms that take a `Type` accept a view of any class (C45); a loader for every prepared change on a path
+    * parameter.
+    */
+  private object Check extends ModelValidator:
+    def validate(model: ResourceModel): Seq[DeploymentProblem] =
+      val problems = Vector.newBuilder[DeploymentProblem]
+      val preloaded = scala.collection.mutable.Set.empty[ViewOf[?]]
+      for m <- model.methods do
+        def problem(message: String): Unit = problems += new DeploymentProblem(s"${m.name}: $message", Some(m.resource.descriptor), Some(m.method))
+        def resolves(v: ViewOf[?]): Boolean =
+          if preloaded.contains(v) then true
+          else
+            try
+              mapper.preload(v.view)
+              preloaded += v
+              true
+            catch
+              case NonFatal(e) =>
+                problem(s"the view ${v.name} does not resolve: ${e.getMessage}")
+                false
+        def fits(v: ViewOf[?], tpe: Type, what: String): Unit =
+          if !conforms(tpe, v.view.root.tpe) then problem(s"the view ${v.name} is a view of ${v.view.root.tpe.show}, $what a ${tpe.show}")
+        val mv = Views.of(m.annotations)
+        if mv != null && resolves(mv) then resultElement(m.result).foreach(fits(mv, _, "its result"))
+        for p <- m.parameters if (p.source == ParameterSource.Entity && throughMapper(p.tpe)) || isChange(p.tpe) do
+          val own     = Views.of(p.annotations)
+          val element = if isChange(p.tpe) then p.tpe.typeArguments.head else elementOf(p.tpe).getOrElse(p.tpe)
+          val v       = if own != null then own else mv
+          if v != null && (own == null || resolves(own)) then fits(v, element, s"its parameter '${p.name}'")
+          if isChange(p.tpe) && pathOf(p.annotations).isDefined && !loaders.exists(_.handles(element)) && !asyncLoaders.exists(_.handles(element)) then
+            problem(s"no EntityLoader loads the target ${element.show} of '${p.name}'")
+      problems.result()
 
   def configure(context: FeatureContext): Boolean =
     context.register(JsonTreeProvider)
+    context.register(ProblemDetailsProvider)
     context.register(Reader)
     context.register(Writer)
-    context.register(Merge)
+    if context.configuration.runtimeType == RuntimeType.CLIENT then context.register(Merge)
+    else
+      context.register(new SyntaxProblems(validationFailed))
+      context.register(ProblemInstances)
+      context.register(MappingProblems)
+      context.register(StaleChanges)
+      if loaders.nonEmpty || asyncLoaders.nonEmpty then context.register(Loaded)
+      context.register(WaitingChanges)
+      context.register(Changes)
+      context.register(PerMethod)
+      context.register(Check)
     true
 
 object JsonMapperFeature:
-  def apply(mapper: JsonMapper): JsonMapperFeature = new JsonMapperFeature(mapper)
+  def apply(mapper: JsonMapper): JsonMapperFeature =
+    new JsonMapperFeature(mapper, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, ProblemTypes.ValidationFailed, ProblemTypes.Conflict)
+
+  private def missing(tpe: Type, id: String): NotFoundException = new NotFoundException(s"no ${tpe.show} '$id'")
+
+  private def sym[T](using t: TypeToken[T]): SymbolId = t.tpe.classSymbol.getOrElse(sys.error("no class symbol: " + t.tpe.show))
+
+  private val ChangeSym        = sym[PreparedChange[Any]]
+  private val ProblemSym       = sym[ProblemDetails]
+  private val JsonSym          = sym[Json]
+  /** The types an element is unwrapped from: collections, `Option`, `Future`, `PreparedChange` (C45). */
+  private val Wrappers: Set[SymbolId] = Set(
+    sym[Seq[Any]], sym[Vector[Any]], sym[List[Any]], sym[IndexedSeq[Any]], sym[Iterable[Any]], sym[Set[Any]],
+    Types.OptionSym, Types.FutureSym, ChangeSym
+  )
+  /** What the mapper does not read or write: text, bytes, streams, forms, responses, the tree, problem documents. */
+  private val NotMapped: Set[SymbolId] = Set(
+    Types.StringSym, Types.UnitSym, Types.InputStreamSym, Types.StreamingOutputSym, Types.FormSym, Types.ResponseSym, ProblemSym
+  )
+
+  private def isChange(tpe: Type): Boolean = Types.is(tpe, ChangeSym) && tpe.typeArguments.size == 1
+
+  /** Whether the mapper reads or writes the type (12.4): not text, bytes, a stream, a form, a response, a JSON tree or
+    * a problem document.
+    */
+  private def throughMapper(tpe: Type): Boolean = tpe.classSymbol match
+    case Some(s) => !NotMapped.contains(s) && !Types.isBytes(tpe) && !JsonTreeProvider.isTree(tpe) && !isChange(tpe)
+    case None    => false
+
+  /** The class a view applies to: through collections, `Option`, `Future` and `PreparedChange`; none for what the
+    * mapper does not write.
+    */
+  private def elementOf(tpe: Type): Option[Type] = tpe.classSymbol match
+    case Some(s) if Wrappers.contains(s) && tpe.typeArguments.size == 1 => elementOf(tpe.typeArguments.head)
+    case Some(s) if s == JsonSym || NotMapped.contains(s) || Types.isTop(tpe) || Types.isBytes(tpe) => None
+    case Some(_) if JsonTreeProvider.isTree(tpe) => None
+    case Some(_) => Some(tpe)
+    case None    => None
+
+  private def resultElement(result: ResultKind): Option[Type] = result match
+    case ResultKind.Entity(t)   => elementOf(t)
+    case ResultKind.Optional(t) => elementOf(t)
+    case ResultKind.Later(of)   => resultElement(of)
+    case _                      => None
+
+  /** The view's root is the class or one of its superclasses (C45). */
+  private def conforms(tpe: Type, root: Type): Boolean =
+    tpe.classSymbol == root.classSymbol || (tpe.classSymbol.flatMap(Reflection.registry.bySymbol) match
+      case Some(d) => d.baseTypes.exists(_.classSymbol == root.classSymbol)
+      case None    => false)
+
+/** `@UseView` among annotations. */
+private[mapper] object Views:
+  def of(annotations: Seq[Annotation]): ViewOf[?] | Null =
+    val it = annotations.iterator
+    while it.hasNext do
+      it.next().instance match
+        case Some(u: UseView) => return u.value
+        case _                =>
+    null

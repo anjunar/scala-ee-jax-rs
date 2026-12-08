@@ -102,8 +102,10 @@ final class ClientBuilder extends Configurable[ClientBuilder]:
     chosen = engine
     this
 
-  def build(): Client =
-    new Client(if chosen == null then Platform.defaultEngine() else chosen.nn, registrations.toVector, timeout, configuration)
+  /** The engine [[build]] uses: the one set, else the platform's. The CDI module wraps it (11.7). */
+  private[client] def engineOrDefault: ClientEngine = if chosen == null then Platform.defaultEngine() else chosen.nn
+
+  def build(): Client = new Client(engineOrDefault, registrations.toVector, timeout, configuration)
 
 object ClientBuilder:
   def newBuilder: ClientBuilder = new ClientBuilder

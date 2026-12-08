@@ -15,6 +15,7 @@ import com.anjunar.scalaee.rs.ext.*
 /** No annotation: described because a client trait's signature reaches it. */
 final class BlogPost(var id: String = "", var title: String = "", var tags: Vector[String] = Vector.empty, var version: Int = 0)
 
+// `@RestClient` without a target (11.7): this program makes each proxy on a target of its own, `client.target(…).proxy[T]`.
 @RestClient @Path("/service/posts")
 trait BlogPostApi:
   @GET @Path("/{id}") @Produces("application/json")

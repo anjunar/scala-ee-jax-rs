@@ -1,0 +1,12 @@
+read -> GET /api/blog/posts/post/1
+readBySlug -> GET /api/blog/posts/post/slug/a%20b%2Fc
+editor -> GET /api/blog/posts/post/1/editor
+list -> GET /api/blog/posts?tag=scala&limit=5
+list, none -> GET /api/blog/posts?limit=10
+update without its target -> IllegalArgumentException: BlogPostController.update: the template 'blog/posts/post/{id}' has no value for 'id'; give it with .variable(name, value)
+update -> PUT /api/blog/posts/post/1
+delete -> DELETE /api/blog/posts/post/1
+page, a bean parameter -> GET /api/commands/page?page=2&size=10
+page, no bean -> GET /api/commands/page
+not deployed -> IllegalArgumentException: BrokenResource is not a resource class of this application
+policy of the link -> DELETE, Path, AdminOnly

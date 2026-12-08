@@ -16,10 +16,11 @@ import com.anjunar.scalaee.rs.core.{Form, MediaType, MultivaluedMap, Response}
 // engines and their SPI are the client module's.
 
 /** Marks a trait whose methods are calls of a service (11.3). Reflection writes its proxy shape at build time;
-  * `target.proxy[T]` makes a proxy whose handler plans each method once and fills in values at each call.
+  * `target.proxy[T]` makes a proxy whose handler plans each method once and fills in values at each call. `value` is
+  * the target the trait's bean is made on with CDI (11.7, Q-RS18), `@RestClient("/service")`; empty without one.
   */
 @reflect @proxied(optional = false, delegating = true, intercepted = false)
-final class RestClient extends StaticAnnotation
+final class RestClient(val value: String = "") extends StaticAnnotation
 
 /** An entity with its type, captured as a Reflection `Type`, its media type and the annotations its writer is given
   * (7.3, 11.2).

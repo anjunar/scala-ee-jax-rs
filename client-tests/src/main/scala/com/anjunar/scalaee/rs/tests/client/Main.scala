@@ -18,7 +18,7 @@ import com.anjunar.scalaee.rs.json.mapper.JsonMapperFeature
 /** The client's conformance program (docs/ARCHITECTURE.md 18.3), ported from RS0's experiment 8: the client against
   * client-tests/server.mjs. The same program on HotSpot and as a native image through the JDK's client, on Node.js (JavaScript, WebAssembly) and in a headless browser through
   * `fetch`. A scenario whose first line is `[per-platform]` has a golden log per host: those are the differences the
-  * architecture's 11.5 names, measured.
+  * architecture's 11.5 names, measured. Its traits name no target in `@RestClient`; it makes their proxies itself.
   */
 object Main:
   given ExecutionContext = Host.executionContext

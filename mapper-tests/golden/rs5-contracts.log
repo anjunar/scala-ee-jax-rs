@@ -1,0 +1,5 @@
+BlogPostApi -> matches
+DriftedApi: DriftedApi.asXml: accepts application/xml, and BlogPostController.read produces application/json
+DriftedApi: DriftedApi.history: no resource method has the template /blog/posts/post/{id}/history
+DriftedApi: DriftedApi.list: BlogPostsController.list takes no query parameter 'sort'
+DriftedApi: DriftedApi.preview: DELETE /blog/posts/preview: the server has POST there

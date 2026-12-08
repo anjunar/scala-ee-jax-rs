@@ -12,7 +12,12 @@
 //                                             the pipeline, the deployment report, the SPI of the floor and of instances,
 //                                             and the floor in memory (5 to 9).
 //   json         scala-ee-jax-rs-json         the JSON tree of scala-ee-json as an entity.
-//   json-mapper  scala-ee-jax-rs-json-mapper  the glue to the mapper: objects as JSON, mergeInto (11.6, 12.4).
+//   json-mapper  scala-ee-jax-rs-json-mapper  the glue to the mapper: objects as JSON with views, prepared changes,
+//                                             entities by id, problem documents, mergeInto (11.6, 12.4).
+//   validation   scala-ee-jax-rs-validation   @Valid on the entity or a bean parameter, violations as a problem
+//                                             document (12.5).
+//   client-cdi   scala-ee-jax-rs-client-cdi   the client with CDI: a Client bean, the @RestClient traits as beans, the
+//                                             answer in the contexts of the call (11.7).
 //   client-tests (not published)              the client's conformance program against client-tests/server.mjs on
 //                                             HotSpot, a native image, Node.js (JavaScript, WebAssembly) and a headless
 //                                             browser (clientCheck).
@@ -111,6 +116,23 @@ lazy val jsonMapper = projectMatrix
     name            := "scala-ee-jax-rs-json-mapper",
     reflectionScope := ReflectionScope.Annotated,
     libraryDependencies += "com.anjunar" %% "scala-ee-json-mapper" % jsonV
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+// RS5 (12.5): object validation of a request object at stage 6, violations as a problem document. Scala EE Validation
+// from the local Ivy repository.
+lazy val validationV = "1.0.0-SNAPSHOT"
+
+lazy val validation = projectMatrix
+  .in(file("validation"))
+  .withId("validation")
+  .dependsOn(json)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name            := "scala-ee-jax-rs-validation",
+    reflectionScope := ReflectionScope.Annotated,
+    libraryDependencies += "com.anjunar" %% "scala-ee-validation" % validationV
   )
   .jvmPlatform(scalaVersions = Seq(scalaV))
   .jsPlatform(scalaVersions = Seq(scalaV))
@@ -244,6 +266,21 @@ lazy val cdi = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV))
   .jsPlatform(scalaVersions = Seq(scalaV))
 
+// RS5 (11.7, Q-RS18): the client with CDI, for a frontend or a service that calls others: a Client bean built from the
+// ClientCustomizer beans, every @RestClient trait a bean. On CDI's API only, without the server or Servlet.
+lazy val clientCdi = projectMatrix
+  .in(file("client-cdi"))
+  .withId("clientCdi")
+  .dependsOn(client)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name                 := "scala-ee-jax-rs-client-cdi",
+    libraryDependencies += "com.anjunar" %% "scala-ee-cdi-api" % cdiV,
+    reflectionScope      := ReflectionScope.Annotated
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
 /** CDI's container on the compile class path: Scala.js links Compile's class path (XR-RS2, second point). */
 lazy val cdiRuntimeInCompile = libraryDependencies ~= (_.map(m => if (m.name == "scala-ee-cdi-runtime") m.withConfigurations(None) else m))
 
@@ -252,7 +289,7 @@ lazy val cdiRuntimeInCompile = libraryDependencies ~= (_.map(m => if (m.name == 
 lazy val cdiTests = projectMatrix
   .in(file("cdi-tests"))
   .withId("cdiTests")
-  .dependsOn(cdi)
+  .dependsOn(cdi, clientCdi)
   .enablePlugins(ScalaEeCdiPlugin)
   .settings(
     name                := "scala-ee-jax-rs-cdi-tests",
@@ -336,6 +373,37 @@ lazy val testkitTestsWasm = project
 
 lazy val testkitCheck = taskKey[Unit]("RS4: the test kit's program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with testkit-tests/golden/.")
 
+// RS5 (18.2): the mapper's glue and the validation module on the test kit, the application's BlogPostController as a
+// test, the client's half, the experimental invoker and links, a document of 10 MB (mapperCheck).
+lazy val mapperTests = projectMatrix
+  .in(file("mapper-tests"))
+  .withId("mapperTests")
+  .dependsOn(testkit, jsonMapper, validation)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-mapper-tests",
+    notPublished,
+    reflectionScope     := ReflectionScope.All,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.mapper.Main"),
+    libraryDependencies += "com.anjunar" %% "scala-ee-json-mapper-validation" % jsonV
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = scriptLinking)
+
+lazy val mapperTestsWasm = project
+  .in(file("mapper-tests-wasm"))
+  .dependsOn(mapperTests.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+  .settings(
+    name := "scala-ee-jax-rs-mapper-tests-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.mapper.Main"),
+    wasmLinking
+  )
+
+lazy val mapperCheck = taskKey[Unit]("RS5: the mapper's glue and the validation module on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with mapper-tests/golden/.")
+
 
 // RS4: the bench server of B-RS1, B-RS2 and B-RS7 on the product (RS0's experiment 6 ported); rs0's exp6-bench drives
 // it against RESTEasy on Undertow and the bare servlets (benchLoad, one load run at a time on this machine).
@@ -365,11 +433,11 @@ lazy val serverCheck = taskKey[Unit]("The server's conformance program on HotSpo
 
 lazy val clientCheck = taskKey[Unit]("The client against client-tests/server.mjs on HotSpot, as a native image, on Node.js (JavaScript, WebAssembly) and in a headless browser, compared with client-tests/golden/.")
 
-lazy val product = Seq(api, common, client, server, json, jsonMapper, servlet, cdi, testkit)
+lazy val product = Seq(api, common, client, server, json, jsonMapper, validation, servlet, cdi, clientCdi, testkit)
 
 lazy val root = project
   .in(file("."))
-  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ cdiTests.projectRefs ++ testkitTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm, cdiTestsWasm, testkitTestsWasm))*)
+  .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ cdiTests.projectRefs ++ testkitTests.projectRefs ++ mapperTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm, cdiTestsWasm, testkitTestsWasm, mapperTestsWasm))*)
   .settings(
     // Not the server module's name: sbt 2 derives the output directory from it.
     name := "scala-ee-jax-rs-root",
@@ -456,6 +524,25 @@ lazy val root = project
         base / "target" / "conformance" / "testkit",
         streams.value.log,
         title = "Scala EE JAX-RS test kit (18.2 RS4): an application on the in-memory floor and a client on it, on four hosts, compared with testkit-tests/golden/"
+      )
+    },
+    mapperCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val base    = (ThisBuild / baseDirectory).value
+      val jvmCp   = (mapperTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (mapperTests.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir   = (mapperTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (mapperTestsWasm / Compile / fastLinkJS).value
+      val wasmDir = (mapperTestsWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.rs.tests.mapper.Main",
+        Seq("js-javascript" -> jsDir / "main.js", "js-wasm" -> wasmDir / "main.mjs"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        base / "mapper-tests" / "golden",
+        base / "target" / "conformance" / "mapper",
+        streams.value.log,
+        title = "Scala EE JAX-RS RS5: the mapper's glue, validation, the client's half, the invoker and links on the test kit, on four hosts, compared with mapper-tests/golden/"
       )
     },
     benchFiles := Def.uncached {

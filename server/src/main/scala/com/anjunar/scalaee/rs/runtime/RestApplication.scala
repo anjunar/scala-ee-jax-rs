@@ -28,7 +28,9 @@ final class RestApplication private[runtime] (
     val configuration: Configuration,
     /** Whether the platform may block, as the deployment was told (8.1, 9.2): a floor gives its requests this. */
     val blocking: Boolean,
-    dispatcher: Dispatcher
+    dispatcher: Dispatcher,
+    plans: Seq[(ResourceMethod, MethodPlan)] = Nil,
+    links: LinkResolver | Null = null
 ):
   /** The application's path: `/service`, or empty for the root. */
   def applicationPath: String = model.applicationPath
@@ -37,6 +39,17 @@ final class RestApplication private[runtime] (
     * waits goes on in a later turn from the exchange's `execute` (8.1).
     */
   def handle(exchange: RestExchange): Unit = dispatcher.handle(exchange)
+
+  /** **Experimental** (10.7 [E]): calls the resource method outside HTTP; see [[ResourceInvoker]]. */
+  def invoker(method: ResourceMethod): ResourceInvoker =
+    plans.find(_._1 eq method) match
+      case Some((_, plan)) => new ResourceInvoker(plan, dispatcher.factory)
+      case None            => throw new IllegalArgumentException(s"${method.name} is not a resource method of this application")
+
+  /** **Experimental** (10.7 [E]): the link [[Links.to]] describes, `application.link(Links.to[Posts](_.read(post)))`. */
+  def link(call: LinkCall): Link =
+    val l = links
+    if l == null then throw new IllegalStateException("this application was not deployed with links") else l.resolve(call)
 
 /** What a deployment gave: the model, every problem together, the warnings, the report, and the application where there
   * was no problem. A problem names its class and its method where it has them, so that CDI's module can add it as a
@@ -64,7 +77,7 @@ object RestApplication:
 
   /** The provider traits the server's runtime uses, for the problem of a provider that implements none. */
   final val ProviderTraits =
-    "MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator, ParameterBinder and the counterparts that wait"
+    "MessageBodyReader, MessageBodyWriter, ContainerRequestFilter, ContainerResponseFilter, ReaderInterceptor, WriterInterceptor, ExceptionMapper, DynamicFeature, Feature, ParamConverterProvider, ModelValidator, ParameterBinder, ParameterValidator and the counterparts that wait"
 
   /** The property that sets the threshold past which a response body is committed and streamed (8.5), in bytes. */
   final val ResponseBuffer = "com.anjunar.scalaee.rs.response.buffer"
@@ -256,6 +269,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
       val converters  = mutable.ArrayBuffer.empty[ParamConverterProvider]
       val binders     = mutable.ArrayBuffer.empty[(BinderMember, Int, Int)]
       val validators  = mutable.ArrayBuffer.empty[ModelValidator]
+      val checks      = mutable.ArrayBuffer.empty[(ParameterValidator, Int, Int)]
       for f <- found do
         val p    = f.instance
         var used = false
@@ -296,6 +310,11 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
             validators += v
             used = true
           case _ =>
+        p match
+          case v: ParameterValidator =>
+            checks += ((v, f.priority, f.index))
+            used = true
+          case _ =>
         if !used then problem(s"${f.name}: a provider that implements no provider trait the runtime uses (${RestApplication.ProviderTraits})", f.descriptor)
       val entities = EntityProviders(entityList.toSeq, registry, problem(_), waitingReaders = true)
       val preSorted                 = preMatching.sortBy(m => (m.priority, m.index)).toSeq
@@ -329,7 +348,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
       // 5.5: the plans, with each method's filters and interceptors; 6: the routes, each template compiled once, here.
       val classes       = (resources ++ providers).distinctBy(_.id.value)
       val configuration = new ConfigurationValue(appProps ++ props ++ featureProps, classes, instancesGiven.toSeq, enabled.toSeq)
-      val plans         = new Plans(built, factory, serverProviders, configuration, registry, (message, rm) => problem(message, rm.resource.descriptor, rm.method), blockingPossible)
+      val plans         = new Plans(built, factory, serverProviders, configuration, registry, (message, rm) => problem(message, rm.resource.descriptor, rm.method), blockingPossible, checks.sortBy((_, priority, index) => (priority, index)).map(_._1).toSeq)
       val planned  = mutable.ArrayBuffer.empty[(ResourceMethod, MethodPlan)]
       val specs    = mutable.ArrayBuffer.empty[ClassSpec]
       def compiles(text: String, ofClass: Boolean, d: ClassDescriptor[?], m: Method[?] | Null): Boolean =
@@ -372,7 +391,7 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
             case Some(s: String) => s.trim.toIntOption.getOrElse(Dispatcher.DefaultResponseBuffer)
             case _               => Dispatcher.DefaultResponseBuffer
           val dispatcher = new Dispatcher(new Tree(routes), configuration, if application == null then Report.NoApplication else application.nn, factory, serverProviders, buffer)
-          new RestApplication(model, warnings, report, configuration, blockingPossible, dispatcher)
+          new RestApplication(model, warnings, report, configuration, blockingPossible, dispatcher, planned.toSeq, new LinkResolver(model, converters.toSeq, registry))
       new Deployment(model, problems.toSeq, warnings, report, deployed)
 
   /** A provider as deployment found it: its priority, its place among the registrations, its class's descriptor. */

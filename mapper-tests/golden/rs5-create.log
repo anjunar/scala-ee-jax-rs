@@ -1,0 +1,27 @@
+POST /api/blog/posts/post [X-User: ada;admin] {"id":"77","title":"Third post","text":"New","tags":["new"],"author":{"id":"u2"},"version":9}
+  -> 200 [application/json] {"id":"3","title":"Third post","slug":"third-post","text":"New","tags":["new"],"author":{"id":"u2","name":"Grace"},"version":1}
+  events: prepare read BlogPost for BlogPostController.create with a view; resolve User u2; prepared: 0 problems, 0 changes; prepare write BlogPost for BlogPostController.create with a view
+GET /api/blog/posts/post/3
+  -> 200 [application/json] {"id":"3","title":"Third post","slug":"third-post","text":"New","tags":["new"],"author":{"id":"u2","name":"Grace"},"version":1}
+  events: load BlogPost 3; prepare write BlogPost for BlogPostController.read with a view
+POST /api/blog/posts/post [X-User: ada;admin] {"title":"Fourth","author":{"id":"u9"}}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/api/blog/posts/post","errors":[{"path":["author"],"code":"reference-refused","message":"the reference was refused","parameters":{"reason":"no such user"}}]}
+  events: prepare read BlogPost for BlogPostController.create with a view; resolve User u9; prepared: 1 problems, 0 changes
+POST /api/blog/posts/post [X-User: ada;admin] {"title":"","text":"blank"}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/api/blog/posts/post","errors":[{"path":["title"],"code":"constraint","message":"must not be blank","template":"{scalaee.validation.NotBlank.message}","constraint":"com.anjunar.scalaee.validation.constraints.NotBlank","parameters":{}}]}
+  events: prepare read BlogPost for BlogPostController.create with a view; prepared: 1 problems, 0 changes
+POST /api/blog/posts/post [X-User: ada;admin] {"title":5,"tags":["a",null]}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/api/blog/posts/post","errors":[{"path":["title"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}},{"path":["tags",1],"code":"null-not-allowed","message":"null for a property that is not optional","parameters":{}}]}
+  events: prepare read BlogPost for BlogPostController.create with a view; prepared: 2 problems, 0 changes
+POST /api/blog/posts/post [X-User: ada;admin] {"title":
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/api/blog/posts/post","errors":[{"path":[],"code":"syntax","message":"unexpected end of input at line 1, column 10","parameters":{"column":10,"line":1}}]}
+  events: prepare read BlogPost for BlogPostController.create with a view
+POST /api/blog/posts/post [X-User: bob;reader] {"title":"Not mine"}
+  -> 403 [application/problem+json] {"type":"/problems/forbidden","title":"Forbidden","status":403,"detail":"this needs an administrator","instance":"/api/blog/posts/post"}
+POST /api/blog/posts/preview {"title":"Draft","tags":["x"],"version":3}
+  -> 200 [application/json] {"id":"","title":"Draft","text":"","tags":["x"],"author":null}
+  events: prepare read BlogPost for BlogPostsController.preview with a view; prepare write BlogPost for BlogPostsController.preview with a view
+POST /api/blog/posts/preview {"title":"A title that is far too long for the constraint on it"}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/api/blog/posts/preview","errors":[{"path":["title"],"code":"constraint","message":"size must be between 0 and 40","template":"{scalaee.validation.Size.message}","constraint":"com.anjunar.scalaee.validation.constraints.Size","parameters":{"max":40,"min":0}}]}
+  events: prepare read BlogPost for BlogPostsController.preview with a view
+posts -> BlogPost(id=1, title=First, slug=first, text=Hello, tags=[scala,rest], author=Ada, version=1); BlogPost(id=2, title=Second, slug=second, text=More, tags=[scala], author=Grace, version=4); BlogPost(id=3, title=Third post, slug=third-post, text=New, tags=[new], author=Grace, version=1)

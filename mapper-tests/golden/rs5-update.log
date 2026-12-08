@@ -1,0 +1,28 @@
+PUT /api/blog/posts/post/1 [X-User: ada;admin] {"id":"1","title":"First, changed","tags":["scala"],"author":{"id":"u2"},"version":1}
+  -> 200 [application/json] {"id":"1","title":"First, changed","slug":"first","text":"Hello","tags":["scala"],"author":{"id":"u2","name":"Grace"},"version":2}
+  events: prepare read BlogPost for BlogPostController.update with a view; load BlogPost 1; version 1 checked; resolve User u2; prepared: 0 problems, /title, /tags, /author; prepare write BlogPost for BlogPostController.update with a view
+PUT /api/blog/posts/post/1 [X-User: ada;admin] {"title":"Stale","version":1}
+  -> 409 [application/problem+json] {"type":"/problems/conflict","title":"Conflict","status":409,"detail":"version 1, expected 2","instance":"/api/blog/posts/post/1"}
+  events: prepare read BlogPost for BlogPostController.update with a view; load BlogPost 1
+PUT /api/blog/posts/post/1 [X-User: ada;admin] {"title":"Without a version"}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"a change names the version it was made on","instance":"/api/blog/posts/post/1"}
+  events: prepare read BlogPost for BlogPostController.update with a view; load BlogPost 1
+PUT /api/blog/posts/post/9 [X-User: ada;admin] {"title":"Nobody's","version":1}
+  -> 404
+  events: prepare read BlogPost for BlogPostController.update with a view; load BlogPost 9
+PUT /api/blog/posts/post/1 [X-User: ada;admin] {"title":"","version":2}
+  -> 400 [application/problem+json] {"type":"/problems/validation-failed","title":"Bad Request","status":400,"detail":"The request contains invalid values","instance":"/api/blog/posts/post/1","errors":[{"path":["title"],"code":"constraint","message":"must not be blank","template":"{scalaee.validation.NotBlank.message}","constraint":"com.anjunar.scalaee.validation.constraints.NotBlank","parameters":{}}]}
+  events: prepare read BlogPost for BlogPostController.update with a view; load BlogPost 1; version 2 checked; prepared: 1 problems, 
+PUT /api/blog/posts/raced/2 {"title":"Mine","version":4}
+  -> 409 [application/problem+json] {"type":"/problems/conflict","title":"Conflict","status":409,"detail":"/title changed since phase 1","instance":"/api/blog/posts/raced/2"}
+  events: prepare read BlogPost for BlogPostsController.raced with a view; load BlogPost 2; version 4 checked
+GET /api/blog/posts/post/2
+  -> 200 [application/json] {"id":"2","title":"Changed meanwhile","slug":"second","text":"More","tags":["scala"],"author":{"id":"u2","name":"Grace"},"version":4}
+  events: load BlogPost 2; prepare write BlogPost for BlogPostController.read with a view
+DELETE /api/blog/posts/post/2 [X-User: ada;admin]
+  -> 204
+  events: load BlogPost 2; deleted 2
+GET /api/blog/posts/post/2
+  -> 404
+  events: load BlogPost 2
+posts -> BlogPost(id=1, title=First, changed, slug=first, text=Hello, tags=[scala], author=Grace, version=2)

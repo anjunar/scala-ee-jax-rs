@@ -112,7 +112,7 @@ Recorded in draft 0.4 (17.3.5).
 ## 4. State of the questions
 
 Decided: Q-RS1 to Q-RS9, Q-RS12 to Q-RS15, Q-RS17. Open: Q-RS10, Q-RS11, Q-RS16, Q-RS18. The server's first phase
-(RS1) needs none of the open ones (18.2). Recorded in draft 0.4.
+(RS1) needs none of the open ones (18.2). Recorded in draft 0.4. Since 2026-12-08 all are decided (section 6).
 
 ## 5. The order of the work after the client's first part (2026-12-07)
 
@@ -142,3 +142,31 @@ chat).
 
 10:57Z, after a pause of the session, passed on by the coordinator with its list: experiment 6 committed, the report
 of RS0's second part, draft 0.4, then RS1. Read by this project as that order.
+
+## 6. The seven points for 1.0 (2026-12-08, 05:45:33Z, project chat)
+
+This project's thread put seven points to him at 04:46:41Z, each with a recommendation, saying that the work goes on
+with the recommendations until he answers:
+
+1. Q-RS10: security only as the seam `SecurityContext`, from Servlet's authentication or a filter of the application;
+   no `@RolesAllowed`, `@PermitAll` or `@DenyAll`.
+2. Q-RS11: the project is one member, client and server together, and appears with the family as 1.0.
+3. Q-RS16: the call of a resource method outside HTTP and typed links are built and ship with 1.0, marked
+   experimental and outside the API freeze until the pilot carries them.
+4. Q-RS18: every `@RestClient` trait is a bean, its target in the annotation (`@RestClient("/service")`), which a
+   bean can replace.
+5. The pilot of RS7: the application's blog feature moved onto the new server as a copy under `pilot/`, with a patch as
+   its result; the application itself stays untouched.
+6. The budgets B-RS1 to B-RS9 and the decision records ADR-RS02, -03, -04, -06 and -13 as they stand; B-RS7 profiled in
+   RS6, and if it stays short, the reached figure put to him with its reason.
+7. No changes in the sibling repositories: XR-RS2, XR-RS3 and RR-RS1 to RR-RS3 stay recorded for after 1.0, and what
+   1.0 needs of them is solved here (the problems read back in this project's mapper module).
+
+The coordinator asked him at 05:44:39Z, after listing the ORM's points, whether "alle wie empfohlen, in allen fünf
+Threads" was enough or whether he wanted to see the other lists, this project's seven points among them. His answer,
+in reply to that message:
+
+> alles wie empfohlen
+
+Passed on to this project's thread by the coordinator as his answer to its whole list. Read by this project as: the
+seven points stand as recommended. Recorded in draft 0.10 (15.2, 16, 17.3.5).

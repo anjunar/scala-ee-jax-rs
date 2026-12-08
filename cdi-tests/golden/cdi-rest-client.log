@@ -1,0 +1,45 @@
+the Client bean: ContextEngine over Servlet's test kit
+PostsClient: a synthetic bean, scope @Singleton
+skipped in validation: 0
+S1 read(1) outside a request -> First post
+  log: client request filter: GET http://localhost/api/posts/1, in no request
+  log: request filter RequestLog#1: posts/1, X-Request call of nobody, secure false
+  log: BlogPosts#1 created with Clock#1
+  log: Work of call of nobody made
+  log: read(1) on BlogPosts#1, tick 1, work of call of nobody
+  log: response filter: 200 for posts/1, BlogPosts.read
+  log: BlogPosts#1 destroyed
+  log: Clock#1 destroyed
+  log: Work of call of nobody destroyed
+  log: client response filter: 200 for http://localhost/api/posts/1, in no request
+S2 read(9) outside a request -> NotFoundException: HTTP 404
+  log: client request filter: GET http://localhost/api/posts/9, in no request
+  log: request filter RequestLog#1: posts/9, X-Request call of nobody, secure false
+  log: BlogPosts#2 created with Clock#2
+  log: Work of call of nobody made
+  log: read(9) on BlogPosts#2, tick 1, work of call of nobody
+  log: mapper: no post 9 at posts/9
+  log: response filter: 404 for posts/9, BlogPosts.read
+  log: BlogPosts#2 destroyed
+  log: Clock#2 destroyed
+  log: Work of call of nobody destroyed
+  log: client response filter: 404 for http://localhost/api/posts/9, in no request
+R GET /api/relay/1, before the service answers -> still open
+  log: request filter RequestLog#1: relay/1, X-Request R, secure false
+  log: Work of R made
+  log: relay(1) of R calls the service
+  log: client request filter: GET http://localhost/api/posts/1, in the request of R
+the engine answered 1 calls
+R -> 200 'relayed 'First post''
+  log: request filter RequestLog#1: posts/1, X-Request call of R, secure false
+  log: BlogPosts#3 created with Clock#3
+  log: Work of call of R made
+  log: read(1) on BlogPosts#3, tick 1, work of call of R
+  log: response filter: 200 for posts/1, BlogPosts.read
+  log: BlogPosts#3 destroyed
+  log: Clock#3 destroyed
+  log: Work of call of R destroyed
+  log: client response filter: 200 for http://localhost/api/posts/1, in the request of R
+  log: response filter: 200 for relay/1, Relay.relay
+  log: Work of R destroyed
+server errors: 0

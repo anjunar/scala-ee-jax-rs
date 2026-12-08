@@ -1,0 +1,11 @@
+read -> BlogPost(id=1, title=First, slug=first, text=Hello, tags=[scala,rest], author=Ada, version=1)
+list -> First, Second
+later -> Some(Success(BlogPost(id=2, title=Second, slug=second, text=More, tags=[scala], author=Grace, version=4)))
+invite -> invited ada@example.org with 2 seats
+invite, invalid -> ConstraintViolationException: email: must not be blank; seats: must be less than or equal to 5
+editor, no policy outside HTTP -> BlogPost(id=2, title=Second, slug=second, text=More, tags=[scala], author=Grace, version=4)
+delete -> no result
+  events: deleted 2
+wrong arity -> IllegalArgumentException: BlogPostController.read takes 1 argument, not 0
+constructor from the request -> IllegalStateException: the constructor of Scoped takes parameters from a request; outside one it cannot be called
+readBySlug, an exception -> NotFoundException: no post 'none'
