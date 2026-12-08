@@ -1,0 +1,35 @@
+=== results
++ GET /results/response -> 202 content-type=application/octet-stream x-kind=response content-length=8 | accepted
+- GET /results/response -> 202 x-kind=response content-type=application/octet-stream content-length=8 | accepted
++ GET /results/response [Accept: text/html] -> 202 content-type=text/html;charset=UTF-8 x-kind=response content-length=8 | accepted
+- GET /results/response [Accept: text/html] -> 202 x-kind=response content-type=text/html;charset=UTF-8 content-length=8 | accepted
+=== deployment-discovery
++ GET /widgets/7 -> 404 content-type=text/plain;charset=UTF-8 content-length=14 |
++     404 Not Found
+- GET /widgets/7 -> 404 content-length=0
+=== preconditions
++ GET /rs2/doc -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-length=3 | doc
+- GET /rs2/doc -> 200 etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-type=application/octet-stream content-length=3 | doc
++ GET /rs2/doc [If-None-Match: "v2", "v3"] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-length=3 | doc
+- GET /rs2/doc [If-None-Match: "v2", "v3"] -> 200 etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-type=application/octet-stream content-length=3 | doc
++ GET /rs2/doc [If-Match: "v1"] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-length=3 | doc
+- GET /rs2/doc [If-Match: "v1"] -> 200 etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-type=application/octet-stream content-length=3 | doc
++ GET /rs2/doc [If-Modified-Since: Mon, 13 Nov 2023 00:00:00 GMT] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-length=3 | doc
+- GET /rs2/doc [If-Modified-Since: Mon, 13 Nov 2023 00:00:00 GMT] -> 200 etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-type=application/octet-stream content-length=3 | doc
++ GET /rs2/doc [If-None-Match: "v2"] [If-Modified-Since: Wed, 15 Nov 2023 00:00:00 GMT] -> 200 content-type=application/octet-stream etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-length=3 | doc
+- GET /rs2/doc [If-None-Match: "v2"] [If-Modified-Since: Wed, 15 Nov 2023 00:00:00 GMT] -> 200 etag="v1" last-modified=Tue, 14 Nov 2023 22:13:20 GMT content-type=application/octet-stream content-length=3 | doc
+=== response-builder
++ GET /svc/rs2/items/3 -> 200 content-type=application/octet-stream x-self=http://localhost/svc/rs2/items/3?v=1&v=2 cache-control=no-cache, max-age=60 content-language=de-CH content-length=6 | item 3
+- GET /svc/rs2/items/3 -> 200 x-self=http://localhost/svc/rs2/items/3?v=1&v=2 cache-control=no-cache, max-age=60 content-language=de-CH content-type=application/octet-stream content-length=6 | item 3
+=== streams
++   streamed true, 2 writes
+-   streamed true, 4 writes
++ GET /rs3/streams/fails-late -> 200 content-type=application/octet-stream
++   reported: IllegalStateException: failed after the commit
+- GET /rs3/streams/fails-late -> 200 content-type=application/octet-stream | part 1; part 2; part 3; 
++   streamed true, 1 write, aborted: IllegalStateException (the engine's abort)
+-   streamed true, 2 writes, aborted: failed after the commit
++   streamed true, 2 writes
++ HEAD /rs3/streams/large -> 200 content-type=application/octet-stream
+- HEAD /rs3/streams/large -> 200 content-type=application/octet-stream
+-   streamed true, 0 writes

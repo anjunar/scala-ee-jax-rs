@@ -199,6 +199,46 @@ object Conformance {
     if (failures > 0) sys.error(s"conformance check failed; see ${out / "summary.txt"}")
   }
 
+  /** RS5's replay (RS4's leftover): a conformance log printed with another floor, compared section by section with the
+    * golden files the floor's own run is compared with. Returns the differences, one block per section that differs:
+    * `=== name`, then the floor's lines that the replay lacks (`- `) and the replay's that the floor lacks (`+ `), in
+    * order of a longest common subsequence. A section without a golden file is reported as such.
+    */
+  def replayDifferences(lines: Seq[String], floorGolden: File): Seq[String] = {
+    val out = mutable.ArrayBuffer.empty[String]
+    for ((name, body) <- sections(lines)) {
+      val file = floorGolden / s"$name.log"
+      if (!file.exists) out ++= Seq(s"=== $name", "  no golden file of the floor")
+      else {
+        val expected = IO.readLines(file, UTF_8).toVector
+        val actual   = body.toVector
+        if (expected != actual) {
+          out += s"=== $name"
+          out ++= lineDiff(expected, actual)
+        }
+      }
+    }
+    out.toVector
+  }
+
+  /** `- ` and `+ ` lines between two short texts, from a longest common subsequence. */
+  private def lineDiff(a: Vector[String], b: Vector[String]): Seq[String] = {
+    val n = a.size
+    val m = b.size
+    val lcs = Array.ofDim[Int](n + 1, m + 1)
+    for (i <- n - 1 to 0 by -1; j <- m - 1 to 0 by -1)
+      lcs(i)(j) = if (a(i) == b(j)) lcs(i + 1)(j + 1) + 1 else math.max(lcs(i + 1)(j), lcs(i)(j + 1))
+    val out = mutable.ArrayBuffer.empty[String]
+    var i = 0
+    var j = 0
+    while (i < n || j < m) {
+      if (i < n && j < m && a(i) == b(j)) { i += 1; j += 1 }
+      else if (j < m && (i == n || lcs(i)(j + 1) >= lcs(i + 1)(j))) { out += "+ " + b(j); j += 1 }
+      else { out += "- " + a(i); i += 1 }
+    }
+    out.toVector
+  }
+
   /** S0's addition: a program that exists only for Node.js (JavaScript and WebAssembly), compared with golden files. */
   /** Experiment 4, part two: a sibling's own program, linked here to JavaScript and to WebAssembly, run with Node; the
     * lines that match `keep` are compared with `expected` (the sibling's own expected output) or, without one, with each

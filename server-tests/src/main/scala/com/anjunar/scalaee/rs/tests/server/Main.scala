@@ -29,7 +29,10 @@ object Main:
   def main(args: Array[String]): Unit =
     Host.arguments(args) match
       case Seq("bench", rest*) => Bench.run(rest)
-      case _                   => conformance()
+      case Seq("--servlet")    =>
+        Replay.servlet = true
+        conformance()
+      case _ => conformance()
 
   private val scenarios: Seq[(String, () => Unit)] = Seq(
     "resources"              -> resources,
@@ -76,10 +79,17 @@ object Main:
     new InMemoryFloor(configure(RestApplication.builder.resources(classes*)).build())
 
   private def send(floor: InMemoryFloor, request: MemoryRequest): MemoryResponse =
-    val r = floor.call(request)
-    println(s"${describe(request)} -> ${show(r)}")
-    reports(floor)
-    r
+    if Replay.servlet then
+      val (r, reported) = Replay.call(floor, request)
+      println(s"${describe(request)} -> ${show(r)}")
+      reported.foreach(e => println(s"  reported: ${e.getClass.getSimpleName}: ${e.getMessage}"))
+      reports(floor)
+      r
+    else
+      val r = floor.call(request)
+      println(s"${describe(request)} -> ${show(r)}")
+      reports(floor)
+      r
 
   private def reports(floor: InMemoryFloor): Unit =
     floor.reports.foreach(e => println(s"  reported: ${e.getClass.getSimpleName}: ${e.getMessage}"))

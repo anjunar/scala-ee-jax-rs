@@ -198,17 +198,18 @@ lazy val clientTestsWasm = project
 lazy val serverTests = projectMatrix
   .in(file("server-tests"))
   .withId("serverTests")
-  .dependsOn(server)
+  .dependsOn(servlet)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(
     name := "scala-ee-jax-rs-server-tests",
     notPublished,
     reflectionScope     := ReflectionScope.Annotated,
-    libraryDependencies += "com.anjunar" %% "scala-ee-json" % jsonV,
+    // RS5: with --servlet the program's requests go through the REST servlet on Servlet's test kit (Replay.scala).
+    libraryDependencies ++= Seq("com.anjunar" %% "scala-ee-json" % jsonV, "com.anjunar" %% "scala-ee-servlet-testkit" % servletV),
     Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.server.Main")
   )
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
-  .jsPlatform(scalaVersions = Seq(scalaV), settings = scriptLinking ++ Seq(Compile / fullLinkJS / scalaJSLinkerConfig ~= (_.withSemantics(_.optimized))))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = scriptLinking ++ Seq(scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.CommonJSModule)), Compile / fullLinkJS / scalaJSLinkerConfig ~= (_.withSemantics(_.optimized))))
 
 // The same program linked to WebAssembly. The floor in memory runs every turn on the caller's stack: no JSPI needed.
 lazy val serverTestsWasm = project
@@ -441,7 +442,7 @@ lazy val bench = projectMatrix
 
 lazy val benchFiles = taskKey[Unit]("RS4: writes the bench server's JVM argument file and links its JavaScript, for rs0's exp6-bench (target/bench).")
 
-lazy val servletCheck = taskKey[Unit]("RS4: the REST servlet behind SeBootstrap on the JVM's engine (HotSpot, a native image) and on Node's (JavaScript, WebAssembly with DirectStyle), probed over sockets, compared with servlet-tests/golden/.")
+lazy val servletCheck = taskKey[Unit]("RS4: the REST servlet behind SeBootstrap on the JVM's engine (HotSpot, a native image) and on Node's (JavaScript, WebAssembly with DirectStyle), probed over sockets, compared with servlet-tests/golden/; and server-tests replayed through the servlet on four hosts, its differences from the floor compared with servlet-tests/golden/replay.log.")
 
 lazy val serverCheck = taskKey[Unit]("The server's conformance program on HotSpot, as a native image and on Node.js (JavaScript, WebAssembly), compared with server-tests/golden/.")
 
@@ -491,7 +492,44 @@ lazy val root = project
         else if (IO.read(expected).replace("\r\n", "\n").trim != text.replace("\r\n", "\n").trim) { log.error(s"servletCheck: $host differs from $expected (see $logged)"); Some(host) }
         else { log.info(s"servletCheck: $host identical to its golden file (${text.linesIterator.count(_.startsWith("==="))} scenarios)"); None }
       }
-      if (failed.nonEmpty) sys.error(s"servletCheck failed on ${failed.mkString(", ")}")
+      // RS5 (RS4's leftover): server-tests' program with --servlet, every request it sends whole through the REST servlet
+      // on Servlet's test kit; its sections compared with server-tests' golden files, the floor's, and the differences
+      // with servlet-tests/golden/replay.log, the same on every host.
+      val replayCp   = (serverTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _          = (serverTests.js(scalaV) / Compile / fastLinkJS).value
+      val replayJs   = (serverTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _          = (serverTestsWasm / Compile / fastLinkJS).value
+      val replayWasm = (serverTestsWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val replayMain = "com.anjunar.scalaee.rs.tests.server.Main"
+      val replayOut  = out / "replay"
+      IO.createDirectory(replayOut)
+      val replayArgs = replayOut / "jvm.args"
+      IO.write(replayArgs, Seq("-cp", replayCp.mkString(java.io.File.pathSeparator), replayMain).map(a => "\"" + a.replace("\\", "\\\\") + "\"").mkString("\n"))
+      val replayImage = if (sys.env.contains("SCALA_EE_SKIP_NATIVE_IMAGE")) None else Some(Conformance.nativeImage(replayCp, replayMain, replayOut, log))
+      val replays = Seq(
+        "jvm"           -> Seq(javaExe, "@" + replayArgs.getAbsolutePath, "--servlet"),
+        "js-javascript" -> Seq("node", (replayJs / "main.js").getAbsolutePath, "--servlet"),
+        "js-wasm"       -> Seq("node", (replayWasm / "main.mjs").getAbsolutePath, "--servlet")
+      ) ++ replayImage.map(exe => "native-image" -> Seq(exe.getAbsolutePath, "--servlet"))
+      val replayGolden = golden / "replay.log"
+      val replayFailed = replays.flatMap { case (host, command) =>
+        val err   = new StringBuilder
+        val text  = scala.sys.process.Process(command, base).!!(scala.sys.process.ProcessLogger(_ => (), l => err.append(l).append('\n')))
+        IO.write(replayOut / s"$host.log", text)
+        if (err.nonEmpty) IO.write(replayOut / s"$host.stderr", err.toString)
+        val lines       = text.replace("\r\n", "\n").linesIterator.toVector
+        val differences = Conformance.replayDifferences(lines, base / "server-tests" / "golden")
+        val report      = replayOut / s"replay-$host.log"
+        IO.write(report, differences.mkString("", "\n", "\n"))
+        val scenarios = lines.count(_.startsWith("=== "))
+        val fails     = lines.count(_.contains("FAIL"))
+        if (!replayGolden.exists && update) { IO.copyFile(report, replayGolden); log.info(s"servletCheck: wrote $replayGolden"); None }
+        else if (!replayGolden.exists) { log.error(s"servletCheck: no golden file $replayGolden"); Some(host) }
+        else if (fails > 0) { log.error(s"servletCheck: the replay on $host has $fails lines with FAIL (see ${replayOut / s"$host.log"})"); Some(host) }
+        else if (IO.read(replayGolden).replace("\r\n", "\n").trim != differences.mkString("\n").trim) { log.error(s"servletCheck: the replay on $host differs from $replayGolden (see $report)"); Some(host) }
+        else { log.info(s"servletCheck: the replay on $host: $scenarios scenarios, ${lines.size} lines, ${differences.count(_.startsWith("=== "))} sections differ from the floor's as $replayGolden says"); None }
+      }
+      if (failed.nonEmpty || replayFailed.nonEmpty) sys.error(s"servletCheck failed on ${(failed ++ replayFailed.map("replay " + _)).mkString(", ")}")
     },
     cdiCheck := Def.uncached {
       val conv    = fileConverter.value
