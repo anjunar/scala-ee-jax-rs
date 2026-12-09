@@ -145,9 +145,11 @@ final class UriTemplate(val template: String):
     val m: Matcher = pattern.matcher(path)
     if m.matches() then Some(variables.zipWithIndex.map((n, i) => n -> Uris.decode(m.group(i + 1))).toMap) else None
 
-  /** The template with its variables replaced, each value percent-encoded as a path segment. */
+  /** The template with its variables replaced, each value percent-encoded as a path segment; a final `/` stays
+    * (F-C4-16).
+    */
   def expand(values: Map[String, String]): String =
-    var out = "/" + template.split('/').filter(_.nonEmpty).mkString("/")
+    var out = UriTemplate.normal(template)
     for n <- variables do
       val start = out.indexOf("{" + n)
       val end   = closing(out, start)
@@ -168,8 +170,18 @@ final class UriTemplate(val template: String):
   override def toString: String = template
 
 object UriTemplate:
+  /** A class's path and a method's, joined as Jakarta's `UriBuilder.path` joins them: one `/` between them, empty
+    * segments left out, and a final `/` of what is joined kept (since 1.1, F-C4-16), so that a client sends
+    * `@Path("{username}/cloudcasts/")` as it is declared, as RESTEasy and Jersey send it. The server does not use this:
+    * its templates drop a final `/` and a request's goes into the final group (3.7.3).
+    */
   def join(a: String, b: String): String =
-    "/" + (a.split('/') ++ b.split('/')).filter(_.nonEmpty).mkString("/")
+    if b.isEmpty then normal(a) else normal(a + "/" + b)
+
+  /** A path with one `/` before each segment, empty segments left out, a final `/` after a segment kept. */
+  def normal(path: String): String =
+    val joined = "/" + path.split('/').filter(_.nonEmpty).mkString("/")
+    if path.endsWith("/") && joined.length > 1 then joined + "/" else joined
 
 /** Percent-encoding without `java.net.URLEncoder`, which Scala.js has, but whose form rules are not a path's. */
 object Uris:

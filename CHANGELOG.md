@@ -58,6 +58,10 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
   decision of 2026-12-08): it remembers the view each object it read was read under, an answer or an element of one,
   and fails a call whose body, or an element of it, goes under a view that selects more (the mapper's `covers`),
   before anything is sent. An object the client made itself goes as it is.
+* A client's proxy and a trait's deferred calls send a final `/` of the path as declared, as Jakarta's
+  `UriBuilder.path` joins a trait's path and a method's: `@Path("{username}/cloudcasts/")` is sent as
+  `/jaycan/cloudcasts/`, no longer `/jaycan/cloudcasts` (F-C4-16). A method's `@Path("/")` sends the trait's path
+  with a final `/`. The server's matching is unchanged.
 * Documents (A-RS7): the stale statements of 12.7, 12.9 and 14 corrected, the requests this project received recorded
   (17.4), the guide's and `differences-from-resteasy.md`'s sections for 1.1.
 

@@ -86,6 +86,9 @@ async function service(req, res, origin) {
   if (path === '/service/echo' || path.startsWith('/service/echo;')) {
     return json(res, 200, { origin, method: req.method, path, query: url.search, headers: req.headers, body }, { 'X-Visible': 'yes', 'X-Hidden': 'yes' });
   }
+  if (path === '/service/paths' || path.startsWith('/service/paths/') || path.startsWith('/service/paths;')) {
+    return json(res, 200, { path, query: url.search });
+  }
   if (path === '/service/slow') {
     const timer = setTimeout(() => send(res, 200, { 'Content-Type': 'text/plain' }, 'slow'), Number(url.searchParams.get('ms') ?? '1000'));
     res.on('close', () => clearTimeout(timer));

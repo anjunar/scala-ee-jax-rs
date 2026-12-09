@@ -5,7 +5,7 @@
 | Date | 2026-12-08 |
 | Branch | `master`, 1.1.0-SNAPSHOT. `1.0.x` holds 1.0 and is not touched here |
 | Asked by | The stack's plan of 2026-12-08 (`ANJUNAR-STACK-PLAN.md` section 3, from `ANJUNAR-STACK-AUDIT.md` 6.7), approved by the owner and passed on by the project's coordinator, with the documents' items F-AS1 and F-AS11. The owner's word of the same day: decide as much as possible without him, ask only where a decision is really hard. The ORM's design of its unit of work (`scala-ee-orm/docs/uow/design.md` 5), whose questions Q-UOW1 to Q-UOW4 were decided as recommended |
-| Architecture | `docs/ARCHITECTURE.md` draft 0.14, the changes C142 to C152 of section 8; draft 0.15, the change C153 of section 9; draft 0.16, the change C154 of section 10; draft 0.22, the change C162 of section 11 |
+| Architecture | `docs/ARCHITECTURE.md` draft 0.14, the changes C142 to C152 of section 8; draft 0.15, the change C153 of section 9; draft 0.16, the change C154 of section 10; draft 0.22, the change C162 of section 11; draft 0.24, the change C164 of section 12 |
 
 The stack's plan names its items A-RS1 to A-RS7. `docs/ARCHITECTURE.md` uses the same ids for its assumptions (17.2),
 so there they are written "the stack's A-RS*n*".
@@ -325,3 +325,31 @@ local Ivy repository as 1.1.0-SNAPSHOT): `AccessControl.prepare`, `prepareAsync`
 | Id | Section | Change |
 |---|---|---|
 | C162 | Status, 12.4, 12.6, 17.4, App. C | The mapper's access control's turn before a call awaited where it may wait, before the writer and before a merge into a loaded object (Property's XR-PP-C2) |
+
+## 12. After the report: a final `/` of a client's path (F-C4-16)
+
+The stack's port (its C4.7.6) found, through the project's coordinator on 2026-12-09, that a proxy over a
+`@RestClient` trait, and a trait's deferred calls, dropped a final `/` of the method's path: `UriTemplate.join` and
+`expand` built `"/" + segments.filter(_.nonEmpty).mkString("/")`, so `@Path("{username}/cloudcasts/")` went as
+`/jaycan/cloudcasts`. RESTEasy sent it as declared, and Mixcloud needs the `/` (the stack's `MixcloudClientSpec`
+expects `/jaycan/cloudcasts/?`); `WebTarget.path` kept it, which the stack used until the fix. Not blocking.
+
+* **The fix** (`common`'s `UriTemplate`, which only the client uses): `join` joins a trait's path and a method's as
+  Jakarta's `UriBuilder.path` does, and as this project's own `UriBuilder` and `WebTarget.path` do: one `/` between
+  them, empty segments left out as before, and a final `/` kept, the method's, or the trait's where the method names
+  no path. `expand` keeps it after the variables are replaced, and matrix parameters follow it. A method's
+  `@Path("/")` now sends the trait's path with a final `/`, as RESTEasy and Jersey join it; no trait of this
+  project's tests or of the pilot has one.
+* **The server is unchanged.** Its templates are its own (`Matching`): a final `/` of a template is dropped and one
+  of a request goes into the final group (3.7.3, `server-tests`), so a trait shared by a resource class and a client
+  reaches its method with or without it.
+* **The run** (`client-tests`, `trailing-slash`, the same log on five hosts, a browser's included): the plans show the
+  templates; the test server answers with the path it got: `{user}/casts/` as `/service/paths/jaycan/casts/`,
+  `{user}/casts` without the `/`, a method's `/` and no method path, `//{user}//casts//` with its empty segments
+  left out, a matrix parameter after the `/` and a query, a trait's own final `/` and a path below it, the same trait
+  through `calls`, and `WebTarget.path`, unchanged.
+* **The checks.** All nine, green; `apiCheck` against 1.0.0 passes.
+
+| Id | Section | Change |
+|---|---|---|
+| C164 | Status, 11.3, App. C | A client sends a final `/` of a trait's path as declared, as Jakarta's `UriBuilder.path` joins a class's path and a method's (F-C4-16) |

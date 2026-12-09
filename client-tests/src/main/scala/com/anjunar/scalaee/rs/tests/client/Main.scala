@@ -63,6 +63,7 @@ object Main:
     "deferred-calls"      -> deferredCalls,
     "streams"             -> streams,
     "http-proxy"          -> httpProxy,
+    "trailing-slash"      -> trailingSlash,
     "end"                 -> (() => Future.unit)
   )
 
@@ -599,6 +600,32 @@ object Main:
         case e: DeploymentException =>
           println(s"WrongService: ${e.problems.size} problem(s)")
           e.problems.foreach(p => println(s"  $p"))
+
+  /** A final `/` of a trait's path is sent as declared (since 1.1, F-C4-16, from the stack's port: Mixcloud's
+    * `{username}/cloudcasts/`), by a proxy and by deferred calls; the server answers with the path it got.
+    */
+  private def trailingSlash(): Future[Unit] =
+    val c     = mapped()
+    val api   = c.target(base).proxy[SlashApi]
+    val root  = c.target(base + "/").proxy[SlashRootApi]
+    val calls = c.target(base).calls[SlashService]
+    def got(e: Json): String = s"${pick(e, "path")}${pick(e, "query")}"
+    for d <- Seq(Proxies.describe(summon[TypeToken[SlashApi]].tpe), Proxies.describe(summon[TypeToken[SlashRootApi]].tpe)) do
+      Proxies.plans(d, c) match
+        case Right(plans)   => plans.values.toSeq.sortBy(_.name).foreach(p => println(s"  ${p.show}"))
+        case Left(problems) => println(s"  FAIL ${problems.mkString("; ")}")
+    for
+      _ <- line("casts(\"jaycan\"), {user}/casts/")(api.casts("jaycan"))(got)
+      _ <- line("plain(\"jaycan\"), {user}/casts")(api.plain("jaycan"))(got)
+      _ <- line("slash(), the method's path /")(api.slash())(got)
+      _ <- line("none(), no method path")(api.none())(got)
+      _ <- line("doubled(\"a b\"), //{user}//casts//")(api.doubled("a b"))(got)
+      _ <- line("matrix(\"jaycan\", 2, 10)")(api.matrix("jaycan", 2, 10))(got)
+      _ <- line("root(), the class's final /, a target with one")(root.root())(got)
+      _ <- line("user(\"jaycan\") below it")(root.user("jaycan"))(got)
+      _ <- line("calls: casts(\"jaycan\")")(calls(_.casts("jaycan")))(got)
+      _ <- line("the target's path keeps it too")(c.target(base).path("service/paths/jaycan/casts/").request().rx().get[Json])(got)
+    yield ()
 
   /** The JDK's engine sends an `InputStream` as it reads it and gives one as the body arrives; `fetch` has both whole. */
   private def streams(): Future[Unit] =

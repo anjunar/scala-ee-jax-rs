@@ -369,6 +369,10 @@ are `val`s so that the client can read them, and its annotated `var`s, a nested 
 sends nothing (`client-tests`, `proxy-beans`). `@Context` and `@Suspended` have no meaning on a trait, nor on a bean's
 part, and are problems.
 
+The path a call is sent to is the trait's `@Path` and the method's, joined with one `/` between them, as Jakarta's
+`UriBuilder.path` joins them: since 1.1 a final `/` is sent as declared, so `@Path("{username}/cloudcasts/")` goes as
+`/jaycan/cloudcasts/`; empty segments are left out.
+
 Every problem of a trait is reported together, in one `DeploymentException`, when the proxy is made. A status the
 client does not expect becomes Jakarta's exception for it (`NotFoundException` and the others), which carries the
 response, buffered, so its problem document can be read (section 6). `ClientContracts.compare` of the test

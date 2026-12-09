@@ -53,6 +53,45 @@ trait EchoApi:
   @POST @Path("/echo") @Consumes("text/plain") @Produces("application/json")
   def matrix(@MatrixParam color: String, @MatrixParam size: Seq[String], body: String): Future[Json]
 
+/** A final `/` as declared (since 1.1, F-C4-16): a proxy sends the path as Jakarta's `UriBuilder.path` joins it,
+  * the class's and the method's, so a final `/` of the method's path, or of the class's where the method has none,
+  * stays, and empty segments go.
+  */
+@RestClient @Path("/service/paths")
+trait SlashApi:
+  @GET @Path("{user}/casts/") @Produces("application/json")
+  def casts(@PathParam user: String): Future[Json]
+
+  @GET @Path("{user}/casts") @Produces("application/json")
+  def plain(@PathParam user: String): Future[Json]
+
+  @GET @Path("/") @Produces("application/json")
+  def slash(): Future[Json]
+
+  @GET @Produces("application/json")
+  def none(): Future[Json]
+
+  @GET @Path("//{user}//casts//") @Produces("application/json")
+  def doubled(@PathParam user: String): Future[Json]
+
+  @GET @Path("{user}/casts/") @Produces("application/json")
+  def matrix(@PathParam user: String, @MatrixParam page: Int, @QueryParam limit: Int): Future[Json]
+
+/** The class's final `/`, where the method names no path. */
+@RestClient @Path("/service/paths/root/")
+trait SlashRootApi:
+  @GET @Produces("application/json")
+  def root(): Future[Json]
+
+  @GET @Path("{user}") @Produces("application/json")
+  def user(@PathParam user: String): Future[Json]
+
+/** The same as deferred calls, a trait without `Future`. */
+@Path("service/paths")
+trait SlashService:
+  @GET @Path("{user}/casts/") @Produces("application/json")
+  def casts(@PathParam user: String): Json
+
 /** A cookie on a trait (11.3): one `Cookie` header where the program may set it; a problem in a browser. */
 @RestClient @Path("/service")
 trait CookieApi:
