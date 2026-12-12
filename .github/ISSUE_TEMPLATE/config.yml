@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/anjunar/scala-ee-jax-rs/discussions
+    about: Ask how something is done, or talk an idea over before it becomes a proposal.
+  - name: Documentation
+    url: https://docs.anjunar.com/en/guides/jax-rs
+    about: The guide of Scala EE JAX-RS.
+  - name: Vulnerability
+    url: https://github.com/anjunar/scala-ee-jax-rs/security/policy
+    about: Please report vulnerabilities in private, never as an issue.
