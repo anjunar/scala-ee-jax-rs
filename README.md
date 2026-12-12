@@ -1,140 +1,134 @@
 # Scala EE JAX-RS
 
-Jakarta REST for Scala 3 on the JVM, in a GraalVM native image and on Scala.js (JavaScript and WebAssembly), built on
-Scala EE Reflection instead of runtime reflection: the server's runtime with resource classes, matching, parameters,
-providers, filters, interceptors, exception mappers, negotiation, preconditions and asynchronous processing; the
-client with a fluent API and proxies over annotated traits, in a browser too; the JSON layer and the glue to
-scala-ee-json-mapper with problem documents of RFC 9457; Validation's `@Valid`; the servlet that serves an application
-on Scala EE Servlet; CDI for both sides; and a test kit that lets client and server meet without a socket.
-How to use it is [docs/guide.md](docs/guide.md); what differs from RESTEasy is
-[docs/differences-from-resteasy.md](docs/differences-from-resteasy.md); the design is
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Jakarta REST for Scala 3: resource classes with `@Path` and `@GET`, parameters, providers, filters, interceptors,
+exception mappers, negotiation, preconditions and asynchronous processing on the server, and a client with a fluent
+API and proxies over annotated traits. The annotations, the provider traits, `Response` and the client API keep
+Jakarta's names. What RESTEasy finds by scanning the class path and calls by reflection comes from Scala EE
+Reflection's descriptors, so the resource model is built and checked once, when the application is deployed.
 
-Status: 1.0.0 (phases RS0 to RS7, `CHANGELOG.md`), the tag `v1.0.0` on the branch `1.0.x`, the API frozen; on Maven
-Central with the rest of the family (`docs/release.md`). MIT licence. `master` builds 1.1.0-SNAPSHOT: the stack's
-package of 2026-12-08 (`CHANGELOG.md`, `docs/stack-1.1/report.md`).
+The server runs as a servlet on Scala EE Servlet, on the JVM, in a GraalVM native image and on Node.js; the client
+runs there too and in a browser, where it uses `fetch`. Objects travel as JSON through the Scala EE JSON mapper, with
+problem documents (RFC 9457) for errors.
+
+JAX-RS is a member of the [Scala EE family](https://docs.anjunar.com/en/start/family), Jakarta EE's concepts in
+Scala 3.
+
+**Documentation: [docs.anjunar.com/en/guides/jax-rs](https://docs.anjunar.com/en/guides/jax-rs)**
+
+## Adding it to a build
 
 ```scala
 // project/plugins.sbt
 addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.1")
 
-// build.sbt, a Scala.js or JVM project
-enablePlugins(ScalaEeReflectionPlugin)
-reflectionScope := ReflectionScope.Annotated
-libraryDependencies += "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.0.0"
+// build.sbt
+lazy val app = project
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    reflectionScope := ReflectionScope.Annotated, // @Path, @Provider and what their signatures reach
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-jax-rs-servlet"     % "1.0.0", // the server's runtime, served on Scala EE Servlet
+      "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.0.0"  // objects as JSON; brings the client
+    )
+  )
 ```
 
-`scala-ee-jax-rs-json-mapper` brings the client, the JSON layer and scala-ee-json-mapper with it. A program that wants
-only the JSON tree depends on `scala-ee-jax-rs-client` and `scala-ee-jax-rs-json`, one without JSON on
-`scala-ee-jax-rs-client` alone.
+A program that only calls services depends on `scala-ee-jax-rs-client`, with `scala-ee-jax-rs-json` or
+`scala-ee-jax-rs-json-mapper` for JSON; a browser's module is a Scala.js project with the same lines. It needs sbt 2.1
+and Scala 3.9.0 or later; the family is built and checked on JDK 25.
 
-## Modules
+1.0.0 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds 1.1.0-SNAPSHOT, which
+is not published: `sbt publishAllLocal` puts it into the local Ivy repository.
 
-| Module | Artifact | What it holds |
-|---|---|---|
-| `api` | `scala-ee-jax-rs-api` | `@Path`, `@GET` and the other annotations, the exceptions, `Response` with its builder, `UriBuilder`, the provider traits, the container's and the client's filters and contexts, `Feature`, `DynamicFeature`, `ExceptionMapper`, `Variant`, `EntityTag`, `@RestClient`, `Entity`, `Form`, `Cancellation` |
-| `common` | `scala-ee-jax-rs-common` | what client and server share: the selection of readers and writers, the interceptor chains, the built-in providers, text encoding, conversions, URI templates, annotation inheritance |
-| `server` | `scala-ee-jax-rs` | the server's runtime: the resource model with its checks and report, matching, the pipeline with filters, interceptors, name binding, dynamic features, exception mappers, negotiation and preconditions, the seam to a floor and an in-memory floor |
-| `client` | `scala-ee-jax-rs-client` | `ClientBuilder`, `WebTarget`, the invokers, proxies over traits, the engine SPI; the JDK's HTTP client on the JVM, `fetch` on Scala.js |
-| `json` | `scala-ee-jax-rs-json` | the JSON tree of scala-ee-json as an entity (`JsonFeature`) |
-| `json-mapper` | `scala-ee-jax-rs-json-mapper` | objects as JSON through scala-ee-json-mapper with views (`@UseView`), entities by id, prepared changes, problem documents, and `mergeInto` (`JsonMapperFeature`) |
-| `validation` | `scala-ee-jax-rs-validation` | `@Valid` on an entity or a bean parameter, violations as a problem document (`ValidationFeature`) |
-| `servlet` | `scala-ee-jax-rs-servlet` | `RestServlet` and `SeBootstrap`: an application on Scala EE Servlet's container, on the JVM or on Node.js |
-| `cdi` | `scala-ee-jax-rs-cdi` | resource classes and providers as beans, the context types as beans, the deployment's problems as CDI's |
-| `client-cdi` | `scala-ee-jax-rs-client-cdi` | a `Client` bean, `@RestClient` traits as beans, the answer in the contexts of the call |
-| `testkit` | `scala-ee-jax-rs-testkit` | `RestTestKit`: the application on the in-memory floor with a client that calls it in the same process; `ClientContracts` |
-| `time` | `scala-ee-jax-rs-time` | since 1.1: `JavaTimeParameters`, the `java.time` types as parameters on the server and in a client's proxies |
-
-## A client in a frontend
+## A first example
 
 ```scala
 import scala.concurrent.Future
-import com.anjunar.scalaee.json.mapper.JsonMapper
+
 import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.client.*
-import com.anjunar.scalaee.rs.json.mapper.JsonMapperFeature
-
-@RestClient @Path("/service/posts")
-trait BlogPostApi:
-  @GET @Path("/{id}") @Produces("application/json")
-  def read(@PathParam id: String): Future[BlogPost]
-
-  @PUT @Path("/{id}") @Consumes("application/json") @Produces("application/json")
-  def update(@PathParam id: String, post: BlogPost): Future[BlogPost]
-
-val client = ClientBuilder.newBuilder.register(JsonMapperFeature(JsonMapper.permitAll)).build()
-val posts  = client.target("").proxy[BlogPostApi]   // in a browser, relative to the page's origin
-posts.read("1").foreach(post => println(post.title))
-```
-
-The build that compiles such a trait enables the `sbt-scala-ee-reflection` plugin with `reflectionScope :=
-ReflectionScope.Annotated`: the plugin writes the trait's proxy shape and describes the types its signatures reach.
-Every problem of a trait (a method without an HTTP method, a template variable without a parameter, a type no
-provider reads) is reported together, in one `DeploymentException`, when the proxy is made.
-
-In a browser a result must be a `Future`; a program linked to WebAssembly with JSPI may set
-`FetchEngine.direct` and then wait where it stands, as the JVM can.
-
-## A server without a server
-
-```scala
-import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.runtime.RestApplication
-import com.anjunar.scalaee.rs.runtime.memory.{InMemoryFloor, MemoryRequest}
+import com.anjunar.scalaee.rs.servlet.SeBootstrap
 
 @Path("widgets")
 class Widgets:
   @GET @Path("{id}") @Produces("text/plain")
-  def get(@PathParam id: Int): String = s"widget $id"
+  def get(@PathParam("id") id: Int): String = s"widget $id"
 
-val app   = RestApplication.builder.discover().build()   // every @Path class Reflection describes; all problems at once
-val floor = new InMemoryFloor(app)
-floor.call(MemoryRequest("GET", "/widgets/7")).text      // "widget 7"
-println(app.report)                                      // the routes, their parameters and plans, the warnings
+val application = RestApplication.builder.discover().build()           // every @Path class; all problems at once
+SeBootstrap.start(application, SeBootstrap.Configuration(port = 8080)) // a Future of the running instance
+
+// A client: a proxy over an annotated trait, on the JVM, on Node.js and in a browser.
+@RestClient @Path("widgets")
+trait WidgetsApi:
+  @GET @Path("{id}") @Produces("text/plain")
+  def get(@PathParam("id") id: Int): Future[String]
+
+val widgets = ClientBuilder.newBuilder.build().target("http://127.0.0.1:8080/").proxy[WidgetsApi]
+widgets.get(7)                                                         // Future("widget 7")
 ```
 
-Providers are found the same way, `@Provider` classes beside the resources, or listed, or registered by an
-`Application` or a `Feature`; the report lists each route's filters and interceptors with their priorities, and the
-filters no method binds, and which stages of each route may wait. A provider that waits implements the `Async` form of
-its trait and returns a `Future`; `.blocking(false)` tells the deployment that the platform cannot block, so that a
-synchronous interceptor before one that waits is a problem there. On a server, `SeBootstrap.start(app)` puts the application behind Scala EE Servlet's container on the JVM or on
-Node.js (`scala-ee-jax-rs-servlet`); with CDI, `SeContainerInitializer().initialize()` starts Servlet's server, to whose
-deployment `scala-ee-jax-rs-cdi` adds the REST servlet (a server built by hand produces `ServerStartup.Disabled` and calls
-`RestCdi(container).install(ServletCdi(container).install(info))`); in tests, `RestTestKit.deploy(builder)` serves it
-on the in-memory floor with a client that calls it in the same process (`scala-ee-jax-rs-testkit`), and since 1.1
-`RestTestKit.serve(rest.application, rest.turns)` serves a CDI container's application there with CDI's request context.
+`application.report` lists every route with its parameters, filters and interceptors. Since 1.1 one trait is the
+contract for both sides: the server's resource class implements it, and a client calls it through `calls[Api]`
+([the guide](https://docs.anjunar.com/en/guides/jax-rs#one-contract-for-server-and-client)).
 
-## Checking
+## Modules
 
+| Artifact | Contents |
+|---|---|
+| `scala-ee-jax-rs-api` | the annotations, the exceptions, `Response`, `UriBuilder`, the provider traits, the filters and contexts of server and client |
+| `scala-ee-jax-rs-common` | what client and server share: the selection of readers and writers, the interceptor chains, the built-in providers |
+| `scala-ee-jax-rs` | the server's runtime: the resource model with its checks and report, matching, the pipeline, the in-memory floor |
+| `scala-ee-jax-rs-client` | `ClientBuilder`, `WebTarget`, proxies over traits; the JDK's HTTP client on the JVM, `fetch` on Scala.js |
+| `scala-ee-jax-rs-json` | the JSON tree of `scala-ee-json` as an entity, problem documents |
+| `scala-ee-jax-rs-json-mapper` | objects as JSON through the mapper: views (`@UseView`), entities by identity, prepared changes |
+| `scala-ee-jax-rs-validation` | `@Valid` on an entity or a bean parameter, violations as a problem document |
+| `scala-ee-jax-rs-servlet` | `RestServlet` and `SeBootstrap`: an application on Scala EE Servlet's container |
+| `scala-ee-jax-rs-cdi`, `-client-cdi` | resource classes and providers as CDI beans; a `Client` bean and client traits as beans |
+| `scala-ee-jax-rs-testkit` | `RestTestKit`: the application in memory, with a client that calls it in the same process |
+| `scala-ee-jax-rs-time` | since 1.1: `java.time` values as parameters, on the server and in a client |
+
+All are published for the JVM and Scala.js.
+
+## Documentation
+
+The family's documentation is one site, [docs.anjunar.com](https://docs.anjunar.com/en). It describes the 1.1 line.
+
+* [JAX-RS guide](https://docs.anjunar.com/en/guides/jax-rs): one contract for server and client, the resource, the
+  application, parameters, JSON and views, errors, filters, calling it, testing, serving.
+* [Quickstart](https://docs.anjunar.com/en/start/quickstart) and [tutorial](https://docs.anjunar.com/en/tutorial): a
+  REST contract with its server and its page, from an empty directory to a complete application.
+* Reference: [annotations](https://docs.anjunar.com/en/reference/annotations),
+  [modules](https://docs.anjunar.com/en/reference/modules).
+
+In this repository:
+
+| Document | For |
+|---|---|
+| [Guide](docs/guide.md) | how to use the server, the client and their modules |
+| [Differences from RESTEasy](docs/differences-from-resteasy.md) | a RESTEasy user: what stays the same and every difference |
+| [Architecture](docs/ARCHITECTURE.md) | the design, its decisions and budgets |
+| [Changelog](CHANGELOG.md), [release](docs/release.md) | what each release changed; the owner's steps to publish |
+
+## Building from source
+
+sbt 2.1, Scala 3.9.0, JDK 25, Node.js, GraalVM's `native-image` (or `SCALA_EE_SKIP_NATIVE_IMAGE=1`) and, for the
+browser row, Playwright from `../scalajs-ui` (or `SCALA_EE_PLAYWRIGHT_HOME`). `master` takes the JSON mapper as
+1.1.0-SNAPSHOT from the local Ivy repository (`sbt publishAllLocal` in its repository); the other members come from
+Maven Central.
+
+```text
+sbt clientCheck       # the client against a test server on HotSpot, as a native image, on Node.js and in headless Chromium
+sbt serverCheck       # the server on the in-memory floor on HotSpot, as a native image and on Node.js
+sbt servletCheck      # the REST servlet over sockets on Servlet's JVM and Node.js engines
+sbt cdiCheck testkitCheck mapperCheck   # the CDI module's, the test kit's and the mapper glue's programs
+sbt cdiValidateCheck  # expects the broken deployment's cdiValidate to fail
+sbt apiCheck          # MiMa and TASTy-MiMa; SCALA_EE_API_BASELINE names the release to compare with
 ```
-sbt clientCheck
-sbt serverCheck
-```
 
-runs `client-tests` against `client-tests/server.mjs` on HotSpot, as a native image, on Node.js (JavaScript and
-WebAssembly) and in headless Chromium, and compares each host's log with `client-tests/golden/`. It needs Node.js,
-GraalVM's `native-image` (or `SCALA_EE_SKIP_NATIVE_IMAGE=1`) and Playwright from `../scalajs-ui`
-(or `SCALA_EE_PLAYWRIGHT_HOME`). `serverCheck` runs `server-tests` on the in-memory floor on HotSpot, as a native
-image and on Node.js (JavaScript and WebAssembly) and compares each log with `server-tests/golden/`; its matching
-sections are experiment 5's corpus. `node server-tests/bench.mjs <fullLinkJS main.js>` measures B-RS3 and B-RS5;
-`server-tests/bench-rs4.ps1 -Older <RS2's tree>` measures B-RS4 against RS2's runtime on four targets, and
-`node server-tests/bench-rs4-summary.mjs` makes its table.
-`sbt servletCheck` probes the REST servlet over sockets on Servlet's JVM and Node.js engines, as a native image and
-on WebAssembly too, and replays `server-tests` through it; `sbt cdiCheck`, `sbt testkitCheck` and `sbt mapperCheck`
-run the CDI module's, the test kit's and the mapper glue's programs on four hosts; `sbt cdiValidateCheck` expects
-`cdi-broken`'s `cdiValidate` to fail. `sbt benchFiles` and `bench/b-rs.ps1` measure B-RS1, B-RS2 and B-RS7 with
-rs0's driver (`docs/rs4/report.md` 4); `sbt sizeReport` weighs the programs of `bench/size` for B-RS6 and B-RS8;
-`brs9 <label>` of the bench program, and `bench-wasm`, measure B-RS9 (`docs/rs6/report.md`).
-`spikes/resteasy-compare` sends RS2's and RS6's requests to RESTEasy 7.0.5 and compares the answers with the golden
-files, and compares what RESTEasy's proxies and this project's (`sbt "clientCompare/run <recorder>"`,
-`spikes/client-compare`) send to one recording server (its README, `docs/differences-from-resteasy.md` 5).
-`bench/rs6-budgets.ps1` runs RS6's load run of every budget on the performance cores.
-`sbt pilotCheck` runs RS7's pilot, the application's blog REST module on this server, on four hosts against
-`pilot/golden/`; it needs the copy that `sh pilot/copy.sh` makes from the application's checkout (`pilot/README.md`).
-`sbt apiCheck` runs MiMa and TASTy-MiMa on the published modules, against the release `SCALA_EE_API_BASELINE` names
-once there is one; `sbt publishAllLocal` publishes the published rows to the local Ivy repository, 24 since 1.1.
+Each check compares its hosts' logs with golden files. `rs0/` is the proof of concept the architecture's measurements
+come from; it is not part of the product.
 
-Scala EE Reflection, scala-ee-json, scala-ee-json-mapper, Validation, Servlet and CDI come from the local Ivy repository
-until the family is published together (`docs/release.md`).
+## Licence
 
-`rs0/` is the proof of concept the architecture's measurements come from; it is not part of the product.
+MIT ([LICENSE](LICENSE)).
