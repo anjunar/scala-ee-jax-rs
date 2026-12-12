@@ -14,7 +14,7 @@ WrongApi: 14 problem(s)
   WrongApi.unreadable: no registered provider reads BlogPost from 'application/xml'
   WrongApi.variable: the template's variable 'id' has no parameter
 PlainApi, without @RestClient: 1 problem(s)
-  PlainApi is not described: a client trait carries @RestClient
+  PlainApi: no proxy: a client trait carries @RestClient
 BlogPostApi without the mapper's feature: 5 problem(s)
   BlogPostApi.find: no registered provider reads BlogPost from 'application/json'
   BlogPostApi.list: no registered provider reads Seq[BlogPost] from 'application/json'

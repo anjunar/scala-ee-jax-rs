@@ -304,6 +304,9 @@ object Proxies:
     val descriptor = describe(t.tpe)
     val shape = registry.proxies.proxyability(descriptor) match
       case Right(s)     => s
+      // Without @RestClient a trait may still be described, for an annotation of a member (Reflection 1.1, its RR-V1).
+      case Left(_) if !descriptor.isAnnotated[RestClient] =>
+        throw new DeploymentException(Seq(s"${t.tpe.show}: no proxy: a client trait carries @RestClient"))
       case Left(reason) => throw new DeploymentException(Seq(s"${descriptor.name}: no proxy: $reason"))
     val byMember = plans(descriptor, target.client) match
       case Right(p)       => p
