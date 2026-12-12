@@ -67,7 +67,9 @@ What is written differently from Java (ARCHITECTURE 10):
 * **Conversions** (7.2): the numbers, `Boolean`, `Char`, `BigInt`, `BigDecimal`, `UUID`; a described class with a
   `String` constructor or a companion `valueOf`, `fromString` or `parse`; a Scala `enum` by its cases' names; or a
   `ParamConverterProvider` of yours, which comes first. A companion is called only where it carries `@reflect`
-  itself. A value that does not convert is `404` for path, query and matrix parameters and `400` for the others.
+  itself. A value that does not convert is `404` for path, query and matrix parameters and `400` for the others; so is
+  a `BigInt` or `BigDecimal` of more than 4,096 characters or with an exponent for more than 1,000 zeros.
+* **A form has 1,000 fields at most**, else `400`; `.property(RestApplication.MaxFormFields, 5000)` sets another number.
 * **Bean parameters** are bound through the class's primary constructor: `final class Paging(@QueryParam page: Int,
   @QueryParam size: Int)` and `@BeanParam paging: Paging`.
 * **One trait for the server and the client** (since 1.1): the class may take `@Path`, its media types, its name
@@ -397,6 +399,10 @@ A call is a lambda that calls one method on its parameter, `_.read(id)`; anythin
 share with the same number of arguments, does not compile. A method that returns a `Future` gives that `Future`. Its
 parameters and problems are a proxy's, all together in one `DeploymentException` from `calls`, except that a result
 without `Future` is none. `client-tests` runs it as `deferred-calls`.
+
+**Redirects** are followed on every engine, and every header but `Authorization` goes along to another origin. A client
+that sends a token in a header of its own is built with `followRedirects(false)`, since 1.1: the redirect is then the
+response, and in a browser, which does not show it to the program, the call fails.
 
 **Since 1.1** (A-RS3): `ClientBuilder.connectTimeout(d)`, `proxy(host, port)` (the JDK's engine; `fetch` refuses a
 client with one) and `maxResponseBytes(n)`, which fails a call whose body is larger, by its `Content-Length` or while it

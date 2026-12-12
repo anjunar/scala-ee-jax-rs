@@ -99,6 +99,11 @@ object RestApplication:
   /** The property that sets the threshold past which a response body is committed and streamed (8.5), in bytes. */
   final val ResponseBuffer = "com.anjunar.scalaee.rs.response.buffer"
 
+  /** The property that sets how many fields a form entity may have (7.2): 1,000 by default, as the servlet container's
+    * `maxParameters`. A form with more is answered 400.
+    */
+  final val MaxFormFields = "com.anjunar.scalaee.rs.form.maxFields"
+
   /** A provider's members and methods that carry `@Context` (10.4, A-RS5): a provider is made once and nothing is
     * injected into it, so such a member would stay empty. A member of its primary constructor is left to the check of
     * the constructor without parameters.
@@ -419,11 +424,13 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
       val deployed =
         if problems.nonEmpty then null
         else
-          val buffer = configuration.property(RestApplication.ResponseBuffer) match
+          def number(property: String, default: Int): Int = configuration.property(property) match
             case Some(n: Int)    => n
-            case Some(s: String) => s.trim.toIntOption.getOrElse(Dispatcher.DefaultResponseBuffer)
-            case _               => Dispatcher.DefaultResponseBuffer
-          val dispatcher = new Dispatcher(new Tree(routes), configuration, if application == null then Report.NoApplication else application.nn, factory, serverProviders, buffer)
+            case Some(s: String) => s.trim.toIntOption.getOrElse(default)
+            case _               => default
+          val dispatcher = new Dispatcher(
+            new Tree(routes), configuration, if application == null then Report.NoApplication else application.nn, factory, serverProviders,
+            number(RestApplication.ResponseBuffer, Dispatcher.DefaultResponseBuffer), number(RestApplication.MaxFormFields, Dispatcher.DefaultFormFields))
           new RestApplication(model, warnings, report, configuration, blockingPossible, dispatcher, planned.toSeq, new LinkResolver(model, converters.toSeq, registry))
       new Deployment(model, problems.toSeq, warnings, report, deployed, built.wanting)
 

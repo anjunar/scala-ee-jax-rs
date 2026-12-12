@@ -9,7 +9,7 @@ import com.anjunar.scalaee.json.Json
 import com.anjunar.scalaee.json.mapper.*
 import com.anjunar.scalaee.json.mapper.spi.CallKind
 import com.anjunar.scalaee.reflection.*
-import com.anjunar.scalaee.rs.{BeanParam, CookieParam, FormParam, HeaderParam, MatrixParam, NotFoundException, PathParam, QueryParam}
+import com.anjunar.scalaee.rs.{BeanParam, CookieParam, FormParam, HeaderParam, MatrixParam, NotFoundException, NotSupportedException, PathParam, QueryParam}
 import com.anjunar.scalaee.rs.client.InvocationBuilder
 import com.anjunar.scalaee.rs.common.{DeclaresMediaTypes, EntityProviders, Streams, Text, Types}
 import com.anjunar.scalaee.rs.container.*
@@ -253,7 +253,11 @@ final class JsonMapperFeature private (
       asyncChecks.nonEmpty || element.exists(e => !loaders.exists(_.handles(e)) && asyncLoaders.exists(_.handles(e)))
     }
 
+  /** The body as JSON, only where the request says it is (415, as a reader answers): a form of another site's page can
+    * send any text as `text/plain` without the browser asking this server first, and JSON is what it cannot send.
+    */
   private def document(context: BindingContext): Json =
+    if !context.mediaType.exists(MediaType.isJson) then throw new NotSupportedException()
     val bytes = context.entity
     Json.parse(Text.decode(bytes, 0, bytes.length, context.mediaType.orNull))
 

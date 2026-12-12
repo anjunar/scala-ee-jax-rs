@@ -1,0 +1,6 @@
+[per-platform]
+the client follows redirects: false; another one: true
+a redirect to another origin: status 302, Location http://127.0.0.1:47812/service/echo
+a redirect within the origin: status 302, Location /service/echo
+read as a String: RedirectionException with status 302
+no redirect: status 200

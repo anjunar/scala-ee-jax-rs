@@ -1,0 +1,15 @@
+PUT /api/loose/1, as text/plain -> 415
+  events: prepare read BlogPost for LooseResource.update with a view; load BlogPost 1
+PUT /api/loose/1, as application/x-www-form-urlencoded -> 415
+  events: prepare read BlogPost for LooseResource.update with a view; load BlogPost 1
+PUT /api/loose/1, as multipart/form-data; boundary=x -> 415
+  events: prepare read BlogPost for LooseResource.update with a view; load BlogPost 1
+PUT /api/loose/1, as */* -> 415
+  events: prepare read BlogPost for LooseResource.update with a view; load BlogPost 1
+PUT /api/loose/1, no content type -> 415
+  events: prepare read BlogPost for LooseResource.update with a view; load BlogPost 1
+PUT /api/blog/posts/post/1, as text/plain -> 415
+post 1 -> BlogPost(id=1, title=First, slug=first, text=Hello, tags=[scala,rest], author=Ada, version=1)
+PUT /api/loose/1, as application/merge-patch+json; charset=UTF-8 -> 200 [application/json] {"id":"1","title":"From another site","slug":"first","text":"Hello","tags":["scala","rest"],"author":{"id":"u1","name":"Ada"},"version":2}
+  events: prepare read BlogPost for LooseResource.update with a view; load BlogPost 1; version 1 checked; prepared: 0 problems, /title; prepare write BlogPost for LooseResource.update with a view
+post 1 -> BlogPost(id=1, title=From another site, slug=first, text=Hello, tags=[scala,rest], author=Ada, version=2)

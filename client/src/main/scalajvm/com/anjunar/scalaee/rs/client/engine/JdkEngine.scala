@@ -17,19 +17,20 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.rs.client.spi.*
 
 /** The engine on the JDK's client (docs/ARCHITECTURE.md 11.4): `sendAsync`, its executor a virtual thread per task,
-  * redirects followed. TLS is this engine's option, not the shared builder's. Since 1.1 (A-RS3) it takes the client's
-  * connect time-out and proxy, with one JDK client for each pair of them, limits a response's body, sends an
+  * redirects followed unless the client says otherwise. TLS is this engine's option, not the shared builder's. Since
+  * 1.1 (A-RS3) it takes the client's connect time-out and proxy, with one JDK client for each combination of them and
+  * of following redirects, limits a response's body, sends an
   * `InputStream` entity as it reads it and gives a body as a stream where the call asks for one.
   */
 final class JdkEngine(sslContext: Option[SSLContext] = None) extends ClientEngine:
-  private val clients = mutable.HashMap.empty[(Long, Option[ProxyAddress]), HttpClient]
+  private val clients = mutable.HashMap.empty[(Long, Option[ProxyAddress], Boolean), HttpClient]
 
-  private def http(connectTimeoutMillis: Long, proxy: Option[ProxyAddress]): HttpClient = clients.synchronized {
+  private def http(connectTimeoutMillis: Long, proxy: Option[ProxyAddress], follow: Boolean): HttpClient = clients.synchronized {
     clients.getOrElseUpdate(
-      (connectTimeoutMillis, proxy), {
+      (connectTimeoutMillis, proxy, follow), {
         val b = HttpClient.newBuilder()
           .version(HttpClient.Version.HTTP_1_1)
-          .followRedirects(HttpClient.Redirect.NORMAL)
+          .followRedirects(if follow then HttpClient.Redirect.NORMAL else HttpClient.Redirect.NEVER)
           .executor(Executors.newVirtualThreadPerTaskExecutor())
         sslContext.foreach(b.sslContext)
         if connectTimeoutMillis > 0 then b.connectTimeout(Duration.ofMillis(connectTimeoutMillis))
@@ -71,7 +72,7 @@ final class JdkEngine(sslContext: Option[SSLContext] = None) extends ClientEngin
       val limit = request.maxResponseBytes
       def headersOf(r: HttpResponse[?]): Vector[(String, String)] =
         r.headers().map().asScala.toVector.flatMap((n, vs) => vs.asScala.map(v => n.toLowerCase -> v)).sortBy(_._1)
-      val client = http(request.connectTimeoutMillis, request.proxy)
+      val client = http(request.connectTimeoutMillis, request.proxy, request.followRedirects)
       val sent: CompletableFuture[?] =
         if request.streamResponse then
           val handler: HttpResponse.BodyHandler[InputStream] = info =>

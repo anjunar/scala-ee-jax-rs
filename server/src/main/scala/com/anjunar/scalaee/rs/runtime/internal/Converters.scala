@@ -7,6 +7,7 @@ import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.WebApplicationException
+import com.anjunar.scalaee.rs.common.NumberText
 import com.anjunar.scalaee.rs.ext.{AsyncParamConverter, ParamConverter, ParamConverterProvider}
 
 // Converted strings (docs/ARCHITECTURE.md 7.2): the converter of a parameter is chosen at deployment, in the
@@ -149,8 +150,8 @@ final class Converters(registry: ClassRegistry, providers: Seq[ParamConverterPro
       case ByteSym       => Some(number("Byte", java.lang.Byte.parseByte))
       case DoubleSym     => Some(number("Double", java.lang.Double.parseDouble))
       case FloatSym      => Some(number("Float", java.lang.Float.parseFloat))
-      case BigIntSym     => Some(number("BigInt", s => BigInt(s)))
-      case BigDecimalSym => Some(number("BigDecimal", s => BigDecimal(s)))
+      case BigIntSym     => Some(number("BigInt", NumberText.bigInt))
+      case BigDecimalSym => Some(number("BigDecimal", NumberText.bigDecimal))
       case UuidSym       => Some(number("UUID", s => if s.length == 36 then UUID.fromString(s) else throw new IllegalArgumentException(s)))
       case BooleanSym =>
         Some(new Converter("Boolean", s => if s.equalsIgnoreCase("true") then true else if s.equalsIgnoreCase("false") then false else throw new ConversionFailure(s, "Boolean", null)))

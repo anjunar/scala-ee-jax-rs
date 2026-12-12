@@ -105,6 +105,14 @@ class PointJson extends MessageBodyWriter[Point]:
   @GET @Path("explicit") def explicit(): Response = Response.ok("a,b", "text/csv").build()
   @GET @Path("explicit-text") def explicitText(): Response = Response.ok("plain", "text/plain").build()
 
+/** What a client writes as long as it likes: a form's fields and a number's text. */
+@Path("limits") class LimitResource:
+  @POST @Path("form") def form(f: Form): String = s"${f.asMap.map(_._2.size).sum} fields"
+  @POST @Path("decimal") def decimal(n: BigDecimal): String = s"precision ${n.precision} scale ${n.scale}"
+  @POST @Path("integer") def integer(n: BigInt): String = s"${n.bitLength} bits"
+  @POST @Path("fields") @Consumes("application/x-www-form-urlencoded") def fields(@FormParam name: String, @FormParam("t") tags: Seq[String]): String = s"$name, ${tags.size} tags"
+  @GET @Path("number") def number(@QueryParam big: Option[BigDecimal]): String = s"big=${big.getOrElse("-")}"
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Filters and interceptors (7.4)
 

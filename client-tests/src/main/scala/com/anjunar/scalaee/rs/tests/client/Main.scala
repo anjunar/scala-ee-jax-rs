@@ -56,6 +56,7 @@ object Main:
     "tls"                 -> tls,
     "connect-timeout"     -> connectTimeout,
     "response-limit"      -> responseLimit,
+    "no-redirects"        -> noRedirects,
     "close"               -> closing,
     "links"               -> links,
     "proxy-converters"    -> proxyConverters,
@@ -482,6 +483,19 @@ object Main:
       _ <- told("5000 bytes in chunks, without Content-Length")(t.queryParam("n", 5000).queryParam("chunked", 1).request().rx().get[String])(s => s"${s.length} bytes")
       _ <- told("get[Response] on 5000 bytes")(t.queryParam("n", 5000).request().rx().get[Response])(r => s"status ${r.status}")
       _ <- told("a client without a limit, 5000 bytes")(plain().target(base + "/service/big").queryParam("n", 5000).request().rx().get[String])(s => s"${s.length} bytes")
+    yield ()
+
+  /** A client that follows no redirect (E-RS20): the call gets the redirect, or fails where a browser hides it. */
+  private def noRedirects(): Future[Unit] =
+    println("[per-platform]")
+    val c = ClientBuilder.newBuilder.followRedirects(false).build()
+    println(s"the client follows redirects: ${c.followsRedirects}; another one: ${plain().followsRedirects}")
+    def call(path: String) = c.target(base + "/service").path(path).request().header("X-Token", "t1").rx()
+    for
+      _ <- told("a redirect to another origin")(call("redirect-out").get[Response])(r => s"status ${r.status}, Location ${r.header("Location").getOrElse("-")}")
+      _ <- told("a redirect within the origin")(call("redirect-in").get[Response])(r => s"status ${r.status}, Location ${r.header("Location").getOrElse("-")}")
+      _ <- told("read as a String")(call("redirect-in").get[String])(identity)
+      _ <- told("no redirect")(call("echo").get[Response])(r => s"status ${r.status}")
     yield ()
 
   private def closing(): Future[Unit] =

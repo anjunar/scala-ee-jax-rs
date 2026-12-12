@@ -284,6 +284,12 @@ class BlogPostsController:
     change.target.title = "Changed meanwhile"
     change.orThrow().apply().target
 
+/** A prepared change on a method that does not say what it consumes: what the body is called is the module's to check. */
+@Path("/loose")
+class LooseResource:
+  @PUT @Path("/{id}") @Produces("application/json") @Public @UseView(FullPost)
+  def update(@PathParam("id") change: PreparedChange[BlogPost]): BlogPost = BlogPostProcess.update(change)
+
 // --- Validation (12.5): a command object and a bean parameter that never pass the mapper
 
 final class Invitation(@NotBlank var email: String = "", @Min(1) @Max(5) var seats: Int = 1)

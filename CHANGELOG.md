@@ -62,6 +62,15 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
   `UriBuilder.path` joins a trait's path and a method's: `@Path("{username}/cloudcasts/")` is sent as
   `/jaycan/cloudcasts/`, no longer `/jaycan/cloudcasts` (F-C4-16). A method's `@Path("/")` sends the trait's path
   with a final `/`. The server's matching is unchanged.
+* From the family's security review of 2026-12-12 (`docs/stack-1.1/report.md` 13):
+  * The servlet's adapter takes memory for a body as it arrives, not by its declared `Content-Length`.
+  * A form has 1,000 fields at most, else 400; `RestApplication.MaxFormFields` sets another number. A `BigInt` or
+    `BigDecimal` parameter or `text/plain` entity has 4,096 characters at most and an exponent for 1,000 zeros at most.
+  * A body for `PreparedChange[T]` or for an entity through the mapper's feature is 415 unless its `Content-Type` is a
+    JSON type, also where the method has no `@Consumes`: another site's page can send anything but JSON without a
+    preflight. A client that sent such a body without a `Content-Type` has to name it.
+  * `ClientBuilder.followRedirects(false)`: a client that does not follow redirects, for one that sends a token in a
+    header other than `Authorization`, which every engine would send on to another origin.
 * Documents (A-RS7): the stale statements of 12.7, 12.9 and 14 corrected, the requests this project received recorded
   (17.4), the guide's and `differences-from-resteasy.md`'s sections for 1.1.
 

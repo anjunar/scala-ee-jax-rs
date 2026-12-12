@@ -353,3 +353,38 @@ expects `/jaycan/cloudcasts/?`); `WebTarget.path` kept it, which the stack used 
 | Id | Section | Change |
 |---|---|---|
 | C164 | Status, 11.3, App. C | A client sends a final `/` of a trait's path as declared, as Jakarta's `UriBuilder.path` joins a class's path and a method's (F-C4-16) |
+
+## 13. After the report: the family's security review (RS-1 to RS-4)
+
+The review of the family on 2026-12-12 found four points here, three of them medium, none in the matching, the
+locations or the errors. The owner's word of the same day was to fix all ("Bitte alles beheben"). The same fixes go to
+the branch `1.0.x`, for 1.0.1.
+
+* **RS-1, memory for a body that never comes** (`RestServlet.readAll`): an array of the declared `Content-Length`, up
+  to the entity limit of 10 MiB, was allocated before a byte had arrived, so a client's empty promise cost the server
+  10 MiB for as long as the connection waited. The array starts at 16 KiB at most and doubles as the body arrives, up
+  to the declared length; a body of 16 KiB or less is read as before, into an array of its length.
+* **RS-4, the number of a form's fields**: a form of 1 MiB whose 32,768 names share one hash code took seconds, as each
+  name is a key of a map. A form may have 1,000 fields, the default of the servlet container's `maxParameters`; one
+  with more is answered 400 before its names become keys. `RestApplication.MaxFormFields`
+  (`com.anjunar.scalaee.rs.form.maxFields`) sets another number. The query and matrix parameters need no limit of their
+  own: the request line has 8 KiB. With it, a `BigInt` or `BigDecimal` of a parameter or a `text/plain` entity is read
+  from 4,096 characters at most and with an exponent that stands for 1,000 zeros at most, as the JSON mapper reads them
+  (`NumberText`): the conversion of n digits costs n² steps, and `1e300000000` is written out by the next rounding.
+* **RS-2, a prepared change from a body that is not called JSON** (`JsonMapperFeature`): a body for `PreparedChange[T]`
+  or an entity parameter through the mapper is refused with 415 unless its `Content-Type` is a JSON type, also where
+  the method has no `@Consumes`. Another site's page can send `text/plain` with the user's cookies and without a
+  preflight, and no `Content-Type` at all; JSON it cannot. A reader already refused both.
+* **RS-3, headers that follow a redirect**: every engine drops `Authorization` on the way to another origin and keeps
+  every other header (F-RS0-11), so a token in a header of the application's own reaches whatever the server redirects
+  to. `ClientBuilder.followRedirects(false)` gives the redirect as the response on the JDK's engine and on Node.js; a
+  browser does not show it to the program, so there the call fails. The default stays, as a browser's `fetch` has it.
+* **The run**: `server-tests` with `limits`, `mapper-tests` with `not-json` and `client-tests` with `no-redirects`; the
+  nine checks are green, and `apiCheck` against 1.0.0 passes.
+
+| Id | Section | Change |
+|---|---|---|
+| C165 | 7.3, 14 | The servlet's adapter allocates for a body as it arrives (RS-1) |
+| C166 | 7.2, 7.3, 14 | A form has 1,000 fields at most, `MaxFormFields`; large numbers are bounded (RS-4; DR-48) |
+| C167 | 12.4, 14 | The mapper's binders answer 415 for a body that is not called JSON (RS-2; DR-49) |
+| C168 | 11.4, 11.5, 14 | `ClientBuilder.followRedirects` (RS-3; DR-50) |

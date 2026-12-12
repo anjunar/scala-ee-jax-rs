@@ -108,7 +108,8 @@ object Main:
       "rs5-large"      -> (() => large()),
       "one-contract"   -> (() => oneContract()),
       "access-turn"    -> (() => accessTurn()),
-      "read-view"      -> (() => readView())
+      "read-view"      -> (() => readView()),
+      "not-json"       -> (() => notJson())
     ).foreach { (name, body) =>
       println(s"=== $name")
       Store.reset()
@@ -186,6 +187,23 @@ object Main:
     call(s, "POST", "/api/blog/posts/preview", """{"title":"Draft","tags":["x"],"version":3}""")
     call(s, "POST", "/api/blog/posts/preview", """{"title":"A title that is far too long for the constraint on it"}""")
     line("posts")(Store.posts.values.map(post).mkString("; "))
+
+  /** The security review's RS-2: a body for a prepared change that the request does not call JSON is refused, 415, as a
+    * reader refuses it: a page of another site can send `text/plain` and a form without asking this server first.
+    */
+  private def notJson(): Unit =
+    val s    = RestTestKit.deploy(application(descriptor[LooseResource], descriptor[BlogPostController]))
+    val body = """{"id":"1","title":"From another site","version":1}"""
+    def sent(method: String, target: String, kind: Option[String]): Unit =
+      val r = s.call(method, target, body.getBytes("UTF-8"), Admin +: kind.map("content-type" -> _).toSeq).result.get
+      println(s"$method $target, ${kind.fold("no content type")(k => s"as $k")} -> ${show(r)}")
+      events()
+    for kind <- Seq(Some("text/plain"), Some("application/x-www-form-urlencoded"), Some("multipart/form-data; boundary=x"), Some("*/*"), None) do
+      sent("PUT", "/api/loose/1", kind)
+    sent("PUT", "/api/blog/posts/post/1", Some("text/plain"))
+    line("post 1")(post(Store.posts("1")))
+    sent("PUT", "/api/loose/1", Some("application/merge-patch+json; charset=UTF-8"))
+    line("post 1")(post(Store.posts("1")))
 
   /** A prepared change on the post a path parameter names: loaded first, 404 before the body; the version check of
     * the application (C47); a stale change 409; a delete.

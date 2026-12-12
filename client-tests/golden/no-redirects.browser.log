@@ -1,0 +1,6 @@
+[per-platform]
+the client follows redirects: false; another one: true
+a redirect to another origin: ProcessingException: the platform refused the request: the server redirects, which this client does not follow
+a redirect within the origin: ProcessingException: the platform refused the request: the server redirects, which this client does not follow
+read as a String: ProcessingException: the platform refused the request: the server redirects, which this client does not follow
+no redirect: status 200

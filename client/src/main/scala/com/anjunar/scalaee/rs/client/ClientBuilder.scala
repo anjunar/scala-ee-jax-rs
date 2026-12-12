@@ -44,6 +44,7 @@ final class ClientBuilder extends Configurable[ClientBuilder]:
   private var connect: Long               = 0
   private var proxyAddress: Option[ProxyAddress] = None
   private var maxResponse: Long           = 0
+  private var follow: Boolean             = true
 
   def configuration: Configuration = new ClientConfiguration(props.toMap, components.toVector, features.toVector)
 
@@ -122,6 +123,15 @@ final class ClientBuilder extends Configurable[ClientBuilder]:
     maxResponse = math.max(0L, bytes)
     this
 
+  /** Whether a call follows a redirect, as it does by default. Every engine drops `Authorization` on the way to another
+    * origin and keeps every other header, so a client whose calls carry a token or a tenant in a header of their own says
+    * no here. The call then gets the redirect as its response, with its `Location`; a browser does not show it to the
+    * program, so there the call fails.
+    */
+  def followRedirects(follow: Boolean): ClientBuilder =
+    this.follow = follow
+    this
+
   /** The engine; by default `fetch` on Scala.js and the JDK's client on the JVM. */
   def engine(engine: ClientEngine): ClientBuilder =
     chosen = engine
@@ -136,17 +146,23 @@ final class ClientBuilder extends Configurable[ClientBuilder]:
   def build(): Client = build(engineOrDefault)
 
   private[client] def build(engine: ClientEngine): Client =
-    new Client(engine, registrations.toVector, timeout, configuration, new ClientSettings(connect, proxyAddress, maxResponse, chosen == null))
+    new Client(engine, registrations.toVector, timeout, configuration, new ClientSettings(connect, proxyAddress, maxResponse, follow, chosen == null))
 
 object ClientBuilder:
   def newBuilder: ClientBuilder = new ClientBuilder
   def newClient(): Client       = newBuilder.build()
 
 /** What a client was built with beside its providers and its read time-out (A-RS3). */
-private[client] final class ClientSettings(val connectTimeoutMillis: Long, val proxy: Option[ProxyAddress], val maxResponseBytes: Long, val ownsEngine: Boolean)
+private[client] final class ClientSettings(
+    val connectTimeoutMillis: Long,
+    val proxy: Option[ProxyAddress],
+    val maxResponseBytes: Long,
+    val followRedirects: Boolean,
+    val ownsEngine: Boolean
+)
 
 private[client] object ClientSettings:
-  val Default = new ClientSettings(0, None, 0, false)
+  val Default = new ClientSettings(0, None, 0, true, false)
 
 /** A client: its providers in order and its engine. Immutable; targets are made from it. Every problem of its
   * providers is found when it is built, together.
@@ -179,6 +195,9 @@ final class Client private[client] (
 
   /** The limit on a response's body in bytes, 0 for none (A-RS3). */
   def maxResponseBytes: Long = settings.maxResponseBytes
+
+  /** Whether a call follows a redirect ([[ClientBuilder.followRedirects]]). */
+  def followsRedirects: Boolean = settings.followRedirects
 
   private def ordered(pick: AnyRef => Boolean, descending: Boolean = false): Vector[AnyRef] =
     val found = registrations.filter(r => pick(r.component)).sortBy(_.priority)
@@ -364,7 +383,7 @@ final class Client private[client] (
       val bytes = if body == null then None else Some(body.nn.bytes)
       val request = new EngineRequest(
         context.method, context.uri, context.headers.pairs.toVector, bytes, timeoutMillis, credentials, stream, streamResponse && engine.streams,
-        settings.connectTimeoutMillis, settings.proxy, settings.maxResponseBytes
+        settings.connectTimeoutMillis, settings.proxy, settings.maxResponseBytes, settings.followRedirects
       )
       val call = engine.send(request)
       if cancellation != null then cancellation.onCancel(() => call.cancel())

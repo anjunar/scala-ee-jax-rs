@@ -238,6 +238,12 @@ All RS2's, by RFC 9110 and RFC 4647 where RESTEasy differs from them (F-RS2-5, F
   request; the mock's trait, not a decision against RESTEasy). **[V]**
 * `HEAD` answers the `GET`'s headers with its `Content-Length` and no body, as RESTEasy on a container (F-RS4-8, fixed
   in `4b49fa2`).
+* **DR-48 A form has 1,000 fields at most** (since 1.1; 7.3), or as many as `RestApplication.MaxFormFields` says; one
+  with more is 400. A `BigInt` or `BigDecimal` of a parameter or of a `text/plain` entity is read from 4,096 characters
+  at most, with an exponent for 1,000 zeros at most. RESTEasy leaves the first to the container and has no second. **[V]**
+* **DR-49 A change is read from JSON only** (since 1.1; 12.4): a body for `PreparedChange[T]`, or for a stored object
+  with the document applied, is 415 unless its `Content-Type` is a JSON type, also where the method has no `@Consumes`.
+  The application's converter for RESTEasy read whatever the body was called. **[V]**
 * **DR-40 A request filter reads the body only where it says so** (since 1.1, A-RS1; 7.4). The body is read before a
   resource method's request filters only where one of them carries `@ReadsEntity`, before the `@PreMatching` ones
   where one of those does; any other filter may replace the entity stream but reading it throws an
@@ -332,6 +338,9 @@ out. Only the JVM was compared; in a browser `fetch` decides those headers and r
   a `ProcessingException` by its `Content-Length` before it is read, else as soon as it passes the limit; a body the
   JDK's engine streams to an `InputStream` result fails the read that passes it with an `IOException`. RESTEasy's client
   has no such limit. **[D]**
+* **DR-50 A client can refuse to follow redirects** (since 1.1; 11.5): `ClientBuilder.followRedirects(false)` gives the
+  redirect as the response on the JVM and on Node.js and fails the call in a browser. The default follows them;
+  RESTEasy's `setFollowRedirects` is off until it is called **(src)**. **[D]**
 
 ## 5. Checking it yourself
 

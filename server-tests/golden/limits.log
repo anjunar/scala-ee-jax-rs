@@ -1,0 +1,17 @@
+/limits/fields, 1000 fields -> 200, 11 bytes
+/limits/fields, 1001 fields -> 400 the form has more than 1000 fields
+/limits/form, 1000 fields -> 200, 11 bytes
+/limits/form, 1001 fields -> 400 the form has more than 1000 fields
+/limits/fields, at most 3 fields, 3 fields -> 200, 9 bytes
+/limits/fields, at most 3 fields, 4 fields -> 400 the form has more than 3 fields
+/limits/form, at most 3 fields, 3 fields -> 200, 8 bytes
+/limits/form, at most 3 fields, 4 fields -> 400 the form has more than 3 fields
+/limits/decimal, 1e1000 -> 200, 23 bytes
+/limits/decimal, 1e1001 -> 400 the entity does not read as BigDecimal
+/limits/decimal, 1e-1001 -> 200, 22 bytes
+/limits/decimal, 1e300000000 -> 400 the entity does not read as BigDecimal
+/limits/decimal, 4096 digits -> 200, 22 bytes
+/limits/decimal, 4097 digits -> 400 the entity does not read as BigDecimal
+/limits/integer, 4096 digits -> 200, 10 bytes
+/limits/integer, 4097 digits -> 400 the entity does not read as BigInt
+GET /limits/number?big=1e1001 -> 404 content-type=text/plain;charset=UTF-8 content-length=66 | the query parameter 'big': '1e1001' does not convert to BigDecimal

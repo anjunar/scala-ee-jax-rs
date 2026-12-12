@@ -147,8 +147,8 @@ object BuiltIns:
   val FloatProvider      = new TextValueProvider[Float]("a Float", _.toFloat)
   val BooleanProvider    = new TextValueProvider[Boolean]("a Boolean", boolean)
   val CharProvider       = new TextValueProvider[Char]("a Char", char)
-  val BigIntProvider     = new TextValueProvider[BigInt]("a BigInt", BigInt(_))
-  val BigDecimalProvider = new TextValueProvider[BigDecimal]("a BigDecimal", BigDecimal(_))
+  val BigIntProvider     = new TextValueProvider[BigInt]("a BigInt", NumberText.bigInt)
+  val BigDecimalProvider = new TextValueProvider[BigDecimal]("a BigDecimal", NumberText.bigDecimal)
 
   /** In the order they are asked, after the application's. */
   val all: Seq[BuiltIn] = Seq(

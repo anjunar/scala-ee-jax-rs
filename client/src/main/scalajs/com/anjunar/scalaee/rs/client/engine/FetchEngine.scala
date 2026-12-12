@@ -60,7 +60,7 @@ final class FetchEngine extends ClientEngine:
     try
       val headers = js.Array[js.Array[String]]()
       request.headers.foreach((n, v) => headers.push(js.Array(n, v)))
-      val init = js.Dynamic.literal(method = request.method, headers = headers, signal = controller.signal, credentials = request.credentials, redirect = "follow")
+      val init = js.Dynamic.literal(method = request.method, headers = headers, signal = controller.signal, credentials = request.credentials, redirect = if request.followRedirects then "follow" else "manual")
       request.body.foreach(b => init.body = byteArray2Int8Array(b))
       if request.readTimeoutMillis > 0 then
         timer = js.Dynamic.global.setTimeout((() => { reason = "timeout"; controller.abort(); () }): js.Function0[Unit], request.readTimeoutMillis.toDouble)
@@ -79,7 +79,11 @@ final class FetchEngine extends ClientEngine:
         val declared = (response.headers.get("content-length"): Any) match
           case s: String => s.trim.toLongOption.getOrElse(-1L)
           case _         => -1L
-        if limit > 0 && declared > limit then tooLarge()
+        // What a browser gives instead of the redirect: no status, no header. Node.js gives the redirect.
+        if response.`type`.asInstanceOf[Any] == "opaqueredirect" then
+          clear()
+          promise.tryFailure(new EngineFailure("refused", "the server redirects, which this client does not follow"))
+        else if limit > 0 && declared > limit then tooLarge()
         else if limit > 0 && !js.isUndefined(response.body) && response.body != null then
           // The body piece by piece, so that one past the limit is cut where it passes it.
           val reader = response.body.getReader()

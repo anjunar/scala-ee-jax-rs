@@ -11,7 +11,8 @@ import scala.concurrent.Future
   *
   * Since 1.1 (A-RS3): `bodyStream`, an `InputStream` entity sent as it is read, where the engine [[ClientEngine.streams]],
   * instead of `body`; `streamResponse`, the response's body given as a stream; `connectTimeoutMillis` and `proxy`, the
-  * client's settings; `maxResponseBytes`, a limit on the response's body (0: none).
+  * client's settings; `maxResponseBytes`, a limit on the response's body (0: none); `followRedirects`, false where the
+  * caller gets the redirect itself.
   */
 final class EngineRequest(
     val method: String,
@@ -24,10 +25,11 @@ final class EngineRequest(
     val streamResponse: Boolean,
     val connectTimeoutMillis: Long,
     val proxy: Option[ProxyAddress],
-    val maxResponseBytes: Long
+    val maxResponseBytes: Long,
+    val followRedirects: Boolean
 ):
   def this(method: String, uri: String, headers: Vector[(String, String)], body: Option[Array[Byte]], readTimeoutMillis: Long, credentials: String) =
-    this(method, uri, headers, body, readTimeoutMillis, credentials, null, false, 0, None, 0)
+    this(method, uri, headers, body, readTimeoutMillis, credentials, null, false, 0, None, 0, true)
 
 /** An HTTP proxy the client's calls go through (A-RS3). */
 final case class ProxyAddress(host: String, port: Int)

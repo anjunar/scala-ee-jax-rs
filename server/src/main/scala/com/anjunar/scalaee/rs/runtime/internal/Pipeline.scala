@@ -12,7 +12,7 @@ import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.reflection.{Annotation, Constructor, Method, Property, Type}
 import com.anjunar.scalaee.rs.*
-import com.anjunar.scalaee.rs.common.{BodyInput, Candidates, ReaderChain, Streams, Text, WriterChain, Types => Shared}
+import com.anjunar.scalaee.rs.common.{BodyInput, BuiltIns, Candidates, ReaderChain, Streams, Text, WriterChain, Types => Shared}
 import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ExceptionMapper, ParameterBinder, ParameterValidator, Providers}
@@ -258,7 +258,8 @@ final class Dispatcher(
     val application: Application,
     val factory: InstanceFactory,
     val providers: ServerProviders,
-    val responseBuffer: Int = Dispatcher.DefaultResponseBuffer
+    val responseBuffer: Int = Dispatcher.DefaultResponseBuffer,
+    val maxFormFields: Int = Dispatcher.DefaultFormFields
 ):
   val providersView: Providers = new ProvidersView(providers)
 
@@ -273,6 +274,8 @@ final class Dispatcher(
 object Dispatcher:
   /** Jersey's buffer for `Content-Length` (`jersey.config.contentLength.buffer`): 8 KiB. */
   final val DefaultResponseBuffer = 8192
+  /** The servlet container's `maxParameters`. */
+  final val DefaultFormFields     = 1000
 
 object Stage:
   final val PreMatch   = 0
@@ -948,6 +951,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     * `Content-Type` is read as application/octet-stream; no reader is 415; a reader's failure: see [[unread]].
     */
   def readEntity(tpe: Type, annotations: Seq[Annotation], readers: Candidates): Any =
+    if Shared.is(tpe, Shared.FormSym) || BuiltIns.isFormMap(tpe) then checkForm()
     val ct    = contentType
     val mt    = if ct == null then MediaType.APPLICATION_OCTET_STREAM_TYPE else ct
     val chain = new ReaderChain(plan.nn.providers.readerInterceptors, dispatcher.providers.entities, tpe, annotations, mt, requestHeaders, entityStream, properties, dispatcher.noReader)
@@ -971,9 +975,11 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
   def readEntityLater(tpe: Type, annotations: Seq[Annotation], readers: Candidates): Future[Any] =
     val ct    = contentType
     val mt    = if ct == null then MediaType.APPLICATION_OCTET_STREAM_TYPE else ct
-    val chain = new ReaderChain(plan.nn.providers.readerInterceptors, dispatcher.providers.entities, tpe, annotations, mt, requestHeaders, entityStream, properties, dispatcher.noReader, f => exchange.block(f))
-    chain.withCandidates(readers)
-    try chain.readWaiting()
+    try
+      if Shared.is(tpe, Shared.FormSym) || BuiltIns.isFormMap(tpe) then checkForm()
+      val chain = new ReaderChain(plan.nn.providers.readerInterceptors, dispatcher.providers.entities, tpe, annotations, mt, requestHeaders, entityStream, properties, dispatcher.noReader, f => exchange.block(f))
+      chain.withCandidates(readers)
+      chain.readWaiting()
     catch case NonFatal(e) => Future.failed(e)
 
   private var stream: InputStream | Null = null
@@ -1003,6 +1009,21 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     if stream != null then stream.nn.available() > 0
     else if bodyState != 2 then exchange.body.present
     else body.length > 0
+
+  /** Refuses a form with more fields than `RestApplication.MaxFormFields`, 400, before its names become the keys of a
+    * map: a client chooses them, and 32,768 of one hash code, 1 MiB, took seconds (the security review's RS-4).
+    */
+  private def checkForm(): Array[Byte] =
+    val b = formBody
+    val t = contentType
+    if t != null && t.essence == MediaType.APPLICATION_FORM then
+      var fields = 1
+      var i      = 0
+      while i < b.length do
+        if b(i) == '&' then fields += 1
+        i += 1
+      if fields > dispatcher.maxFormFields then throw own(400, s"the form has more than ${dispatcher.maxFormFields} fields")
+    b
 
   /** The body's bytes for form parameters: those of a stream a filter set, read once. */
   private def formBody: Array[Byte] =
@@ -1118,7 +1139,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
       val t = contentType
       if t == null || t.essence != MediaType.APPLICATION_FORM then Map.empty
       else
-        val b = formBody
+        val b = checkForm()
         PathText.grouped(PathText.pairs(Text.decode(b, 0, b.length, t)), decoded)
     }
 

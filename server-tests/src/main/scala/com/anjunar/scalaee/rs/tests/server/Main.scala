@@ -72,7 +72,8 @@ object Main:
     "filters-body"           -> filtersBody,
     "completion"             -> completion,
     "parameters-java"        -> javaParameters,
-    "one-trait"              -> oneTrait
+    "one-trait"              -> oneTrait,
+    "limits"                 -> limits
   )
 
   def conformance(): Unit =
@@ -410,6 +411,32 @@ object Main:
     send(f, get("/rs2/entities/html"))
     send(f, get("/rs2/entities/explicit"))
     send(f, get("/rs2/entities/explicit-text"))
+
+  // --- The security review (E-RS20): how many fields a form may have, and how large a number is read
+
+  private def limits(): Unit =
+    val f = floor(d[rs2.LimitResource])()
+    def form(target: String, fields: Int): MemoryRequest =
+      MemoryRequest.withBody("POST", target, (1 until fields).map(i => s"t=$i").mkString("name=x&", "&", ""), "Content-Type" -> "application/x-www-form-urlencoded")
+    def status(f: InMemoryFloor, label: String, r: MemoryRequest): Unit =
+      val a = if Replay.servlet then Replay.call(f, r)._1 else f.call(r)
+      println(s"$label -> ${a.status}${if a.status == 200 then s", ${a.body.length} bytes" else s" ${ascii(a.text)}"}")
+    for target <- Seq("/limits/fields", "/limits/form") do
+      status(f, s"$target, 1000 fields", form(target, 1000))
+      status(f, s"$target, 1001 fields", form(target, 1001))
+    val three = new InMemoryFloor(RestApplication.builder.resources(d[rs2.LimitResource]).property(RestApplication.MaxFormFields, 3).build())
+    for target <- Seq("/limits/fields", "/limits/form"); n <- Seq(3, 4) do status(three, s"$target, at most 3 fields, $n fields", form(target, n))
+    def number(target: String, label: String, text: String): Unit =
+      status(f, s"$target, $label", MemoryRequest.withBody("POST", target, text, "Content-Type" -> "text/plain"))
+    number("/limits/decimal", "1e1000", "1e1000")
+    number("/limits/decimal", "1e1001", "1e1001")
+    number("/limits/decimal", "1e-1001", "1e-1001")
+    number("/limits/decimal", "1e300000000", "1e300000000")
+    number("/limits/decimal", "4096 digits", "1" * 4096)
+    number("/limits/decimal", "4097 digits", "1" * 4097)
+    number("/limits/integer", "4096 digits", "1" * 4096)
+    number("/limits/integer", "4097 digits", "1" * 4097)
+    send(f, get("/limits/number?big=1e1001"))
 
   // --- RS2: 7.4, filters before and after matching, bound by name and by a dynamic feature; interceptors
 

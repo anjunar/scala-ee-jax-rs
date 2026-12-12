@@ -113,6 +113,9 @@ final class RestServlet(val application: RestApplication, val options: RestServl
       exchange.first(application.handle(exchange))
 
 object RestServlet:
+  /** What is allocated for a body before any of it has arrived. */
+  private[servlet] val FirstPart = 16 * 1024
+
   /** The adapter's own keys of what an exchange carries (`RestExchange.attribute`). */
   val ServletRequestKey: ExchangeKey[HttpServletRequest]   = new ExchangeKey("servlet-request")
   val ServletResponseKey: ExchangeKey[HttpServletResponse] = new ExchangeKey("servlet-response")
@@ -231,7 +234,8 @@ private[servlet] final class ServletExchange(
     def stream: InputStream = request.inputStream
 
   /** One loop over the servlet's stream (S7.3: it blocks where the platform can and is buffered where it cannot), into
-    * an array of the declared length, or a growing one when the body is chunked.
+    * an array that grows with what arrives, up to the declared length where the request has one. The declared length is
+    * the client's word: an array of it at once costs the server 10 MiB for a head that no body follows.
     */
   private def readAll(): Array[Byte] =
     val limit    = options.maxBodySize
@@ -239,10 +243,14 @@ private[servlet] final class ServletExchange(
     if declared > limit then throw tooLarge(limit)
     val in = request.inputStream
     if declared >= 0 then
-      val out = new Array[Byte](declared.toInt)
-      var at  = 0
-      var n   = 0
-      while at < out.length && { n = in.read(out, at, out.length - at); n >= 0 } do at += n
+      val length = declared.toInt
+      var out    = new Array[Byte](math.min(length, RestServlet.FirstPart))
+      var at     = 0
+      var n      = 0
+      while at < length && n >= 0 do
+        if at == out.length then out = java.util.Arrays.copyOf(out, math.min(length.toLong, out.length * 2L).toInt)
+        n = in.read(out, at, out.length - at)
+        if n > 0 then at += n
       if at < out.length then java.util.Arrays.copyOf(out, at) else out
     else
       val out    = new ByteArrayOutputStream()
