@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0 (2026-12-13)
 
 The stack's package A-RS1 to A-RS7 of 2026-12-08 (`docs/stack-1.1/report.md`, `docs/ARCHITECTURE.md` draft 0.14). The
 API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
