@@ -19,7 +19,7 @@ Scala 3.
 
 ```scala
 // project/plugins.sbt
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.1")
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.1.0")
 
 // build.sbt
 lazy val app = project
@@ -27,8 +27,8 @@ lazy val app = project
   .settings(
     reflectionScope := ReflectionScope.Annotated, // @Path, @Provider and what their signatures reach
     libraryDependencies ++= Seq(
-      "com.anjunar" %% "scala-ee-jax-rs-servlet"     % "1.0.0", // the server's runtime, served on Scala EE Servlet
-      "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.0.0"  // objects as JSON; brings the client
+      "com.anjunar" %% "scala-ee-jax-rs-servlet"     % "1.1.0", // the server's runtime, served on Scala EE Servlet
+      "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.1.0"  // objects as JSON; brings the client
     )
   )
 ```
@@ -37,8 +37,8 @@ A program that only calls services depends on `scala-ee-jax-rs-client`, with `sc
 `scala-ee-jax-rs-json-mapper` for JSON; a browser's module is a Scala.js project with the same lines. It needs sbt 2.1
 and Scala 3.9.0 or later; the family is built and checked on JDK 25.
 
-1.0.0 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds 1.1.0-SNAPSHOT, which
-is not published: `sbt publishAllLocal` puts it into the local Ivy repository.
+1.1.0 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds the next version's
+snapshot, which is not published: `sbt publishAllLocal` puts it into the local Ivy repository.
 
 ## A first example
 
@@ -113,8 +113,7 @@ In this repository:
 ## Building from source
 
 sbt 2.1, Scala 3.9.0, JDK 25, Node.js, GraalVM's `native-image` (or `SCALA_EE_SKIP_NATIVE_IMAGE=1`) and, for the
-browser row, Playwright from `../scalajs-ui` (or `SCALA_EE_PLAYWRIGHT_HOME`). `master` takes the JSON mapper as
-1.1.0-SNAPSHOT from the local Ivy repository (`sbt publishAllLocal` in its repository); the other members come from
+browser row, Playwright from `../scalajs-ui` (or `SCALA_EE_PLAYWRIGHT_HOME`). The other members come from
 Maven Central.
 
 ```text

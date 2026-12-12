@@ -6,7 +6,7 @@ gives, `docs/differences-from-resteasy.md` says so and why; the design is `docs/
 Every example follows a conformance program of this repository, which runs on HotSpot, in a native image and on
 Node.js; the program is named where it helps to see more.
 
-State: 2026-12-08, `1.0.0-SNAPSHOT` in the local Ivy repository, not on Maven Central.
+State: 1.1.0, on Maven Central.
 
 ## 1. The build
 
@@ -15,16 +15,16 @@ runtime reflection, so a native image needs no metadata and Scala.js links what 
 
 ```scala
 // project/plugins.sbt
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.0")
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.1.0")
 
 // build.sbt
 enablePlugins(ScalaEeReflectionPlugin)
 reflectionScope := ReflectionScope.Annotated
 libraryDependencies ++= Seq(
-  "com.anjunar" %% "scala-ee-jax-rs"             % "1.0.0-SNAPSHOT",  // the server's runtime
-  "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.0.0-SNAPSHOT",  // objects as JSON, with the client and the tree
-  "com.anjunar" %% "scala-ee-jax-rs-servlet"     % "1.0.0-SNAPSHOT",  // to serve it on Scala EE Servlet
-  "com.anjunar" %% "scala-ee-jax-rs-testkit"     % "1.0.0-SNAPSHOT" % Test
+  "com.anjunar" %% "scala-ee-jax-rs"             % "1.1.0",  // the server's runtime
+  "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.1.0",  // objects as JSON, with the client and the tree
+  "com.anjunar" %% "scala-ee-jax-rs-servlet"     % "1.1.0",  // to serve it on Scala EE Servlet
+  "com.anjunar" %% "scala-ee-jax-rs-testkit"     % "1.1.0" % Test
 )
 ```
 

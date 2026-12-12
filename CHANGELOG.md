@@ -105,5 +105,4 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
   `apiCheck`; the build's publishing parts.
 * After RS7 (draft 0.13): Servlet's parser fixes used; `UriInfo.absolutePath` and `requestUri` stay below the base
   URI for a path with an empty first segment; the pilot writes the application's `Seq[DTO]` with the mapper's 1.0.
-* Scala EE Reflection 1.0.1 with the whole family (the owner's decision of 2026-12-08): the build and its plug-in name
-  `1.0.1-SNAPSHOT` until Reflection's release commit (`docs/release.md`).
+* Scala EE Reflection 1.0.1 with the whole family (the owner's decision of 2026-12-08).
