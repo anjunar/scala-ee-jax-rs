@@ -6,13 +6,13 @@
   slash: GET /service/paths/ () -> Future of Json accepts application/json
   root: GET /service/paths/root/ () -> Future of Json accepts application/json
   user: GET /service/paths/root/{user} (path 'user': String) -> Future of Json accepts application/json
-casts("jaycan"), {user}/casts/: /service/paths/jaycan/casts/
-plain("jaycan"), {user}/casts: /service/paths/jaycan/casts
+casts("ada"), {user}/casts/: /service/paths/ada/casts/
+plain("ada"), {user}/casts: /service/paths/ada/casts
 slash(), the method's path /: /service/paths/
 none(), no method path: /service/paths
 doubled("a b"), //{user}//casts//: /service/paths/a%20b/casts/
-matrix("jaycan", 2, 10): /service/paths/jaycan/casts/;page=2?limit=10
+matrix("ada", 2, 10): /service/paths/ada/casts/;page=2?limit=10
 root(), the class's final /, a target with one: /service/paths/root/
-user("jaycan") below it: /service/paths/root/jaycan
-calls: casts("jaycan"): /service/paths/jaycan/casts/
-the target's path keeps it too: /service/paths/jaycan/casts/
+user("ada") below it: /service/paths/root/ada
+calls: casts("ada"): /service/paths/ada/casts/
+the target's path keeps it too: /service/paths/ada/casts/

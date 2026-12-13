@@ -629,16 +629,16 @@ object Main:
         case Right(plans)   => plans.values.toSeq.sortBy(_.name).foreach(p => println(s"  ${p.show}"))
         case Left(problems) => println(s"  FAIL ${problems.mkString("; ")}")
     for
-      _ <- line("casts(\"jaycan\"), {user}/casts/")(api.casts("jaycan"))(got)
-      _ <- line("plain(\"jaycan\"), {user}/casts")(api.plain("jaycan"))(got)
+      _ <- line("casts(\"ada\"), {user}/casts/")(api.casts("ada"))(got)
+      _ <- line("plain(\"ada\"), {user}/casts")(api.plain("ada"))(got)
       _ <- line("slash(), the method's path /")(api.slash())(got)
       _ <- line("none(), no method path")(api.none())(got)
       _ <- line("doubled(\"a b\"), //{user}//casts//")(api.doubled("a b"))(got)
-      _ <- line("matrix(\"jaycan\", 2, 10)")(api.matrix("jaycan", 2, 10))(got)
+      _ <- line("matrix(\"ada\", 2, 10)")(api.matrix("ada", 2, 10))(got)
       _ <- line("root(), the class's final /, a target with one")(root.root())(got)
-      _ <- line("user(\"jaycan\") below it")(root.user("jaycan"))(got)
-      _ <- line("calls: casts(\"jaycan\")")(calls(_.casts("jaycan")))(got)
-      _ <- line("the target's path keeps it too")(c.target(base).path("service/paths/jaycan/casts/").request().rx().get[Json])(got)
+      _ <- line("user(\"ada\") below it")(root.user("ada"))(got)
+      _ <- line("calls: casts(\"ada\")")(calls(_.casts("ada")))(got)
+      _ <- line("the target's path keeps it too")(c.target(base).path("service/paths/ada/casts/").request().rx().get[Json])(got)
     yield ()
 
   /** The JDK's engine sends an `InputStream` as it reads it and gives one as the body arrives; `fetch` has both whole. */
