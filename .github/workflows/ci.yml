@@ -123,6 +123,8 @@ jobs:
         with:
           name: logs
           path: |
+            target/conformance/**/*.log
+            target/conformance/**/*.txt
             target/rs*/**/*.txt
             target/rs*/**/*.log
           if-no-files-found: ignore
