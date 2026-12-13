@@ -38,10 +38,12 @@ jobs:
           distribution: 'graalvm'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Node.js 26
+      # Not 26.9 or later: since then Node keeps what a response wrote in one turn, and Scala EE Servlet 1.1.0 loses it when
+      # the handler fails after its start. The next release of Servlet has the fix; take '26' again with it.
+      - name: Node.js 26.8
         uses: actions/setup-node@v7
         with:
-          node-version: '26'
+          node-version: '26.8'
 
       - name: sbt launcher
         uses: sbt/setup-sbt@v1
