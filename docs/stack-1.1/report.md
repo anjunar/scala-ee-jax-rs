@@ -331,8 +331,8 @@ local Ivy repository as 1.1.0-SNAPSHOT): `AccessControl.prepare`, `prepareAsync`
 The stack's port (its C4.7.6) found, through the project's coordinator on 2026-12-09, that a proxy over a
 `@RestClient` trait, and a trait's deferred calls, dropped a final `/` of the method's path: `UriTemplate.join` and
 `expand` built `"/" + segments.filter(_.nonEmpty).mkString("/")`, so `@Path("{username}/cloudcasts/")` went as
-`/jaycan/cloudcasts`. RESTEasy sent it as declared, and Mixcloud needs the `/` (the stack's `MixcloudClientSpec`
-expects `/jaycan/cloudcasts/?`); `WebTarget.path` kept it, which the stack used until the fix. Not blocking.
+`/ada/cloudcasts`. RESTEasy sent it as declared, and Mixcloud needs the `/` (the stack's `MixcloudClientSpec`
+expects `/{username}/cloudcasts/?`); `WebTarget.path` kept it, which the stack used until the fix. Not blocking.
 
 * **The fix** (`common`'s `UriTemplate`, which only the client uses): `join` joins a trait's path and a method's as
   Jakarta's `UriBuilder.path` does, and as this project's own `UriBuilder` and `WebTarget.path` do: one `/` between
@@ -344,7 +344,7 @@ expects `/jaycan/cloudcasts/?`); `WebTarget.path` kept it, which the stack used 
   of a request goes into the final group (3.7.3, `server-tests`), so a trait shared by a resource class and a client
   reaches its method with or without it.
 * **The run** (`client-tests`, `trailing-slash`, the same log on five hosts, a browser's included): the plans show the
-  templates; the test server answers with the path it got: `{user}/casts/` as `/service/paths/jaycan/casts/`,
+  templates; the test server answers with the path it got: `{user}/casts/` as `/service/paths/ada/casts/`,
   `{user}/casts` without the `/`, a method's `/` and no method path, `//{user}//casts//` with its empty segments
   left out, a matrix parameter after the `/` and a query, a trait's own final `/` and a path below it, the same trait
   through `calls`, and `WebTarget.path`, unchanged.

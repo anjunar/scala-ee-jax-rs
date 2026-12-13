@@ -60,7 +60,7 @@ API of 1.0 is kept: `apiCheck` against 1.0.0 finds no break.
   before anything is sent. An object the client made itself goes as it is.
 * A client's proxy and a trait's deferred calls send a final `/` of the path as declared, as Jakarta's
   `UriBuilder.path` joins a trait's path and a method's: `@Path("{username}/cloudcasts/")` is sent as
-  `/jaycan/cloudcasts/`, no longer `/jaycan/cloudcasts` (F-C4-16). A method's `@Path("/")` sends the trait's path
+  `/ada/cloudcasts/`, no longer `/ada/cloudcasts` (F-C4-16). A method's `@Path("/")` sends the trait's path
   with a final `/`. The server's matching is unchanged.
 * From the family's security review of 2026-12-12 (`docs/stack-1.1/report.md` 13):
   * The servlet's adapter takes memory for a body as it arrives, not by its declared `Content-Length`.
