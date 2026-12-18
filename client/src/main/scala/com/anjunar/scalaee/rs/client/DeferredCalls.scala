@@ -24,7 +24,8 @@ import com.anjunar.scalaee.rs.client.internal.{MethodPlan, Proxies}
   * are those of a proxy (11.3), all of them in one `DeploymentException` when the calls are made, except that a result
   * without `Future` is none.
   */
-final class DeferredCalls[C] private[client] (val target: WebTarget, plans: Map[(String, Int), MethodPlan]):
+final class DeferredCalls[C] private[client] (val target: WebTarget, planned: => Map[(String, Int), MethodPlan]):
+  private lazy val plans: Map[(String, Int), MethodPlan] = planned
 
   /** The method the lambda calls, sent without waiting. */
   inline def apply[R](inline call: C => R)(using flat: DeferredCalls.Flat[R]): Future[flat.Out] =
@@ -40,12 +41,13 @@ final class DeferredCalls[C] private[client] (val target: WebTarget, plans: Map[
     * method of the trait, and the arguments' values. Called by [[apply]], not meant to be called by hand.
     */
   def send[R](name: String, arguments: Vector[Any], cancellation: Cancellation | Null): Future[R] =
-    plans.get(name -> arguments.size) match
-      // A value the call cannot send, an object without an identity, fails the Future, not the caller.
-      case Some(plan) =>
-        try plan.call(target, arguments, cancellation, deferred = true).asInstanceOf[Future[R]]
-        catch case scala.util.control.NonFatal(e) => Future.failed(e)
-      case None       => Future.failed(new IllegalArgumentException(s"$name with ${DeferredCalls.arguments(arguments.size)} is not a call of the service"))
+    // A value the call cannot send, an object without an identity, fails the Future, not the caller; so do the problems
+    // of calls that are planned by the first of them.
+    try
+      plans.get(name -> arguments.size) match
+        case Some(plan) => plan.call(target, arguments, cancellation, deferred = true).asInstanceOf[Future[R]]
+        case None       => Future.failed(new IllegalArgumentException(s"$name with ${DeferredCalls.arguments(arguments.size)} is not a call of the service"))
+    catch case scala.util.control.NonFatal(e) => Future.failed(e)
 
 object DeferredCalls:
   /** The result of a deferred call of a method whose result type is `R`: `R` itself, or `X` where `R` is a `Future[X]`,
@@ -61,10 +63,19 @@ object DeferredCalls:
     given plain[R]: (Flat[R] { type Out = R }) = new Flat[R] { type Out = R }
 
   private[client] def of[C](target: WebTarget, t: TypeToken[C]): DeferredCalls[C] =
+    val plans = plan(target, t)
+    new DeferredCalls[C](target, plans)
+
+  /** The same, planned by the first call, whose `Future` the trait's problems fail: for the client's CDI module in a
+    * browser, where a page's start would pay for the contracts it never calls (11.7).
+    */
+  private[client] def later[C](target: WebTarget, t: TypeToken[C]): DeferredCalls[C] = new DeferredCalls[C](target, plan(target, t))
+
+  private def plan[C](target: WebTarget, t: TypeToken[C]): Map[(String, Int), MethodPlan] =
     val descriptor = t.tpe.classSymbol.flatMap(Reflection.registry.bySymbol)
       .getOrElse(throw new DeploymentException(Seq(s"${t.tpe.show} is not described: a service's trait carries @Path")))
     Proxies.plans(descriptor, target.client, deferred = true) match
-      case Right(byMember) => new DeferredCalls[C](target, byMember.values.map(p => (p.name, p.arguments.length) -> p).toMap)
+      case Right(byMember) => byMember.values.map(p => (p.name, p.arguments.length) -> p).toMap
       case Left(problems)  => throw new DeploymentException(problems)
 
   private[client] def arguments(n: Int): String = if n == 1 then "1 argument" else s"$n arguments"

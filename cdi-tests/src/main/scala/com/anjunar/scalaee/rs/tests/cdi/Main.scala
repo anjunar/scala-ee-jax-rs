@@ -28,6 +28,7 @@ object Main:
       "cdi-client-gone" -> Scenarios.clientGone,
       "cdi-auto-start"  -> AutoStart.on,
       "cdi-rest-client" -> Scenarios.restClient,
+      "cdi-rest-client-browser" -> Scenarios.restClientInBrowser,
       "cdi-test-kit"    -> Scenarios.testKit
     )
     for (name, body) <- scenarios do
@@ -96,6 +97,26 @@ object Scenarios:
       show("L8 GET /api/stats", send(server, "L8", "GET", "/api/stats"))
       println(s"server errors: ${server.errors.size}")
     }
+
+  /** The start in a browser (11.7): it plans no trait and no contract, the first use does; elsewhere the start does. */
+  def restClientInBrowser(): Unit =
+    def planned[T](body: => T): (T, Boolean) =
+      val before = Planned.parameters
+      val result = body
+      (result, Planned.parameters > before)
+    for browser <- Seq(false, true) do
+      ServiceEngine.inBrowser = browser
+      try
+        val (container, atStart) = planned(SeContainerInitializer().initialize())
+        try
+          val (_, proxy) = planned(container.select[PostsClient].get)
+          val (shelf, calls) = planned(container.select[DeferredCalls[ShelfApi]].get)
+          val (_, first)     = planned(shelf(_.title("2")))
+          val (_, second)    = planned(shelf(_.title("2")))
+          println(s"browser $browser: planned at the start $atStart, for the proxy $proxy, for the calls' bean $calls, for the first call $first, for the second $second")
+        finally container.close()
+      finally ServiceEngine.inBrowser = false
+    ServiceEngine.forget()
 
   /** RestTestKit with CDI's contexts (A-RS6): the container's application on the test kit's in-memory floor, without a
     * servlet container, CDI's request context around each request's turns. A request-scoped bean per request, destroyed

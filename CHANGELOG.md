@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 (unreleased)
+
+* The client's CDI module checks no client trait and no contract when an application starts in a browser; a trait's
+  bean and the first call of a contract do, whose `Future` then fails with the problems. Planning them took as long as the rest of the start: with the 73 contracts of an application's frontend
+  the container starts in 143 ms instead of 293 ms on a desktop, and in 348 ms instead of 741 ms on a processor four
+  times slower. `cdiValidate` still checks them in the build, and so does every start outside a browser, a server
+  render's on Node.js included.
+
 ## 1.1.0 (2026-12-13)
 
 The stack's package A-RS1 to A-RS7 of 2026-12-08 (`docs/stack-1.1/report.md`, `docs/ARCHITECTURE.md` draft 0.14). The
