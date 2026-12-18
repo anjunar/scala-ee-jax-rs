@@ -44,7 +44,10 @@ trait ClientTargets:
   *  - '''the problems''' of a trait (11.3) are CDI deployment problems, so that `cdiValidate` fails a build with them;
   *    for the calls of a contract, those of a contract an injection point asks for.
   *    A validation bootstrap creates no instance, so the customizers do not run there and the problems that depend on
-  *    them, a provider for an entity, are left to the start (`skippedInValidation`).
+  *    them, a provider for an entity, are left to the start (`skippedInValidation`). In a browser the start checks
+  *    nothing: planning every trait and contract of an application costs each visitor's page as much as the rest of
+  *    its start, and the build's validation and a server's start of the same beans have checked them. There a
+  *    problem comes with the trait's bean or the contract's first call.
   */
 final class RestClientCdiExtension extends Extension:
   @volatile private var skipped: Seq[String] = Nil
@@ -82,17 +85,20 @@ final class RestClientCdiExtension extends Extension:
           val client  = i.select[Client].get
           val targets = i.select[ClientTargets]
           val uri     = if targets.isUnsatisfied then RestClientCdiExtension.declared(d) else targets.get.target(d, RestClientCdiExtension.declared(d))
-          client.target(uri).calls(using new TypeToken[Any](d.tpe))
+          val target  = client.target(uri)
+          val token   = new TypeToken[Any](d.tpe)
+          if RestClientCdiExtension.inBrowser(client) then DeferredCalls.later(target, token) else target.calls(using token)
         }
 
   def afterValidation(@Observes event: AfterDeploymentValidation, manager: BeanManager): Unit =
     val traits    = RestClientCdiExtension.traits
     val contracts = injected.synchronized(injected.values.toVector).sortBy(_.fullName)
-    if traits.nonEmpty || contracts.nonEmpty then
-      val validating = manager.bootstrapMode == BootstrapMode.Validate
-      val client =
-        if validating then ClientBuilder.newBuilder.engine(RestClientCdiExtension.NoEngine).build()
-        else manager.createInstance().select[Client].get
+    val validating = manager.bootstrapMode == BootstrapMode.Validate
+    val client: Option[Client] =
+      if traits.isEmpty && contracts.isEmpty then None
+      else if validating then Some(ClientBuilder.newBuilder.engine(RestClientCdiExtension.NoEngine).build())
+      else Some(manager.createInstance().select[Client].get).filterNot(RestClientCdiExtension.inBrowser)
+    for client <- client do
       val left = Vector.newBuilder[String]
       for d <- traits do
         Proxies.plans(d, client) match
@@ -133,6 +139,9 @@ object RestClientCdiExtension:
   def contractOf(tpe: Type): Option[ClassDescriptor[?]] = tpe match
     case Type.Applied(Type.Class(s), Seq(t)) if s == callsSymbol => t.classSymbol.flatMap(Reflection.registry.bySymbol).filter(_.kind == ClassKind.Trait)
     case _                                                        => None
+
+  /** An engine that forbids headers is a browser's. */
+  private def inBrowser(client: Client): Boolean = client.engine.forbidsHeaders
 
   private def dependsOnProviders(problem: String): Boolean = problem.contains("no registered provider")
 

@@ -1,0 +1,6 @@
+browser false: planned at the start true, for the proxy true, for the calls' bean true, for the first call false, for the second false
+browser true: planned at the start false, for the proxy true, for the calls' bean false, for the first call true, for the second false
+  log: client request filter: GET http://localhost/api/shelf/2, in no request
+  log: client request filter: GET http://localhost/api/shelf/2, in no request
+  log: client request filter: GET http://localhost/api/shelf/2, in no request
+  log: client request filter: GET http://localhost/api/shelf/2, in no request

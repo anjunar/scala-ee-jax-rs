@@ -5,11 +5,12 @@ import scala.concurrent.{ExecutionContext, Future, Promise}
 import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.cdi.inject.Singleton
-import com.anjunar.scalaee.reflection.ClassDescriptor
+import com.anjunar.scalaee.reflection.{Annotation, ClassDescriptor, Type}
 import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.client.{ClientBuilder, ClientRequestContext, ClientRequestFilter, ClientResponseContext, ClientResponseFilter, DeferredCalls, RestClient}
 import com.anjunar.scalaee.rs.client.cdi.{ClientCustomizer, ClientTargets}
 import com.anjunar.scalaee.rs.client.spi.{ClientEngine, EngineCall, EngineRequest, EngineResponse}
+import com.anjunar.scalaee.rs.ext.{ParamConverter, ParamConverterProvider}
 import com.anjunar.scalaee.servlet.testkit.TestServer
 
 // The client's half of RS5's CDI scenario (docs/ARCHITECTURE.md 11.7): a @RestClient trait as a bean, a customizer that
@@ -60,7 +61,15 @@ class CallLog(work: Work) extends ClientRequestFilter, ClientResponseFilter:
 @Singleton
 class UseTestServer extends ClientCustomizer:
   def customize(builder: ClientBuilder): Unit =
-    val _ = builder.engine(ServiceEngine)
+    val _ = builder.engine(ServiceEngine).register(Planned)
+
+/** Asked for a converter whenever a trait or a contract is planned; it has none, and counts. */
+object Planned extends ParamConverterProvider:
+  @volatile var parameters = 0
+
+  def getConverter(tpe: Type, annotations: Seq[Annotation]): Option[ParamConverter[?]] =
+    parameters += 1
+    None
 
 @Singleton
 class TestTargets extends ClientTargets:
@@ -83,7 +92,10 @@ object ServiceEngine extends ClientEngine:
 
   def name: String            = "Servlet's test kit"
   def canBlock: Boolean       = true
-  def forbidsHeaders: Boolean = false
+  def forbidsHeaders: Boolean = inBrowser
+
+  /** Whether the engine says it is a browser's. */
+  @volatile var inBrowser = false
 
   def send(request: EngineRequest): EngineCall =
     val out = new Out(request, Promise())
@@ -91,6 +103,9 @@ object ServiceEngine extends ClientEngine:
     new EngineCall:
       def response: Future[EngineResponse] = out.promise.future
       def cancel(): Unit                   = ()
+
+  /** Drops what waits to be sent. */
+  def forget(): Unit = outgoing.clear()
 
   /** Sends, runs and answers until nothing changes; the number of calls answered. */
   def pump(): Int =
