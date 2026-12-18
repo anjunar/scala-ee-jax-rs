@@ -788,8 +788,9 @@ lazy val root = project
         case Result.Inc(inc) =>
           val text     = Incomplete.allExceptions(inc).map(_.getMessage).mkString("\n")
           val expected = Seq("Broken.read", "'missing'", "WrongContract's calls", "Sounds.quiet: no body writer writes the result of type Silence")
-          // F-C2-2: what only the providers with injected dependencies serve, which the validation leaves out.
-          val unexpected = Seq("which no converter makes", "entity parameter 'listener'", "entity parameter 'audio'", "of type Audio")
+          // F-C2-2: what only the providers with injected dependencies serve, which the validation leaves out, and the
+          // converters of the client's customizers.
+          val unexpected = Seq("which no converter makes", "entity parameter 'listener'", "entity parameter 'audio'", "of type Audio", "TunerContract")
           IO.write(out, text + "\n")
           val missing = expected.filterNot(text.contains)
           if (missing.nonEmpty) sys.error("cdiValidateCheck: cdiValidate failed, but without " + missing.mkString(", ") + "; see " + out)
