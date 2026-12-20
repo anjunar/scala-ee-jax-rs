@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.1 (unreleased)
+## 1.1.1 (2026-12-20)
 
 * The client's CDI module checks no client trait and no contract when an application starts in a browser; a trait's
   bean and the first call of a contract do, whose `Future` then fails with the problems. Planning them took as long as
