@@ -29,8 +29,8 @@ lazy val app = project
   .settings(
     reflectionScope := ReflectionScope.Annotated, // @Path, @Provider and what their signatures reach
     libraryDependencies ++= Seq(
-      "com.anjunar" %% "scala-ee-jax-rs-servlet"     % "1.1.0", // the server's runtime, served on Scala EE Servlet
-      "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.1.0"  // objects as JSON; brings the client
+      "com.anjunar" %% "scala-ee-jax-rs-servlet"     % "1.1.1", // the server's runtime, served on Scala EE Servlet
+      "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.1.1"  // objects as JSON; brings the client
     )
   )
 ```
@@ -39,7 +39,7 @@ A program that only calls services depends on `scala-ee-jax-rs-client`, with `sc
 `scala-ee-jax-rs-json-mapper` for JSON; a browser's module is a Scala.js project with the same lines. It needs sbt 2.1
 and Scala 3.9.0 or later; the family is built and checked on JDK 25.
 
-1.1.0 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds the next version's
+1.1.1 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds the next version's
 snapshot, which is not published: `sbt publishAllLocal` puts it into the local Ivy repository.
 
 ## A first example
@@ -74,6 +74,24 @@ widgets.get(7)                                                         // Future
 contract for both sides: the server's resource class implements it, and a client calls it through `calls[Api]`
 ([the guide](https://docs.anjunar.com/en/guides/jax-rs#one-contract-for-server-and-client)).
 
+## New in 1.2
+
+Not released yet; on `master`. A method that returns an `EventStream[T]` tells its clients what happens, as server-sent events,
+and the client opens it through the same contract:
+
+```scala
+@GET @Path("/changes") def changes(): EventStream[TaskChange]    // in the trait both sides share
+
+val hub = new EventHub[TaskChange]                               // the server: a resource answers hub.events
+hub.publish(TaskChange.Added(task))                              // and every open stream gets this
+
+tasks.events(_.changes()).foreach(change => list.apply(change))  // a client, in a browser as on the JVM
+```
+
+A connection that is lost is made again by itself
+([the guide](https://github.com/anjunar/scala-ee-docs/blob/master/content/en/guides/jax-rs/index.md#streams-of-events)). A result or a body that the JSON mapper cannot map
+stops the start, and with `scala-ee-jax-rs-json-mapper-cdi` the build.
+
 ## Modules
 
 | Artifact | Contents |
@@ -95,7 +113,8 @@ All are published for the JVM and Scala.js.
 
 ## Documentation
 
-The family's documentation is one site, [docs.anjunar.com](https://docs.anjunar.com/en). It describes the 1.1 line.
+The family's documentation is one site, [docs.anjunar.com](https://docs.anjunar.com/en). It describes the 1.1 line and
+[marks what comes with 1.2](https://github.com/anjunar/scala-ee-docs/blob/master/content/en/start/next.md).
 
 * [JAX-RS guide](https://docs.anjunar.com/en/guides/jax-rs): one contract for server and client, the resource, the
   application, parameters, JSON and views, errors, filters, calling it, testing, serving.
