@@ -47,6 +47,7 @@ The conformance programs, the CDI programs, the benchmarks, the comparison with 
 | Staging: `publishTo` is sbt's `localStaging` (`target/sona-staging`) for releases, Central's snapshot repository for snapshots | `build.sbt` |
 | The upload: zips `target/sona-staging`, uploads it to the Central Portal API, waits for its state; refuses snapshots and a checkout other than the clean tag `v<version>` | `scripts/publish-central.ps1`, Servlet's |
 | The API check: MiMa and TASTy-MiMa, a self-test, every published module's JVM row against itself, and against a release once `SCALA_EE_API_BASELINE=<release>` names one | `apiCheck`; `project/ApiCheck.scala`, `api-check/` |
+| The scan for reflection at run time: the class files of every published JAR, both rows, after a self-test | `reflectionCheck`; `project/ReflectionScan.scala` |
 | The changes of a release | `CHANGELOG.md` |
 
 What the owner already has for Reflection serves here as well: the verified namespace `com.anjunar` in the Central
@@ -70,7 +71,7 @@ Portal, the Portal user token (`SONATYPE_CENTRAL_USERNAME` and `SONATYPE_CENTRAL
    its reader of problems (XR-RS3, `docs/stack-1.1/report.md` 10): its 1.1.0 is released before this project's.
 3. **The checks green**: `serverCheck`, `clientCheck`, `servletCheck`, `cdiCheck`, `cdiValidateCheck`, `testkitCheck`,
    `mapperCheck` and `pilotCheck` on HotSpot, in a native image and on Node.js (JavaScript and WebAssembly), the
-   client's in a headless browser too, `pilotCheck` with the copy that `sh pilot/copy.sh` makes; `apiCheck`.
+   client's in a headless browser too, `pilotCheck` with the copy that `sh pilot/copy.sh` makes; `apiCheck`, `reflectionCheck`.
 
 ## 4. Releasing 1.0.0
 

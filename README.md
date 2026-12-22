@@ -125,6 +125,7 @@ sbt serverCheck       # the server on the in-memory floor on HotSpot, as a nativ
 sbt servletCheck      # the REST servlet over sockets on Servlet's JVM and Node.js engines
 sbt cdiCheck testkitCheck mapperCheck   # the CDI module's, the test kit's and the mapper glue's programs
 sbt cdiValidateCheck  # expects the broken deployment's cdiValidate to fail
+sbt reflectionCheck   # no class file of the published JARs uses reflection at run time
 sbt apiCheck          # MiMa and TASTy-MiMa; SCALA_EE_API_BASELINE names the release to compare with
 ```
 

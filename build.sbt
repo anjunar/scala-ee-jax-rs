@@ -28,7 +28,8 @@
 //                                             and B-RS5 with its argument bench.
 //
 // RS7 (18.2): `apiCheck` runs MiMa and TASTy-MiMa on the published modules (project/ApiCheck.scala,
-// api-check/exclusions.txt); `pilotCheck` runs the pilot, the application's blog REST module (pilot/README.md).
+// api-check/exclusions.txt); `reflectionCheck` scans the published JARs for reflection at run time
+// (project/ReflectionScan.scala); `pilotCheck` runs the pilot, the application's blog REST module (pilot/README.md).
 //
 // Release (docs/release.md): the version is in version.sbt; `publishAllLocal` publishes the 26 published rows to the
 // local Ivy repository, `publishAllSigned` stages them signed for Maven Central, which only the owner runs.
@@ -664,6 +665,9 @@ lazy val apiCheckTool = project
 lazy val apiFixtureV1 = project.in(file("api-check/fixtures/v1")).settings(name := "api-fixture-v1", notPublished)
 lazy val apiFixtureV2 = project.in(file("api-check/fixtures/v2")).settings(name := "api-fixture-v2", notPublished)
 
+// No run-time reflection (G-RS3): the published JARs, scanned (project/ReflectionScan.scala).
+lazy val reflectionCheck = taskKey[Unit]("Reads the class files of the published JARs, both rows, and fails where one uses reflection at run time.")
+
 lazy val root = project
   .in(file("."))
   .aggregate((product.flatMap(_.projectRefs) ++ clientTests.projectRefs ++ serverTests.projectRefs ++ servletTests.projectRefs ++ cdiTests.projectRefs ++ testkitTests.projectRefs ++ mapperTests.projectRefs ++ Seq[ProjectReference](clientTestsWasm, serverTestsWasm, servletTestsWasm, cdiTestsWasm, testkitTestsWasm, mapperTestsWasm))*)
@@ -673,6 +677,11 @@ lazy val root = project
     notPublished,
     addCommandAlias("publishAllLocal", publishedProjects.map(_ + "/publishLocal").mkString(";", ";", "")),
     addCommandAlias("publishAllSigned", publishedProjects.map(_ + "/publishSigned").mkString(";", ";", "")),
+    reflectionCheck := Def.uncached {
+      val conv = fileConverter.value
+      val jars = (Compile / packageBin).all(ScopeFilter(inProjects(publishedProjects.map(LocalProject(_))*))).value
+      ReflectionScan.run(jars.map(j => conv.toPath(j).toFile), Nil, (ThisBuild / baseDirectory).value / "target" / "reflection-scan.txt", streams.value.log)
+    },
     // RS7 (18.2): MiMa and TASTy-MiMa: the self-test, each published module against itself, against SCALA_EE_API_BASELINE.
     ApiCheck.apiCheck := Def.uncached {
       val conv = fileConverter.value
