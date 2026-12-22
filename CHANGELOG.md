@@ -2,6 +2,17 @@
 
 ## 1.2.0 (not released)
 
+* Streams of events (C173 to C177; the guide, section 5). A resource method that returns an `EventStream[T]` answers with
+  server-sent events, and the same method of the contract gives a client the stream, on the JVM, on Node.js and in a
+  browser: `tasks.events(_.changes()).foreach(…)`. `EventHub` tells every open stream what is published, keeps the last
+  events for a client that was cut off, and says when it could not. The client connects again by itself after a lost
+  connection and resumes where it was. The JSON mapper writes the events under the method's `@UseView`, and the
+  deployment checks their type.
+* `RestApplication.stopStreams()` cuts the open streams before a server stops, which else waits for them; `SeBootstrap`
+  and the CDI module call it.
+* New for who writes a floor or an engine, each with a default, so that existing ones go on as they are:
+  `ResponseSink.whenWritable`, `ClientEngine.follow` and `ClientEngine.schedule`. `ResultKind` has the new case
+  `Events`: a `match` over all its cases needs it.
 * A type the JSON mapper cannot map fails the deployment, not the first call with a 500 (C171): the mapper's feature
   asks at the deployment for the JSON form of every result and every body the mapper would write or read, with
   everything its view reaches, generic arguments, maps and polymorphic positions included. The problem names the

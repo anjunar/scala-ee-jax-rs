@@ -1,0 +1,28 @@
+nothing is sent before it is opened -> 0
+heard -> open, Step(1) #e-1, Step(2) #e-2 two
+a second opening -> 2
+30 minutes of silence -> nothing
+closed -> nothing, 1 open
+before the break -> open, Step(4) #e-4
+the server cuts -> lost (ProcessingException: the connection of the stream broke off)
+not at once -> nothing
+back within a second, and nothing is missed -> open, Step(5) #e-5, Step(6) #e-6
+again -> lost (ProcessingException: the connection of the stream broke off)
+cut before the first event of a connection -> open, Step(7) #e-7, Step(8) #e-8
+cut before the first event of all -> open, lost (ProcessingException: the connection of the stream broke off), open, Step(7) #e-9
+an id the hub no longer has -> open, Step(0) #e-9
+from the last id on -> open, Step(9) #e-10
+the server ends it -> end
+text -> open, hello Ada, end
+lines, an id, a name, no data -> open, first\nsecond\nthird #7 greeting, , end
+404 -> error (NotFoundException: HTTP 404)
+204 -> end
+map and filter -> open, HELLO ADA, end
+map throws -> open, error (NumberFormatException: For input string: "hello Ada")
+a proxy's stream, whose reader throws -> Step(1), error (not 2); 0 open
+a Future of a stream -> Some(Success(there))
+heard -> open, Step(4) #g-4
+the client is closed -> nothing; 0 open
+opened on a closed client -> error (IllegalStateException: the client is closed)
+without a reader for the events -> DeploymentException: StepsApi.changes: no registered provider reads the events of type Step from 'application/json'; StepsApi.later: no registered provider reads the events of type Step from 'application/json'; StepsApi.resumed: no registered provider reads the events of type Step from 'application/json'
+reports -> cut

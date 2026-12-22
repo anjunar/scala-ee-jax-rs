@@ -1,7 +1,7 @@
 package com.anjunar.scalaee.rs.client.internal
 
 import scala.collection.mutable
-import scala.concurrent.ExecutionContext
+import scala.concurrent.Future
 
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.reflection.intercept.ProxyHandler
@@ -87,7 +87,9 @@ final class MethodPlan(
     val annotations: Seq[Annotation],
     /** The type the response is turned into: the method's result type without its `Future`. */
     val result: Type,
-    val waits: Boolean
+    val waits: Boolean,
+    /** The type of the events' data where the method gives an `EventStream` (since 1.2, 11.8); else null. */
+    val events: Type | Null = null
 ):
   def show: String =
     def one(a: ArgumentPlan): String = a.kind match
@@ -99,7 +101,8 @@ final class MethodPlan(
     s"$name: $verb ${template.template} ($args) -> ${if waits then "Future of " else ""}${result.show}${if accept.isEmpty then "" else " accepts " + accept.mkString(",")}"
 
   /** Sends the call with the arguments' values. A proxy's call waits where the method's result is no `Future`; a deferred
-    * call (A-RS10) never waits, and its `cancellation` is used where the method has no `Cancellation` of its own.
+    * call (A-RS10) never waits, and its `cancellation` is used where the method has no `Cancellation` of its own. A
+    * method that gives a stream of events sends nothing yet: each opening of the stream makes the call.
     */
   def call(target: WebTarget, values: Seq[Any], cancellation: Cancellation | Null = null, deferred: Boolean = false): Any =
     val client                      = target.client
@@ -148,6 +151,10 @@ final class MethodPlan(
     if cookies.nonEmpty then builder.header("Cookie", cookies.map((n, v) => n + "=" + v).mkString("; "))
     if cancel == null then cancel = cancellation
     if cancel != null then builder.cancellation(cancel.nn)
+    if events != null then
+      // Nothing is sent, and nothing waits, before the stream is opened (11.8).
+      val stream = builder.eventsFor(verb, entity, events.nn, annotations)
+      return if waits || deferred then Future.successful(stream) else stream
     val future = builder.callFor(verb, entity, result, annotations)
     if waits || deferred then future else client.engine.await(future)
 
@@ -191,7 +198,12 @@ object Proxies:
         case Seq(verb) =>
           val methodPath = Annotated.instances(read.method) { case p: Path => p.value }.headOption.getOrElse("")
           val template   = new UriTemplate(UriTemplate.join(classPath, methodPath))
-          val produces   = listed(Annotated.instances(read.method) { case p: Produces => p.value }.headOption.getOrElse(classProduces))
+          val (result, waits) = Types.argumentOf(m.returnType, Types.FutureSym) match
+            case Some(inner) => (inner, true)
+            case None        => (m.returnType, false)
+          val events = Types.argumentOf(result, Types.EventStreamSym).orNull
+          // A stream of events is one whatever the trait produces (8.6).
+          val produces   = listed(Annotated.instances(read.method) { case p: Produces => p.value }.headOption.getOrElse(if events != null then Seq(MediaType.SERVER_SENT_EVENTS) else classProduces))
           val consumes   = listed(Annotated.instances(read.method) { case c: Consumes => c.value }.headOption.getOrElse(classConsumes))
           def parsed(text: String, what: String): MediaType =
             try MediaType.parse(text)
@@ -279,16 +291,16 @@ object Proxies:
           val entities = arguments.count(_.kind == ArgumentKind.Entity)
           if entities > 1 then problems += s"$where: more than one entity parameter"
           if entities > 0 && leaves.exists(_.kind == ArgumentKind.Form) then problems += s"$where: an entity parameter beside form parameters"
-          val (result, waits) = Types.argumentOf(m.returnType, Types.FutureSym) match
-            case Some(inner) => (inner, true)
-            case None        => (m.returnType, false)
-          if !waits && !deferred && !client.engine.canBlock then problems += s"$where: its result is not a Future, and this platform cannot wait for a call"
+          if !waits && !deferred && events == null && !client.engine.canBlock then problems += s"$where: its result is not a Future, and this platform cannot wait for a call"
           val entityType = Types.argumentOf(result, Types.OptionSym).getOrElse(result)
           val readsText  = produces.headOption.getOrElse(MediaType.APPLICATION_JSON)
           val reads      = parsed(readsText, "@Produces")
-          if !Types.is(entityType, Types.UnitSym) && !Types.is(entityType, ClientTypes.ResponseSym) && !client.canRead(entityType, reads) then
+          if events != null then
+            if !Types.is(events.nn, Types.StringSym) && !client.canRead(events.nn, MediaType.APPLICATION_JSON_TYPE) then
+              problems += s"$where: no registered provider reads the events of type ${events.nn.show} from '${MediaType.APPLICATION_JSON}'"
+          else if !Types.is(entityType, Types.UnitSym) && !Types.is(entityType, ClientTypes.ResponseSym) && !client.canRead(entityType, reads) then
             problems += s"$where: no registered provider reads ${entityType.show} from '$readsText'"
-          Some(m.id.value -> new MethodPlan(m.name, verb, template, arguments, produces, content, read.method, result, waits))
+          Some(m.id.value -> new MethodPlan(m.name, verb, template, arguments, produces, content, read.method, result, waits, events))
         case several =>
           problems += s"$where: more than one HTTP method (${several.mkString(", ")})"
           None

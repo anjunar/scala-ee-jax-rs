@@ -79,12 +79,13 @@ What is written differently from Java (ARCHITECTURE 10):
 * **`@Context` is for a resource method's parameters only** (`@Context uri: UriInfo`). Fields and setters are not
   injected; with CDI a class takes beans and the context types through its constructor (section 8).
 * **Results**: a value, `Response`, `Unit` (`204`), `Option` (`None` is `204`), `Future` of any of these,
-  `StreamingOutput`, or an `AsyncResponse` given through `@Suspended` (section 5).
+  `StreamingOutput`, or an `AsyncResponse` given through `@Suspended` (section 5); since 1.2 an `EventStream`, whose
+  events are sent when they happen (section 5).
 * **Types are Scala's**: `Option` for nulls, `Seq` and `Map` for read-only lists, `LanguageTag` for `Locale`, epoch
   milliseconds for dates, `FiniteDuration` for a time-out, `Type` and `Seq[Annotation]` of Reflection where Java passes
   `Class`, `Type` and `Annotation[]` (10.1).
 
-Sub-resource locators, `ResourceContext`, server-sent events and `EntityPart` are not in 1.0 (10.4).
+Sub-resource locators, `ResourceContext` and `EntityPart` are not there (10.4).
 
 ## 3. The application and its deployment
 
@@ -191,6 +192,67 @@ pending.map(result => request.run(render(result)))(using ExecutionContext.parasi
 
 `cdi-tests` does both (`BlogPosts.slow`, `BlogPosts.slowCaptured`). A context destroyed before the callback runs is
 inactive in it.
+
+### Streams of events
+
+Since 1.2 a method that returns an `EventStream[T]` tells its clients of what happens, as server-sent events
+(`text/event-stream`), for as long as they listen (8.6). It is a contract's method like any other:
+
+```scala
+import com.anjunar.scalaee.rs.sse.{EventHub, EventStream}
+
+@Path("/tasks") @Produces("application/json")
+trait TasksApi:
+  @GET @Path("/changes") def changes(): EventStream[TaskChange]
+
+@Singleton
+class TaskChanges:
+  val hub = new EventHub[TaskChange]
+
+class TasksResource(changes: TaskChanges) extends TasksApi:
+  def changes(): EventStream[TaskChange] = changes.hub.events
+
+changes.hub.publish(TaskChange.Added(task))      // from anywhere, after the commit: every open stream gets it
+```
+
+A client opens it and is told of each event, in a browser as on the JVM (section 9):
+
+```scala
+val open = tasks.events(_.changes()).foreach(change => list.apply(change))
+open.close()                                     // when the page is left
+```
+
+* **The data** is JSON through the type's writer, with the method's `@UseView`; a `String` goes as text. A type that no
+  writer writes is a problem of the deployment.
+* **A stream of your own**: `EventStream { sink => val l = market.listen(p => sink.send(p)); () => l.remove() }`. What the
+  function gives runs once when the stream is over, whoever ended it. An exception before the first event is answered
+  as the method's, a `NotFoundException` with 404.
+* **Nothing is missed** where a client was cut off for a moment, if the hub keeps some events and the method gives them:
+
+  ```scala
+  val hub = new EventHub[TaskChange](keep = 100)
+
+  @GET @Path("/changes")
+  def changes(@HeaderParam("Last-Event-ID") last: Option[String]): EventStream[TaskChange] =
+    hub.eventsAfter(last, missed = Some(TaskChange.Reload))
+  ```
+
+  `missed` is sent where the hub no longer has everything since then, after a restart for example. A page rendered with
+  the hub's `lastId` can open its stream after it. The client's caller passes `None`; the client sends the header by
+  itself when it comes back.
+* **An end is for good.** `sink.end()` and `hub.close()` tell this family's client that nothing more comes; it does not
+  connect again. A stream that fails is cut, and the client comes back. So an application that stops does not close its
+  hubs: `SeBootstrap` and the CDI module cut the streams, and a server that you start yourself calls
+  `application.stopStreams()` before `server.stop()`, which would wait for them.
+* **One hub, one process.** An application on several servers publishes on each of them.
+* **One stream per page.** A browser keeps six connections to one origin with HTTP/1.1, for all its tabs together, and
+  a stream holds one of them: let one stream tell of everything, or put HTTP/2 in front.
+* **A unit of work ends when the stream is open**, so that a page that listens does not hold a database connection:
+  `RequestCompletion.afterCompletion` runs then. Load what an event needs before you publish it.
+* **Who may listen** is decided when the stream is opened. If a user loses the right, end their stream.
+* Settings, with `.property(…)` on the builder: `RestApplication.EventSilence`, after how many milliseconds without an
+  event a comment is sent at the latest (15,000), and `RestApplication.EventBuffer`, how many events may wait for a
+  client that reads slowly before its stream is cut (1,024).
 
 ## 6. JSON
 
@@ -421,6 +483,23 @@ share with the same number of arguments, does not compile. A method that returns
 parameters and problems are a proxy's, all together in one `DeploymentException` from `calls`, except that a result
 without `Future` is none. `client-tests` runs it as `deferred-calls`.
 
+**Streams of events** (since 1.2; section 5): `posts.events(_.changes())` for a contract, the method itself for a proxy,
+`target.request().events[T]` for an address give an `EventStream[T]`. Each opening is a call of its own, with the client's
+filters and headers. `foreach` takes the data; `open` takes an `EventReader`, which is also told of the connection:
+
+```scala
+val open = tasks.events(_.changes()).open(new EventReader[TaskChange]:
+  def onEvent(event: SseEvent[TaskChange]): Unit = list.apply(event.data)
+  override def onOpen(): Unit                    = list.reload()          // the first time, and after each loss
+  override def onLost(cause: Throwable): Unit    = status.offline()
+  override def onError(cause: Throwable): Unit   = status.refused(cause)  // a 401, a 404: it does not come back
+)
+```
+
+A connection that is lost, or silent for too long, is made again by itself, after a second at first and at most every
+half minute, with the id of the last event. `open.close()` or `client.close()` ends it. `readTimeout` bounds the time
+until the answer begins, `maxResponseBytes` one event (`client-tests`, `events`).
+
 **Redirects** are followed on every engine, and every header but `Authorization` goes along to another origin. A client
 that sends a token in a header of its own is built with `followRedirects(false)`, since 1.1: the redirect is then the
 response, and in a browser, which does not show it to the program, the call fails.
@@ -467,6 +546,11 @@ server.get("/api/posts/1", "X-Request" -> "K1").text
 ```
 
 `cdi-tests` runs this as its scenario `cdi-test-kit` on four hosts.
+
+**Streams of events** (since 1.2) run on the test kit as well: a client's stream hears what a hub publishes after
+`server.runQueued()`, and `server.advance(1000)` lets a lost connection come back. For the server alone,
+`server.call("GET", "/api/tasks/changes")` gives the exchange, whose `partial` is what was sent so far and whose
+`disconnect()` is a client that leaves (`testkit-tests`, `Events.scala`).
 
 ## 11. Platforms
 

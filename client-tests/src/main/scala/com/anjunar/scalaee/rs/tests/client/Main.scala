@@ -1,7 +1,7 @@
 package com.anjunar.scalaee.rs.tests.client
 
 import scala.concurrent.duration.*
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.{ExecutionContext, Future, Promise}
 import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.json.*
@@ -15,6 +15,7 @@ import com.anjunar.scalaee.rs.common.Streams
 import com.anjunar.scalaee.rs.core.{Link, Response}
 import com.anjunar.scalaee.rs.json.JsonFeature
 import com.anjunar.scalaee.rs.json.mapper.JsonMapperFeature
+import com.anjunar.scalaee.rs.sse.{EventReader, EventStream, SseEvent}
 import com.anjunar.scalaee.rs.time.JavaTimeParameters
 
 /** The client's conformance program (docs/ARCHITECTURE.md 18.3), ported from RS0's experiment 8: the client against
@@ -65,6 +66,7 @@ object Main:
     "streams"             -> streams,
     "http-proxy"          -> httpProxy,
     "trailing-slash"      -> trailingSlash,
+    "events"              -> eventStreams,
     "end"                 -> (() => Future.unit)
   )
 
@@ -659,6 +661,63 @@ object Main:
       limited = ClientBuilder.newBuilder.maxResponseBytes(10).build()
       _ <- told("get[InputStream] with a limit of 10 bytes, 14 come")(limited.target(base + "/service/drip").queryParam("parts", 2).queryParam("ms", 10).request().rx().get[java.io.InputStream])(text)
     yield ()
+
+  /** Streams of events over every engine (since 1.2, 11.8): read as they come, resumed after the connection broke, noticed
+    * where it is silent, refused, closed.
+    */
+  private def eventStreams(): Future[Unit] =
+    val c   = mapped()
+    val api = c.target(base).calls[EventApi]
+
+    /** What a stream says until it is over, or until it is closed after `most` events. */
+    def heard[T](label: String, stream: EventStream[T], most: Int = Int.MaxValue)(shown: T => String): Future[Unit] =
+      val said = scala.collection.mutable.ArrayBuffer.empty[String]
+      val done = Promise[Unit]()
+      var open: AutoCloseable | Null = null
+      var seen                       = 0
+      def say(text: String): Unit    = said.synchronized { said += text }
+      open = stream.open(new EventReader[T]:
+        def onEvent(event: SseEvent[T]): Unit =
+          say(s"${event.id.fold("")(_ + " ")}${shown(event.data)}")
+          seen += 1
+          if seen == most then
+            open.nn.close()
+            Host.delay(100).foreach(_ => done.trySuccess(()))
+        override def onOpen(): Unit                 = say("open")
+        override def onLost(cause: Throwable): Unit = say(s"lost (${cause.getMessage})")
+        override def onEnd(): Unit =
+          say("end")
+          done.trySuccess(())
+        override def onError(cause: Throwable): Unit =
+          say(cause match
+            case e: WebApplicationException => s"${e.getClass.getSimpleName}: ${e.response.readEntity[Json].render}"
+            case e                          => s"${e.getClass.getSimpleName}: ${e.getMessage}")
+          done.trySuccess(())
+      )
+      done.future.map(_ => println(s"$label: ${said.synchronized(said.mkString(", "))}"))
+
+    val started = Host.nanoTime()
+    var first   = 0.0
+    val lines   = (t: String) => t.replace("\n", " / ")
+    for
+      _ <- heard("three posts, each JSON over several lines", api.events(_.posts(3, 0)))(show)
+      _ <- heard("the connection breaks after two of four", api.events(_.texts(4, 1, 2, "t1")))(lines)
+      _ <- heard("silence, though the server announced 100 ms at most", api.events(_.silent(1, 1, 100)))(lines)
+      _ <- heard("404", api.events(_.refused(404)))(identity)
+      _ <- heard("204", api.events(_.refused(204)))(identity)
+      _ <- heard("no stream of events", c.target(base + "/service/posts").request().events[String])(identity)
+      _ <- heard("closed after two of a thousand", api.events(_.posts(1000, 0)), 2)(_.id)
+      _ <- heard("half a second between two events", c.target(base + "/service/events?text=1&until=2&ms=500").request().events[String].map { t =>
+        if t.startsWith("event 1") then first = (Host.nanoTime() - started) / 1e6
+        else expect("the first was given before the second was sent", (Host.nanoTime() - started) / 1e6 - first > 300)
+        t
+      })(lines)
+      _ <- line("a call of the same contract")(api(_.read("1")))(show)
+      open = api.events(_.posts(1000, 0)).foreach(_ => ())
+      _ <- Host.delay(100)
+    yield
+      c.close()
+      expect("closing the client closes its streams and does not wait for them", c.isClosed)
 
   /** A proxy: the JDK's engine's; `fetch` takes none, so that its client is not built. */
   private def httpProxy(): Future[Unit] =

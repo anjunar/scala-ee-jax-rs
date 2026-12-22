@@ -56,7 +56,7 @@ trait RestExchange:
 
   /** Asks the floor to call `listener` once, in a turn of the request's own, if the client goes away before the response
     * is sent (Spec 8.2.1, `ConnectionCallback`); the floor runs no turn of the request after it. A floor that cannot see
-    * it ignores the call, as the in-memory floor does. Asked once per call, when a method suspends.
+    * it ignores the call. Asked once per call, when a method suspends or its stream of events is open (8.6).
     */
   def onClientGone(listener: () => Unit): Unit = ()
 
@@ -94,6 +94,12 @@ trait ResponseSink:
     * it so that the client sees it incomplete, by closing the connection.
     */
   def abort(cause: Throwable): Unit
+
+  /** Whether what was written to the opened stream still waits for the client, on a floor whose writes do not block
+    * until it has left: `task` then runs once it has, in a turn of the request. Else false, and `task` never runs, as on
+    * a floor that does not say. A stream of events (8.6) holds back what comes meanwhile. Since 1.2.
+    */
+  def whenWritable(task: () => Unit): Boolean = false
 
 /** A key of what the floor carries (9.5); compared by identity. */
 final class ExchangeKey[T](val name: String):

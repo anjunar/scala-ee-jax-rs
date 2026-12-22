@@ -6,7 +6,7 @@ import scala.annotation.StaticAnnotation
 import scala.jdk.CollectionConverters.*
 
 import com.anjunar.scalaee.cdi.context.{ApplicationScoped, Dependent, RequestScoped, SessionScoped}
-import com.anjunar.scalaee.cdi.event.Observes
+import com.anjunar.scalaee.cdi.event.{Observes, Shutdown}
 import com.anjunar.scalaee.cdi.inject.{Instance, Singleton}
 import com.anjunar.scalaee.cdi.spi.*
 import com.anjunar.scalaee.reflection.{ClassDescriptor, ClassKind, ClassRegistry, Method, Reflection, Type}
@@ -20,7 +20,7 @@ import com.anjunar.scalaee.rs.model.{DeploymentProblem, ResourceMethod}
 import com.anjunar.scalaee.rs.runtime.{Deployment, RestApplication}
 import com.anjunar.scalaee.rs.runtime.spi.{Caller, InstanceFactory, Lease, RequestContextTypes}
 import com.anjunar.scalaee.rs.servlet.{RestServlet, RestServletOptions}
-import com.anjunar.scalaee.servlet.cdi.DeploymentCustomizer
+import com.anjunar.scalaee.servlet.cdi.{DeploymentCustomizer, ServletCdiExtension}
 import com.anjunar.scalaee.servlet.container.DeploymentInfo
 
 /** Makes a trait a root of `reflectionScope := Annotated`, so that it is described and its client proxy generated; not
@@ -53,7 +53,8 @@ final class CurrentRestRequestSlot extends CurrentRestRequest:
   *    as a singleton;
   *  - '''the REST servlet''': a singleton `DeploymentCustomizer` of Servlet's CDI module, which adds the servlet of the
   *    deployed application to the deployment that Servlet's automatic start builds (XR-RS1 point 7), with the options
-  *    of a `RestServletOptions` bean where the application produces one;
+  *    of a `RestServletOptions` bean where the application produces one; at `Shutdown`, before that server stops, the
+  *    streams of events are cut (8.6);
   *  - '''the deployment''', in `AfterDeploymentValidation`, where CDI gives provider instances: every problem of 9.4 is a
   *    CDI deployment problem, so that `cdiValidate` fails the application's build with it.
   *
@@ -121,6 +122,12 @@ final class RestCdiExtension extends Extension:
         val options = i.select[RestServletOptions]
         new RestInstaller(this, if options.isUnsatisfied then RestServletOptions.default else options.get)
       }
+    // Before Servlet's CDI module stops the server it started, which waits for the requests it is answering (since 1.2).
+    event
+      .addObserverMethod[Shutdown]()
+      .observedType(Reflection.typeOf[Shutdown])
+      .priority(ServletCdiExtension.ShutdownPriority - 1)
+      .notifyWith((_, _) => Option(deployed).flatMap(_.application).foreach(_.stopStreams()))
 
   /** Who makes, in a validation bootstrap, a stand-in for a provider that is left out of it; null where it makes none
     * (since 1.2, C171). To be told before this extension's deployment, by an observer of `AfterDeploymentValidation` of a

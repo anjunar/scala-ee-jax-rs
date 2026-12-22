@@ -37,7 +37,9 @@ object SeBootstrap:
     /** The application's base URI: scheme, authority, context path and application path, ending in `/`. */
     def baseUri: URI
 
-    /** Stops the listener and undeploys; completes when both are done. */
+    /** Stops the listener and undeploys; completes when both are done. Streams of events are cut, so that they do not
+      * hold it up and their clients come back (8.6).
+      */
     def stop(): Future[Unit]
 
   /** Deploys `application` behind a REST servlet and starts listening; completes when the server listens, or fails with
@@ -73,6 +75,7 @@ object SeBootstrap:
       URI.create(s"http://$host:$port$context/${if app.isEmpty then "" else app + "/"}")
 
     def stop(): Future[Unit] =
+      application.stopStreams()
       server.stop().map { _ =>
         manager.stop()
         manager.undeploy()

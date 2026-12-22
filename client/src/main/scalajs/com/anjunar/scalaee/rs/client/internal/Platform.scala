@@ -11,3 +11,7 @@ object Platform:
   val name: String       = if isBrowser then "browser" else if scala.scalajs.LinkingInfo.isWebAssembly then "wasm" else "js"
 
   def defaultEngine(): ClientEngine = new FetchEngine()
+
+  def schedule(millis: Long, task: () => Unit): () => Unit =
+    val timer = js.Dynamic.global.setTimeout((() => task()): js.Function0[Unit], millis.toDouble)
+    () => { js.Dynamic.global.clearTimeout(timer); () }

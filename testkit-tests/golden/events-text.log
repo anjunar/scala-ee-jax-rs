@@ -1,0 +1,27 @@
+the request -> GET http://test/feed (Accept,text/event-stream) (X-Tenant,blue)
+before the headers -> nothing
+after them -> open, before the headers
+fields -> no space,  two spaces, , y
+CR, LF and both -> a\nb, c, d
+ids and names -> x #5 named, without an id, z
+byte by byte -> Gr\u00fc\u00dfe \u2713
+the connection breaks -> lost (ProcessingException: the connection of the stream broke off)
+connections after 3.5 s -> 1
+after 5 s, the server's time -> 2, (Last-Event-ID,6)
+503 is passing -> nothing
+no connection is passing -> nothing
+back -> open; 4 connections
+heartbeats -> nothing
+silence -> lost (ProcessingException: the stream of events has been silent for more than 2000 ms)
+without an id again -> open, the id is taken away #, lost (ProcessingException: the connection of the stream broke off); 
+a connection that is gone says nothing -> open
+an event past the client's limit -> 0123456789012345678901234567890123456789
+connections, cancelled -> 6, 5
+200 text/event-stream data: {"number": 3}\n\n -> open, Step(3), end
+200 text/event-stream data: {"number": 3}\n -> open, end
+200 text/event-stream data: no json\n\n -> open, error (IllegalArgumentException: no step: no json)
+200 application/json [] -> error (ProcessingException: no stream of events: the answer is application/json)
+204 text/plain -> end
+401 text/plain who? -> error (NotAuthorizedException: HTTP 401)
+500 text/plain oops -> error (InternalServerErrorException: HTTP 500)
+an id with a line break -> IllegalArgumentException: an event's id contains a line break or a NUL character

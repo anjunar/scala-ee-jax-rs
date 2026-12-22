@@ -122,6 +122,43 @@ GET /api/properties: 200 content-type=text/plain;charset=UTF-8 content-length=66
   body properties: t.interceptor=set t.rest=saw servlet t.servlet=servlet
 GET /api/heard: 200 content-type=text/plain;charset=UTF-8 content-length=123 x-content-type-options=nosniff
   body +t.servlet +t.doomed +t.rest -t.doomed +t.nulled -t.nulled +t.interceptor | after the chain: t.interceptor t.rest t.servlet
+=== servlet-events
+GET /api/events/ending/3/100: 200 content-type=text/event-stream cache-control=no-cache x-accel-buffering=no transfer-encoding=chunked
+  : silence at most 400 | ... id: 1 / data: tick 1 | ... id: 2 / data: tick 2 | ... id: 3 / data: tick 3
+  comments -; the response ended
+GET /api/events/ending/1/0: 200 content-type=text/event-stream cache-control=no-cache x-accel-buffering=no transfer-encoding=chunked
+  : silence at most 400 | id: 1 / data: tick 1
+  comments -; the response ended
+HEAD /api/events/ending/3/100: 200 content-type=text/event-stream x-content-type-options=nosniff
+  no body
+  bytes after the response: 0
+GET /api/events/failing/2/100: 200 content-type=text/event-stream cache-control=no-cache x-accel-buffering=no transfer-encoding=chunked
+  : silence at most 400 | ... id: 1 / data: tick 1 | ... id: 2 / data: tick 2
+  comments -; the response was cut
+GET /api/wait/gone: 200 content-type=text/plain;charset=UTF-8 content-length=70 x-content-type-options=nosniff
+  body closed the stream of 3; closed the stream of 1; closed the stream of 2
+GET /api/events/open/1/100: 200 content-type=text/event-stream cache-control=no-cache x-accel-buffering=no transfer-encoding=chunked
+  : silence at most 400 | ... id: 1 / data: tick 1
+  comments came; left open after 3 s
+GET /api/events/open/1000/20: 200 content-type=text/event-stream cache-control=no-cache x-accel-buffering=no transfer-encoding=chunked
+  : silence at most 400 | id: 1 / data: tick 1 | id: 2 / data: tick 2
+  comments -; the client left
+GET /api/wait/gone: 200 content-type=text/plain;charset=UTF-8 content-length=49 x-content-type-options=nosniff
+  body closed the stream of 1; closed the stream of 1000
+GET /api/events/open/1/10: 200 content-type=text/event-stream cache-control=no-cache x-accel-buffering=no transfer-encoding=chunked
+  : silence at most 400 | id: 1 / data: tick 1
+  comments -; the client left
+GET /api/wait/gone: 200 content-type=text/plain;charset=UTF-8 content-length=22 x-content-type-options=nosniff
+  body closed the stream of 1
+GET /api/events/flood/4000: 200 content-type=text/event-stream cache-control=no-cache x-accel-buffering=no transfer-encoding=chunked
+  more than a megabyte of events
+  comments -; the response was cut
+GET /api/wait/gone: 200 content-type=text/plain;charset=UTF-8 content-length=16 x-content-type-options=nosniff
+  body closed the flood
+GET /api/events/open/2/10: 200 content-type=text/event-stream cache-control=no-cache x-accel-buffering=no transfer-encoding=chunked
+  : silence at most 400 | id: 1 / data: tick 1 | id: 2 / data: tick 2
+  comments -; the response was cut
+the server is stopped below the stream: the server ended with 0, within 5 s
 === servlet-options
 GET /api/echo/a%2Fb (an encoded slash in a path parameter): 200 content-type=text/plain;charset=UTF-8 content-length=50 x-content-type-options=nosniff
   body v=[a/b] path=echo/a%2Fb base=http://localhost/api/

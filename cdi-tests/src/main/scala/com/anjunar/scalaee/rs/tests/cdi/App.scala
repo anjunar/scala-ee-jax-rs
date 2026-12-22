@@ -12,6 +12,7 @@ import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.container.{AsyncResponse, ContainerRequestContext, ContainerRequestFilter, ContainerResponseContext, ContainerResponseFilter, ResourceInfo, Suspended}
 import com.anjunar.scalaee.rs.core.{Application, HttpHeaders, Response, SecurityContext, UriInfo}
 import com.anjunar.scalaee.rs.ext.{ExceptionMapper, Provider}
+import com.anjunar.scalaee.rs.sse.EventStream
 
 // The application of RS4's CDI conformance (docs/ARCHITECTURE.md 12.3, 18.2 RS4), on RS0's experiment 3: a blog's posts
 // as a @Path class that is a @Dependent bean through the stereotype, a @Singleton resource class, providers that inject
@@ -188,3 +189,16 @@ final class RequestLog(uri: UriInfo, headers: HttpHeaders, security: SecurityCon
   def filter(context: ContainerRequestContext, response: ContainerResponseContext): Unit =
     val matched = try resource.resource.name catch case scala.util.control.NonFatal(_) => "nothing matched"
     Log.add(s"response filter: ${response.status} for ${uri.path}, $matched")
+
+/** A stream of events of a resource that is a bean (since 1.2, 8.6): it, and the request's own beans, last as long as the
+  * stream.
+  */
+@Path("ticks")
+class Ticks(work: Work):
+  @PreDestroy def destroyed(): Unit = Log.add("Ticks destroyed")
+
+  @GET
+  def ticks(): EventStream[String] = EventStream { sink =>
+    sink.send(s"for ${work.owner}")
+    () => Log.add(s"the stream is closed, work of ${work.owner}")
+  }

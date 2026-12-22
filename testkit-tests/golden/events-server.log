@@ -1,0 +1,42 @@
+the model -> Steps.changes: EventStream[Step] as text/event-stream; Steps.later: Future[EventStream[Step]] as text/event-stream; Steps.of: EventStream[String] as text/event-stream; Steps.resumed: EventStream[Step] as text/event-stream
+a stream that ends at once -> ended, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | : silence at most 15000\n\ndata: hello Ada\n\n
+the unit of work -> commit (EventStream[String]); close
+lines, an id, a name, no data -> ended, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | : silence at most 15000\n\nid: 7\nevent: greeting\ndata: first\ndata: second\ndata: third\n\ndata: \n\n
+the unit of work -> commit (EventStream[String]); two: sent; two: closed; close
+an empty stream -> ended, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | : silence at most 15000\n\n
+null -> ended, 204  | 
+HEAD -> ended, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | 
+Accept: application/json -> ended, 406 content-length: 0 | 
+the method throws -> ended, 404 content-length: 0 | 
+the stream throws before its first event -> ended, 404 content-length: 0 | 
+the stream fails after its first event -> cut, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | : silence at most 15000\n\ndata: one\n\n
+the unit of work -> commit (EventStream[String]); late: closed; close after the source broke
+reports -> the source broke
+open -> open, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | : silence at most 15000\n\nid: e-0\n\n
+the unit of work -> commit (EventStream[Step]); close
+streams -> 1
+published, no turn yet -> open, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | : silence at most 15000\n\nid: e-0\n\n
+after the turn -> open, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | : silence at most 15000\n\nid: e-0\n\nid: e-1\ndata: {"number": 1}\n\n
+two in one turn -> : silence at most 15000\n\nid: e-0\n\nid: e-1\ndata: {"number": 1}\n\nid: e-2\nevent: two\ndata: {"number": 2}\n\nid: e-3\ndata: {"number": 3}\n\n
+heartbeats after 8 s of silence -> 0
+after 15 s -> 0
+after a minute -> 6
+the client is gone -> ended
+streams -> 0
+the unit of work -> 
+gone while an event waited -> 0 streams, 1 reports
+an event that is not written -> cut, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | : silence at most 15000\n\nid: e-4\n\n
+streams, reports -> 0, 13 is not written
+a Future of a stream, waiting -> nothing yet
+a Future of a stream -> open, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | : silence at most 15000\n\nid: e-5\n\nid: e-6\ndata: {"number": 5}\n\n
+the hub is closed -> ended
+a stream of a closed hub -> ended, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | : silence at most 15000\n\nid: e-6\n\n
+the application stops its streams, no turn yet -> open, open
+after the turns -> cut, cut
+what waited was sent before -> true
+streams, reports -> 0, 0 new
+one opened after it -> open
+without heartbeats -> open, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | id: f-0\n\n
+a client that is too slow -> cut, 200 content-type: text/event-stream; cache-control: no-cache; x-accel-buffering: no | id: f-0\n\n
+streams, reports -> 0, 2 events wait to be sent to a client that does not read them; its stream is cut, and it may come back
+wrong streams -> DeploymentException: BrokenStreams.unwritten: no body writer writes the events of type Unwritten as application/json (8.6); BrokenStreams.json: returns EventStream[String], which is answered as text/event-stream, and its @Produces names application/json (8.6)

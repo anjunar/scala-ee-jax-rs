@@ -6,7 +6,7 @@ import scala.collection.mutable
 import scala.concurrent.{Future, Promise}
 
 import com.anjunar.scalaee.rs.client.{Client, ClientBuilder}
-import com.anjunar.scalaee.rs.client.spi.{ClientEngine, EngineCall, EngineFailure, EngineRequest, EngineResponse}
+import com.anjunar.scalaee.rs.client.spi.{ClientEngine, EngineBody, EngineCall, EngineFailure, EngineRequest, EngineResponse}
 import com.anjunar.scalaee.rs.runtime.{RestApplication, RestApplicationBuilder}
 import com.anjunar.scalaee.rs.runtime.memory.{InMemoryFloor, MemoryExchange, MemoryRequest, MemoryResponse, TurnScope}
 
@@ -64,6 +64,26 @@ final class RestTestServer private[testkit] (val application: RestApplication, c
 
   private val pending = mutable.ArrayBuffer.empty[Pending]
 
+  /** A client's stream of events (11.8): what its connection has got of the response, handed on after the turns. */
+  private final class Followed(val exchange: MemoryExchange, val promise: Promise[EngineResponse], val body: EngineBody, val uri: String):
+    private var seen = 0
+    var over          = false
+
+    def settle(): Unit =
+      for r <- exchange.partial if !over do
+        if !promise.isCompleted then promise.success(new EngineResponse(r.status, headersOf(r), Array.emptyByteArray, uri))
+        if !over && r.body.length > seen then
+          val piece = java.util.Arrays.copyOfRange(r.body, seen, r.body.length)
+          seen = r.body.length
+          body.piece(piece)
+        if !over && exchange.result.isDefined then
+          over = true
+          r.aborted match
+            case Some(cause) => body.failed(new EngineFailure("network", s"the response ended unfinished: $cause"))
+            case None        => body.ended()
+
+  private val followed = mutable.ArrayBuffer.empty[Followed]
+
   /** The application's base URI, ending in `/`: `http://localhost/api/`. */
   def baseUri: URI = URI.create(RestTestKit.Origin + application.applicationPath + "/")
 
@@ -71,7 +91,8 @@ final class RestTestServer private[testkit] (val application: RestApplication, c
   def runQueued(): Int =
     val n = floor.runQueued()
     settle()
-    n
+    // What a stream's reader does with an event may queue turns again.
+    if autoRun && floor.hasQueued then n + runQueued() else n
 
   /** Moves the floor's clock: timers that come due queue their turns, which run if `autoRun`. */
   def advance(millis: Long): Int =
@@ -105,6 +126,14 @@ final class RestTestServer private[testkit] (val application: RestApplication, c
     def canBlock: Boolean        = true
     def forbidsHeaders: Boolean  = false
     def send(request: EngineRequest): EngineCall = RestTestServer.this.send(request)
+
+    /** A stream of events, whose client gets what was written each time the turns have run; the time it waits before it
+      * connects again passes with [[advance]] (since 1.2).
+      */
+    override def follow(request: EngineRequest, body: EngineBody): EngineCall = RestTestServer.this.follow(request, body)
+
+    override def schedule(millis: Long, task: () => Unit): () => Unit = floor.later(millis, task)
+
     def await[T](future: Future[T]): T =
       while !future.isCompleted && (floor.hasQueued || pending.exists(_.exchange.result.isDefined)) do runQueued()
       future.value match
@@ -136,7 +165,31 @@ final class RestTestServer private[testkit] (val application: RestApplication, c
           pending -= p
           promise.failure(new EngineFailure("cancelled", request.uri))
 
+  private def follow(request: EngineRequest, body: EngineBody): EngineCall =
+    val promise = Promise[EngineResponse]()
+    if !request.uri.startsWith(RestTestKit.Origin + "/") then
+      promise.failure(new EngineFailure("refused", s"${request.uri} is not on ${RestTestKit.Origin}"))
+      new EngineCall:
+        def response: Future[EngineResponse] = promise.future
+        def cancel(): Unit                   = ()
+    else
+      val exchange = floor.start(new MemoryRequest(request.method, request.uri.substring(RestTestKit.Origin.length), request.headers, request.body.orNull))
+      val f        = new Followed(exchange, promise, body, request.uri)
+      followed += f
+      if autoRun then runQueued()
+      new EngineCall:
+        def response: Future[EngineResponse] = promise.future
+        def cancel(): Unit =
+          if !f.over then
+            f.over = true
+            exchange.disconnect()
+          promise.tryFailure(new EngineFailure("cancelled", request.uri))
+
+  private def headersOf(r: MemoryResponse): Vector[(String, String)] = r.headers.map((n, v) => n.toLowerCase -> v).sortBy(_._1).toVector
+
   private def settle(): Unit =
+    followed.toSeq.foreach(_.settle())
+    followed.filterInPlace(!_.over)
     val done = pending.filter(_.exchange.result.isDefined).toSeq
     pending --= done
     for p <- done do
@@ -144,5 +197,4 @@ final class RestTestServer private[testkit] (val application: RestApplication, c
       r.aborted match
         case Some(cause) => p.promise.failure(new EngineFailure("network", s"the response ended unfinished: $cause"))
         case None =>
-          val headers = r.headers.map((n, v) => n.toLowerCase -> v).sortBy(_._1).toVector
-          p.promise.success(new EngineResponse(r.status, headers, r.body, p.uri))
+          p.promise.success(new EngineResponse(r.status, headersOf(r), r.body, p.uri))

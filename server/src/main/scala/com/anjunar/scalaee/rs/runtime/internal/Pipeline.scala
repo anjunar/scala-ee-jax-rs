@@ -12,12 +12,13 @@ import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.reflection.{Annotation, Constructor, Method, Property, Type}
 import com.anjunar.scalaee.rs.*
-import com.anjunar.scalaee.rs.common.{BodyInput, BuiltIns, Candidates, ReaderChain, Streams, Text, WriterChain, Types => Shared}
+import com.anjunar.scalaee.rs.common.{BodyInput, BuiltIns, Candidates, EventPreparation, ReaderChain, Streams, Text, WriterChain, Types => Shared}
 import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ExceptionMapper, ParameterBinder, ParameterValidator, Providers}
 import com.anjunar.scalaee.rs.model.*
 import com.anjunar.scalaee.rs.runtime.spi.*
+import com.anjunar.scalaee.rs.sse.EventStream
 
 // The pipeline of docs/ARCHITECTURE.md 7.1: the pre-matching filters (stage 1), matching (2), the bound request filters
 // (3), the resource instance (4), the parameters with the entity through the reader interceptors and a reader (5),
@@ -178,6 +179,7 @@ object Results:
   final val Entity   = 1
   final val Optional = 2
   final val Response = 3
+  final val Events   = 4
 
 /** A media type a response is given, parsed once, with the text it is sent as. */
 final class ChosenType(val text: String, val tpe: MediaType, val rendered: String)
@@ -216,7 +218,9 @@ final class MethodPlan(
     /** The stages of this plan that may wait, for the deployment report (9.4). */
     val waits: Seq[String] = Nil,
     /** Stage 6 (12.5): the checks of its arguments; null where nothing checks them. */
-    val checks: Array[ArgumentCheck] | Null = null
+    val checks: Array[ArgumentCheck] | Null = null,
+    /** What is done before an event of a stream is written (8.6, 12.4). */
+    val eventPreparations: Array[EventPreparation] = MethodPlan.NoPreparations
 ):
   /** The last type matching chose for a response: a request parses `Accept`'s choice once per change. */
   private var lastType: ChosenType = new ChosenType("", MediaType.WILDCARD_TYPE, "")
@@ -248,9 +252,12 @@ final class MethodPlan(
     val c = caller
     if c != null then c.call(instance, args) else target.invoke(instance, ArraySeq.unsafeWrapArray(args)*)
 
+object MethodPlan:
+  val NoPreparations: Array[EventPreparation] = new Array[EventPreparation](0)
 
 /** What one deployment dispatches with. `responseBuffer` is the threshold past which a response body is committed and
-  * streamed (8.5).
+  * streamed (8.5); `eventBuffer` how many events may wait for a client, and `eventSilence` how long its stream is silent
+  * at most, in milliseconds (8.6).
   */
 final class Dispatcher(
     val tree: Tree,
@@ -259,9 +266,14 @@ final class Dispatcher(
     val factory: InstanceFactory,
     val providers: ServerProviders,
     val responseBuffer: Int = Dispatcher.DefaultResponseBuffer,
-    val maxFormFields: Int = Dispatcher.DefaultFormFields
+    val maxFormFields: Int = Dispatcher.DefaultFormFields,
+    val eventBuffer: Int = Dispatcher.DefaultEventBuffer,
+    val eventSilence: Int = Dispatcher.DefaultEventSilence
 ):
   val providersView: Providers = new ProvidersView(providers)
+
+  /** The streams of events that are open (8.6). */
+  val streams: OpenStreams = new OpenStreams
 
   def handle(exchange: RestExchange): Unit = new Call(this, exchange).start()
 
@@ -276,6 +288,9 @@ object Dispatcher:
   final val DefaultResponseBuffer = 8192
   /** The servlet container's `maxParameters`. */
   final val DefaultFormFields     = 1000
+  final val DefaultEventBuffer    = 1024
+  /** Below the time after which proxies close a silent connection, a minute with nginx. */
+  final val DefaultEventSilence   = 15000
 
 object Stage:
   final val PreMatch   = 0
@@ -289,7 +304,8 @@ object Stage:
   final val Result     = 10
   final val Responding = 11
   final val Writing    = 12
-  final val Done       = 13
+  final val Streaming  = 13
+  final val Done       = 14
 
 /** What a call keeps while one of its stages waits (8.2), and what only a call that waits or streams needs: made the
   * first time it is needed, so that a request that waits for nothing allocates none of it, and its call is no larger
@@ -375,7 +391,7 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
 
   private def pipeline(): Unit =
     if stage >= Stage.Responding then
-      if stage != Stage.Done then
+      if stage < Stage.Streaming then
         val s = waitState.nn
         respondOn(s.out.nn, s.outProviders.nn)
       return
@@ -594,6 +610,9 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     val r = (p.result: @switch) match
       case Results.Empty  => Outgoing(204)
       case Results.Entity => if value == null then Outgoing(204) else Outgoing(200).set(value, p.entityType, p.annotations)
+      case Results.Events =>
+        val declared = p.method.method.returnType
+        if value == null then Outgoing(204) else Outgoing(200).set(value, if p.later then declared.typeArguments.head else declared, p.annotations)
       case Results.Optional =>
         val o = value.asInstanceOf[Option[Any]]
         if o.isEmpty then Outgoing(204) else Outgoing(200).set(o.get, p.entityType, p.annotations)
@@ -635,7 +654,9 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     if o.hasEntity then
       val named = o.headers.getFirst("content-type")
       if named.isEmpty then
-        if p != null && p.hasProduces && !error && outcome != null && outcome.nn.mediaType.nonEmpty then
+        // Without a charset, which the type's text always is in (8.6): a browser's `EventSource` compares the type alone.
+        if o.entityValue.isInstanceOf[EventStream[?]] then o.choose(MediaType.SERVER_SENT_EVENTS_TYPE, MediaType.SERVER_SENT_EVENTS)
+        else if p != null && p.hasProduces && !error && outcome != null && outcome.nn.mediaType.nonEmpty then
           val c = p.chosen(outcome.nn.mediaType)
           o.choose(c.tpe, c.rendered)
         else
@@ -665,7 +686,9 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
       if completions.length > 0 then beforeWrite(completions, o)
       stage = Stage.Writing
       if o.hasEntity then
-        if !write(o, mp) then return
+        o.entityValue match
+          case s: EventStream[?] => if !stream(o, s, completions) then return
+          case _                 => if !write(o, mp) then return
       else send(o.status, o.pairs, Call.NoBody)
     else if stage == Stage.Writing then
       val s = waitState.nn
@@ -675,6 +698,42 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
       s.chain = null
       f.value.get.get
       written(o, c, s.chainType.nn)
+    complete()
+
+  /** Stage 10 for a stream of events (8.6): the response lasts as long as the stream, so the request completions run as
+    * soon as it is open, and what they hold for the request, such as a database session, is not held for it. False where
+    * the stream goes on; then [[eventsOver]] ends the call.
+    */
+  private def stream(o: Outgoing, s: EventStream[Any], completions: Array[RequestCompletion]): Boolean =
+    if !o.headers.containsKey("cache-control") then o.headers.putSingle("Cache-Control", "no-cache")
+    // nginx holds a response back until its buffer is full, unless the response says no.
+    o.headers.putSingle("X-Accel-Buffering", "no")
+    if exchange.method.equalsIgnoreCase("HEAD") then
+      commit(o).close()
+      true
+    else
+      val p    = plan
+      val own  = p != null && p.result == Results.Events
+      val tpe  = if own then p.nn.entityType else o.declaredType match
+        case null => null
+        case t    => Shared.argumentOf(t.nn, Shared.EventStreamSym).orNull
+      val d    = dispatcher
+      val open = new EventResponse(
+        this, o, s, tpe, if own then p.nn.entityWriters else null, if p == null then MethodPlan.NoPreparations else p.nn.eventPreparations,
+        d.eventBuffer, d.eventSilence)
+      if open.start() then
+        val cause = open.cause
+        if cause != null then unmappedBy(cause.nn)
+        true
+      else
+        stage = Stage.Streaming
+        exchange.onClientGone(() => open.gone())
+        completed(completions, None)
+        false
+
+  /** The end of a stream of events: it ended or was cut with `cause`, or the client went away. */
+  def eventsOver(cause: Throwable | Null): Unit =
+    if cause != null then unmappedBy(cause.nn)
     complete()
 
   /** Keeps the response and its providers while stage 9 or 10 waits (8.2). */
@@ -909,9 +968,11 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
   private def bare(status: Int): Unit = send(status, Nil, Call.NoBody)
 
   /** Stage 11: the instance is released, after the response; the completion callbacks of an `AsyncResponse` run, then
-    * the request completions (A-RS2), of the method where one was matched, else the global ones.
+    * the request completions (A-RS2), of the method where one was matched, else the global ones; those of a stream have
+    * run when it was opened.
     */
   private def complete(): Unit =
+    val streamed = stage == Stage.Streaming
     stage = Stage.Done
     val l = lease
     if l != null then
@@ -922,12 +983,14 @@ final class Call(val dispatcher: Dispatcher, val exchange: RestExchange) extends
     if s != null then
       val a = s.async
       if a != null then a.complete(s.unmapped, e => exchange.report(e))
-    val p           = plan
-    val completions = (if p == null then dispatcher.providers.global else p.providers).completions
+    if !streamed then
+      val p = plan
+      completed((if p == null then dispatcher.providers.global else p.providers).completions, if s == null then None else Option(s.unmapped))
+
+  private def completed(completions: Array[RequestCompletion], failure: Option[Throwable]): Unit =
     if completions.length > 0 then
-      val failure = if s == null then None else Option(s.unmapped)
-      val c       = requestContext
-      var i       = 0
+      val c = requestContext
+      var i = 0
       while i < completions.length do
         try completions(i).afterCompletion(c, failure)
         catch case NonFatal(e) => exchange.report(e)

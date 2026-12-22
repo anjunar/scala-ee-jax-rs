@@ -4,7 +4,7 @@ import scala.collection.mutable
 import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.reflection.{ClassRegistry, Constructor, Method, Property}
-import com.anjunar.scalaee.rs.common.{Types => Shared}
+import com.anjunar.scalaee.rs.common.{EventPreparation, Types => Shared}
 import com.anjunar.scalaee.rs.core.Configuration
 import com.anjunar.scalaee.rs.ext.{AsyncParameterBinder, ParameterBinder, ParameterValidator}
 import com.anjunar.scalaee.rs.model.*
@@ -41,6 +41,7 @@ final class Plans(
       case ResultKind.Empty       => (Results.Empty, null)
       case ResultKind.Entity(t)   => (Results.Entity, t)
       case ResultKind.Optional(t) => (Results.Optional, t)
+      case ResultKind.Events(t)   => (Results.Events, t)
       case _                      => (Results.Response, null)
     // The writers of a declared type the registry knows are found now; a top type or an unknown one is the value's.
     val writers =
@@ -77,7 +78,8 @@ final class Plans(
         (if later then Seq("the result, a Future") else Nil) ++
         (if suspends then Seq("the response, through an AsyncResponse") else Nil) ++
         (if mp.responseWaits.nonEmpty then Seq(s"response filters (${mp.responseWaits.mkString(", ")})") else Nil) ++
-        (if mp.writerWaits.nonEmpty then Seq(s"writer interceptors (${mp.writerWaits.mkString(", ")})") else Nil)
+        (if mp.writerWaits.nonEmpty then Seq(s"writer interceptors (${mp.writerWaits.mkString(", ")})") else Nil) ++
+        (if kind == Results.Events then Seq("the events, each until it happens") else Nil)
     new MethodPlan(
       rm,
       info,
@@ -98,7 +100,8 @@ final class Plans(
       suspends,
       streams,
       waits,
-      checksOf(rm)
+      checksOf(rm),
+      (mp.responseFilters ++ Option(mp.waitingResponseFilters).toSeq.flatten).collect { case p: EventPreparation => p }
     )
 
   /** An `InputStream` entity: read as the client sends where the platform blocks, else a stream over memory (8.5). */

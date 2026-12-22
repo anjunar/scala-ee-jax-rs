@@ -13,7 +13,19 @@ GET /api/stats -> 200 'Stats#1 answered 1 times'
   log: request filter RequestLog#1: stats, X-Request S2, secure false
   log: Stats#1 created with Clock#2
   log: response filter: 200 for stats, Stats.count
+GET /api/ticks -> 200 ': silence at most 15000
+
+data: for S3
+
+'
+  log: request filter RequestLog#1: ticks, X-Request S3, secure false
+  log: response filter: 200 for ticks, Ticks.ticks
+  log: Work of S3 made
 close() returned
+GET /api/ticks: cut
+  log: the stream is closed, work of S3
+  log: Ticks destroyed
+  log: Work of S3 destroyed
   log: Stats#1 destroyed
   log: Clock#2 destroyed
 running after close: false

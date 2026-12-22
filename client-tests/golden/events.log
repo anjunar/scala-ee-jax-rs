@@ -1,0 +1,11 @@
+three posts, each JSON over several lines: open, 1 BlogPost(1, First, [scala,rest], v1), 2 BlogPost(2, First, [scala,rest], v1), 3 BlogPost(3, First, [scala,rest], v1), end
+the connection breaks after two of four: open, 1 event 1 for t1 / after none, 2 event 2 for t1 / after none, lost (the connection of the stream broke off), open, 3 event 3 for t1 / after 2, 4 event 4 for t1 / after 2, end
+silence, though the server announced 100 ms at most: open, 1 event 1 for nobody / after none, lost (the stream of events has been silent for more than 200 ms), open, 2 event 2 for nobody / after 1, 3 event 3 for nobody / after 1, end
+404: NotFoundException: {"type":"about:blank","title":"Status","status":404,"detail":"status 404"}
+204: end
+no stream of events: ProcessingException: no stream of events: the answer is application/json
+closed after two of a thousand: open, 1 1, 2 2
+ok the first was given before the second was sent
+half a second between two events: open, 1 event 1 for nobody / after none, 2 event 2 for nobody / after none, end
+a call of the same contract: BlogPost(1, First, [scala,rest], v1)
+ok closing the client closes its streams and does not wait for them

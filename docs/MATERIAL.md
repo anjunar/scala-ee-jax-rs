@@ -127,7 +127,7 @@ of the same idea. Each row says whether its point is here already, is taken, is 
 | MP18 | Server-sent events as a `Publisher` of `InboundSseEvent` or of a type | Later (Q-RS9) |
 | MP19 | CDI interceptors and Fault Tolerance's annotations apply to the interface's methods | Left out of the first release: no retries and no circuit breakers (11.8). An interceptor on a trait's method would need CDI to intercept a synthetic bean that is a target-less proxy; part 2's experiment 3 can say whether it does |
 | MP20 | `@BeanParam` on a parameter of the interface | **Open detail of CL2.** RESTEasy's proxies have it as well. The application's nine traits do not use it (E-RS3). The model describes bean parameters for the server (5.1), so the plan of 11.3 can take them from there; until then it is a problem when the proxy is created |
-| MP21 | Multipart as `List<EntityPart>` | Later (Q-RS9); in a browser a `FormData` passes through (11.8) |
+| MP21 | Multipart as `List<EntityPart>` | Later (Q-RS9); in a browser a `FormData` passes through (11.9) |
 | MP22 | Built-in entities: bytes, strings, streams, readers, files; numbers, characters and booleans as `text/plain`; JSON | S6 |
 
 ## 6. The frontend's calls, sorted by what each needs
@@ -150,7 +150,7 @@ From E-RS3's counts (814 files of the frontend at `38b80ce8`). The last column s
 | U12 | Uploads a file with progress, through `XMLHttpRequest`; the file's name in a header | 3 services | A `File` or `Blob` as entity; a progress listener **[E]** | CL2 |
 | U13 | Renders the same bundle on the server, where `fetch` is replaced by a wrapper | Every call | The global `fetch` looked up at each call (11.4); a filter that copies cookies, which a browser forbids and Node.js has to allow (M10) | CL1 |
 | U14 | Builds requests with scalajs-ui's `RestRequest`, with a timeout from a timer | 16 files | `readTimeout` per call (W9) | CL1; the move is scalajs-ui's |
-| U15 | Opens a WebSocket; sends a beacon | 1 file each | Nothing: not this client's (11.8, N-RS6) | — |
+| U15 | Opens a WebSocket; sends a beacon | 1 file each | Nothing: not this client's (11.9, N-RS6) | — |
 
 Nothing in the list needs more than 11 describes. Four uses rest on a rule of section 4 that only a browser can
 show (U6, U7, U12, U13), which is why experiment 8 runs in one.

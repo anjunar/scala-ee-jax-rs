@@ -124,6 +124,27 @@ final class MemoryExchange private[memory] (
   /** The response, once the request is answered. */
   def result: Option[MemoryResponse] = Option(answer)
 
+  /** The response as far as it was written, while it is open or once it is complete: what a client of a stream of events
+    * has got (8.6; since 1.2).
+    */
+  def partial: Option[MemoryResponse] =
+    val o = opened
+    if answer != null || o == null then result else Some(new MemoryResponse(o._1, o._2, written.nn.toByteArray, true, writeCount))
+
+  /** The client goes away (since 1.2): the runtime hears it in a turn of the request's, if it asked, and what is written
+    * after it fails as it does on a connection that is closed.
+    */
+  def disconnect(): Unit =
+    if answer == null && !gone then
+      gone = true
+      val l = listener
+      if l != null then floor.enqueue(this, l.nn)
+
+  private var gone: Boolean                 = false
+  private var listener: (() => Unit) | Null = null
+
+  override def onClientGone(listener: () => Unit): Unit = this.listener = listener
+
   /** The turns the request has run. */
   def turns: Int = turnCount
 
@@ -157,6 +178,7 @@ final class MemoryExchange private[memory] (
         def write(b: Int): Unit = write(Array(b.toByte), 0, 1)
         override def write(b: Array[Byte], off: Int, len: Int): Unit =
           if answer != null then throw new java.io.IOException("the response is closed")
+          if gone then throw new java.io.IOException("the client is gone")
           writeCount += 1
           out.write(b, off, len)
         override def close(): Unit =
@@ -217,7 +239,7 @@ final class InMemoryFloor(val application: RestApplication, base: String = "http
   private var timerSeq = 0
   private var blocked  = 0
 
-  private final class Timer(val due: Long, val seq: Int, val exchange: MemoryExchange, val task: () => Unit)
+  private final class Timer(val due: Long, val seq: Int, val exchange: MemoryExchange | Null, val task: () => Unit)
 
   /** The exceptions the runtime gave to the floor's report (7.6), in order. */
   def reports: Seq[Throwable] = synchronized(problems.toSeq)
@@ -237,7 +259,12 @@ final class InMemoryFloor(val application: RestApplication, base: String = "http
   /** Queues a turn of the test's own, which belongs to no request: what the network does between turns. */
   def later(task: () => Unit): Unit = enqueue(null, task)
 
-  private[memory] def schedule(exchange: MemoryExchange, millis: Long, task: () => Unit): () => Unit =
+  /** Queues a turn of the test's own once the clock has gone `millis` further, unless the function it returns cancels it
+    * first (since 1.2).
+    */
+  def later(millis: Long, task: () => Unit): () => Unit = schedule(null, millis, task)
+
+  private[memory] def schedule(exchange: MemoryExchange | Null, millis: Long, task: () => Unit): () => Unit =
     val t = synchronized:
       timerSeq += 1
       val made = new Timer(clock + math.max(0L, millis), timerSeq, exchange, task)

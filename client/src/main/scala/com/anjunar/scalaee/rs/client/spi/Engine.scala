@@ -4,6 +4,8 @@ import java.io.InputStream
 
 import scala.concurrent.Future
 
+import com.anjunar.scalaee.rs.client.internal.Platform
+
 // The client meets HTTP through one seam (docs/ARCHITECTURE.md 11.4), as the server meets its floor (9.5).
 
 /** A request as the engine sends it: the URI absolute, or relative to the page in a browser; the headers as the
@@ -50,6 +52,17 @@ trait EngineCall:
   def response: Future[EngineResponse]
   def cancel(): Unit
 
+/** What a response's body goes to as it arrives (since 1.2, 11.8): its pieces in order, then `ended` or `failed`, once,
+  * unless the call was cancelled. One is called after the other, and the first may be called before the call's
+  * `response` is complete.
+  */
+trait EngineBody:
+  def piece(bytes: Array[Byte]): Unit
+  def ended(): Unit
+
+  /** The body broke off. */
+  def failed(cause: EngineFailure): Unit
+
 trait ClientEngine:
   def name: String
 
@@ -70,6 +83,21 @@ trait ClientEngine:
 
   /** Whether it takes `EngineRequest.proxy` (A-RS3); a client with a proxy is not built on one that does not. */
   def proxies: Boolean = false
+
+  /** Sends a request whose answer's body does not end soon, a stream of events (since 1.2, 11.8): `response` completes
+    * with the status and the headers and an empty body, the body goes to `body` as it arrives, and `cancel` ends it at
+    * any time. `readTimeoutMillis` bounds the time until the status arrives; `maxResponseBytes` does not count here.
+    * An engine that has not this fails the call with `refused`.
+    */
+  def follow(request: EngineRequest, body: EngineBody): EngineCall = new EngineCall:
+    val response: Future[EngineResponse] =
+      Future.failed(new EngineFailure("refused", s"the engine '$name' gives no body as it arrives, which a stream of events needs"))
+    def cancel(): Unit = ()
+
+  /** Runs `task` once after `millis`, unless the returned function cancels it first (since 1.2): how long a stream of
+    * events waits before it connects again. The platform's timers by default.
+    */
+  def schedule(millis: Long, task: () => Unit): () => Unit = Platform.schedule(millis, task)
 
   /** Ends what it holds; a client closes the engine it made itself (A-RS3). */
   def close(): Unit = ()

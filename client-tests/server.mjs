@@ -122,6 +122,26 @@ async function service(req, res, origin) {
     res.on('close', () => clearTimeout(timer));
     return next();
   }
+  // 1.2 (11.8): events 1 to `until`, `ms` apart. A connection without `Last-Event-ID` breaks off after `cut` of them; one
+  // with it goes on after that event and ends well. `silent`: after the first event nothing, on a connection left open.
+  if (path === '/service/events') {
+    const number = (name, or) => Number(url.searchParams.get(name) ?? or);
+    const last = req.headers['last-event-id'], until = number('until', 3), cut = number('cut', 0), ms = number('ms', 10);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+    let i = Number(last ?? '0'), timer = null;
+    res.on('close', () => clearTimeout(timer));
+    res.write(`: silence at most ${number('silence', 15000)}\n\nretry: 50\n\n`);
+    const next = () => {
+      i += 1;
+      const data = url.searchParams.get('text') === '1' ? `event ${i} for ${req.headers['x-token'] ?? 'nobody'}\nafter ${last ?? 'none'}` : JSON.stringify({ ...posts[0], id: String(i) }, null, 1);
+      res.write(`id: ${i}\ndata: ${data.replaceAll('\n', '\ndata: ')}\n\n`);
+      if (last === undefined && i === cut) return (timer = setTimeout(() => res.destroy(), 100));
+      if (last === undefined && url.searchParams.get('silent') === '1') return;
+      if (i < until) timer = setTimeout(next, ms); else res.end();
+    };
+    timer = setTimeout(next, ms);
+    return;
+  }
   if (path === '/service/links') {
     const link = `<http://127.0.0.1:${A}/service/posts?limit=1>; rel="next"; title="Next, then more", <http://127.0.0.1:${A}/service/echo>; rel="echo"; type="application/json"`;
     return send(res, 200, { 'Content-Type': 'text/plain', Link: link }, 'links');

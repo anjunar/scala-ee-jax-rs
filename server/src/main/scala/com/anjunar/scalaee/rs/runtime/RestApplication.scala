@@ -40,6 +40,13 @@ final class RestApplication private[runtime] (
     */
   def handle(exchange: RestExchange): Unit = dispatcher.handle(exchange)
 
+  /** Cuts the streams of events that are open (8.6; since 1.2), after what waits in them is sent. A server that stops
+    * waits for the requests it is answering, and a stream may never end by itself, so who stops one calls this right
+    * before; `SeBootstrap` and the CDI module do. A stream that is cut has not ended: its client connects again, and
+    * reaches the server that takes over. Closing an `EventHub` instead tells every client that nothing more will come.
+    */
+  def stopStreams(): Unit = dispatcher.streams.stop()
+
   /** Calls the resource method outside HTTP (10.7); see [[ResourceInvoker]]. */
   def invoker(method: ResourceMethod): ResourceInvoker =
     plans.find(_._1 eq method) match
@@ -107,6 +114,17 @@ object RestApplication:
     * `maxParameters`. A form with more is answered 400.
     */
   final val MaxFormFields = "com.anjunar.scalaee.rs.form.maxFields"
+
+  /** The property that sets how long a stream of events is silent at most (8.6), in milliseconds: 15,000 by default. Where
+    * no event is sent, a comment is, so that a client that is gone is noticed and a proxy does not close the connection;
+    * this family's client takes twice the time without either as a lost connection. 0 sends none.
+    */
+  final val EventSilence = "com.anjunar.scalaee.rs.events.silence"
+
+  /** The property that sets how many events may wait for a client that reads them more slowly than they come (8.6): 1,024
+    * by default. Its stream is cut when one more comes, and it may come back.
+    */
+  final val EventBuffer = "com.anjunar.scalaee.rs.events.buffer"
 
   /** A provider's members and methods that carry `@Context` (10.4, A-RS5): a provider is made once and nothing is
     * injected into it, so such a member would stay empty. A member of its primary constructor is left to the check of
@@ -441,7 +459,8 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
             case _               => default
           val dispatcher = new Dispatcher(
             new Tree(routes), configuration, if application == null then Report.NoApplication else application.nn, factory, serverProviders,
-            number(RestApplication.ResponseBuffer, Dispatcher.DefaultResponseBuffer), number(RestApplication.MaxFormFields, Dispatcher.DefaultFormFields))
+            number(RestApplication.ResponseBuffer, Dispatcher.DefaultResponseBuffer), number(RestApplication.MaxFormFields, Dispatcher.DefaultFormFields),
+            math.max(1, number(RestApplication.EventBuffer, Dispatcher.DefaultEventBuffer)), math.max(0, number(RestApplication.EventSilence, Dispatcher.DefaultEventSilence)))
           new RestApplication(model, warnings, report, configuration, blockingPossible, dispatcher, planned.toSeq, new LinkResolver(model, converters.toSeq, registry))
       new Deployment(model, problems.toSeq, warnings, report, deployed, built.wanting)
 

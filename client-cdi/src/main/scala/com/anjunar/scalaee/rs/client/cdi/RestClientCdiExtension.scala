@@ -12,7 +12,7 @@ import com.anjunar.scalaee.reflection.{ClassDescriptor, ClassKind, Reflection, T
 import com.anjunar.scalaee.rs.{DeploymentException, Path}
 import com.anjunar.scalaee.rs.client.{Client, ClientBuilder, ClientRequestFilter, ClientResponseFilter, DeferredCalls, RestClient}
 import com.anjunar.scalaee.rs.client.internal.Proxies
-import com.anjunar.scalaee.rs.client.spi.{ClientEngine, EngineCall, EngineRequest, EngineResponse}
+import com.anjunar.scalaee.rs.client.spi.{ClientEngine, EngineBody, EngineCall, EngineFailure, EngineRequest, EngineResponse}
 
 // scala-ee-jax-rs-client-cdi (docs/ARCHITECTURE.md 11.7, Q-RS18): the client with CDI. A program without a container
 // leaves it out.
@@ -180,11 +180,32 @@ final class ContextEngine(val engine: ClientEngine) extends ClientEngine:
   override def proxies: Boolean      = engine.proxies
   override def close(): Unit         = engine.close()
 
+  override def schedule(millis: Long, task: () => Unit): () => Unit = engine.schedule(millis, inContexts match
+    case None    => task
+    case Some(s) => () => s.run(task())
+  )
+
+  /** A stream's events too are heard in the contexts it was opened in (since 1.2, 11.8). */
+  override def follow(request: EngineRequest, body: EngineBody): EngineCall =
+    val snapshot = inContexts
+    val heard = snapshot match
+      case None => body
+      case Some(s) =>
+        new EngineBody:
+          def piece(bytes: Array[Byte]): Unit    = s.run(body.piece(bytes))
+          def ended(): Unit                      = s.run(body.ended())
+          def failed(cause: EngineFailure): Unit = s.run(body.failed(cause))
+    answered(engine.follow(request, heard), snapshot)
+
   def send(request: EngineRequest): EngineCall =
-    val snapshot =
-      try Some(Contexts.snapshot())
-      catch case NonFatal(_) => None
-    val call = engine.send(request)
+    val snapshot = inContexts
+    answered(engine.send(request), snapshot)
+
+  private def inContexts: Option[Contexts.Snapshot] =
+    try Some(Contexts.snapshot())
+    catch case NonFatal(_) => None
+
+  private def answered(call: EngineCall, snapshot: Option[Contexts.Snapshot]): EngineCall =
     snapshot match
       case None => call
       case Some(s) =>

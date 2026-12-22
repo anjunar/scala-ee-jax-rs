@@ -8,6 +8,7 @@ import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.client.*
 import com.anjunar.scalaee.rs.core.Response
 import com.anjunar.scalaee.rs.ext.*
+import com.anjunar.scalaee.rs.sse.EventStream
 
 // The application of the client's conformance program: an entity, the traits a frontend writes (docs/ARCHITECTURE.md
 // 11.3), and the providers of its scenarios. Ported from RS0's experiment 8.
@@ -305,3 +306,21 @@ trait WrongService:
 trait StreamApi:
   @GET @Path("/drip") @Produces("text/plain")
   def drip(@QueryParam parts: Int, @QueryParam ms: Int): Future[java.io.InputStream]
+
+/** Streams of events (since 1.2, 11.8), in one contract with a call. */
+@Path("/service") @Produces("application/json")
+trait EventApi:
+  @GET @Path("/events")
+  def posts(@QueryParam until: Int, @QueryParam cut: Int): EventStream[BlogPost]
+
+  @GET @Path("/events")
+  def texts(@QueryParam until: Int, @QueryParam text: Int, @QueryParam cut: Int, @HeaderParam("X-Token") token: String): EventStream[String]
+
+  @GET @Path("/events")
+  def silent(@QueryParam silent: Int, @QueryParam text: Int, @QueryParam silence: Int): EventStream[String]
+
+  @GET @Path("/status/{status}")
+  def refused(@PathParam status: Int): EventStream[String]
+
+  @GET @Path("/posts/{id}")
+  def read(@PathParam id: String): BlogPost

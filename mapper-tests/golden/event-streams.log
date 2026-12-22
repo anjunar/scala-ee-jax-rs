@@ -1,0 +1,20 @@
+GET /api/feed/posts -> : silence at most 15000
+post 1 published -> data: {"id":"1","title":"First"}
+  events: the awaited turn Write post 1, now; the mapper's turn Write post 1
+two more, the first waits for its turn -> nothing
+  events: the awaited turn Write post 2, held
+released -> data: {"id":"2","title":"Second"}
+  events: the mapper's turn Write post 2; the awaited turn Write post 1, held
+released -> event: again / data: {"id":"1","title":"First"}
+  events: the mapper's turn Write post 1
+a turn that fails -> nothing; the response is over, 0 open
+  events: the awaited turn Write post 2, fails
+  reported -> IllegalStateException: a fact could not be loaded
+the client's -> BlogPost(id=2, title=Second, slug=, text=, tags=[], author=-, version=0)
+  events: the awaited turn Write post 2, now; the mapper's turn Write post 2
+save(it), read under PostSummary, sent under FullPost -> ProcessingException: this BlogPost was read under PostSummary and is sent under FullPost, which selects more: what the read did not carry would go as the client's values, and the server would write them (F-ER-1). Send it under the view it was read with or a narrower one, or read it under the wider view first
+the client is closed -> 0 open
+events the mapper cannot map:
+  problem: UnmappedEvents.underView: the view NotebookId does not resolve: Notebook.ink: no JSON form for Fountain: not described by Reflection and no codec (6.4, 6.10)
+  problem: UnmappedEvents.notebooks: the mapper cannot write its result (Notebook): Notebook.ink: no JSON form for Fountain: not described by Reflection and no codec (6.4, 6.10)
+  problem: UnmappedEvents.later: the mapper cannot write its result (Seq[Fountain]): the root Seq[Fountain]: no JSON form for Fountain: not described by Reflection and no codec (6.4, 6.10)

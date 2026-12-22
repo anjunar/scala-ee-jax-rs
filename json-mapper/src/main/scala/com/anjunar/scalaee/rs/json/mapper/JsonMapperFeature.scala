@@ -11,7 +11,7 @@ import com.anjunar.scalaee.json.mapper.spi.CallKind
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.{BeanParam, CookieParam, FormParam, HeaderParam, MatrixParam, NotFoundException, NotSupportedException, PathParam, QueryParam}
 import com.anjunar.scalaee.rs.client.InvocationBuilder
-import com.anjunar.scalaee.rs.common.{DeclaresMediaTypes, EntityProblem, EntityProviders, EntityUse, EntityValidator, Streams, Text, Types}
+import com.anjunar.scalaee.rs.common.{DeclaresMediaTypes, EntityProblem, EntityProviders, EntityUse, EntityValidator, EventPreparation, Streams, Text, Types}
 import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.*
@@ -402,7 +402,12 @@ final class JsonMapperFeature private (
   /** Before the writer, the turn for the value it writes, last among the response filters, so that it sees the entity,
     * the type and the view the writer gets: the type given, unless it says nothing, then the value's class (7.5).
     */
-  private object WriteTurn extends AsyncContainerResponseFilter:
+  private object WriteTurn extends AsyncContainerResponseFilter, EventPreparation:
+    /** The same before each event of a stream (since 1.2, 8.6). */
+    def prepareEvent(data: Any, tpe: Type, annotations: Seq[Annotation]): Future[Unit] =
+      if mapper.preparesAsync && data != null && throughMapper(tpe) then mapper.prepareAsync(data, tpe, viewOrNull(Views.of(annotations)), CallKind.Write)
+      else Future.unit
+
     def filter(requestContext: ContainerRequestContext, responseContext: ContainerResponseContext): Future[Unit] =
       responseContext.entity match
         case Some(value) if responseContext.mediaType.forall(MediaType.isJson) && mapper.preparesAsync =>
@@ -450,9 +455,10 @@ final class JsonMapperFeature private (
   private final class PrepareReadLater(call: ContainerRequestContext => MapperCall) extends AsyncContainerRequestFilter:
     def filter(requestContext: ContainerRequestContext): Future[Unit] = prepareAll(call(requestContext))
 
-  /** Before the writer: only for an entity the mapper writes. */
+  /** Before the writer: only for an entity the mapper writes; for a stream of events, once, before the first (8.6). */
   private def written(response: ContainerResponseContext): Option[Type] =
     if !response.hasEntity then None
+    else if response.entityType.exists(Types.is(_, Types.EventStreamSym)) then response.entityType.flatMap(Types.argumentOf(_, Types.EventStreamSym)).filter(throughMapper)
     else response.entityType.filter(t => throughMapper(t) && response.mediaType.forall(MediaType.isJson))
 
   private final class PrepareWrite(call: (ContainerRequestContext, Type) => MapperCall) extends ContainerResponseFilter:
@@ -572,7 +578,8 @@ final class JsonMapperFeature private (
       * other writer writes the type, since the request then chooses among all of them.
       */
     private def writes(tpe: Type, m: ResourceMethod, entities: EntityProviders): Boolean =
-      if m.produces.nonEmpty then m.produces.exists(t => MediaType.isJson(t) && (entities.writer(tpe, m.annotations, t).asInstanceOf[AnyRef] eq Writer))
+      if streams(m.result) then entities.writer(tpe, m.annotations, MediaType.APPLICATION_JSON_TYPE).asInstanceOf[AnyRef] eq Writer
+      else if m.produces.nonEmpty then m.produces.exists(t => MediaType.isJson(t) && (entities.writer(tpe, m.annotations, t).asInstanceOf[AnyRef] eq Writer))
       else
         entities.writersFor(tpe).providers.forall { p =>
           (p.instance eq Writer) || !p.types.exists(t => open(t) || p.instance.asInstanceOf[MessageBodyWriter[?]].isWriteable(tpe, m.annotations, t))
@@ -646,8 +653,17 @@ object JsonMapperFeature:
   private final class Use(val tpe: Type, val view: ViewOf[?] | Null, val use: SchemaFor, val what: String, val reads: Boolean)
   private final class Unmapped(val method: ResourceMethod, val use: Use)
 
-  /** The type a result is written as (7.5), its collections and `Option`s kept, which the mapper writes too. */
+  /** Whether a method gives a stream of events, whose data is written as JSON whatever it produces (8.6). */
+  private def streams(result: ResultKind): Boolean = result match
+    case ResultKind.Events(_) => true
+    case ResultKind.Later(of) => streams(of)
+    case _                    => false
+
+  /** The type a result is written as (7.5), its collections and `Option`s kept, which the mapper writes too; the type of
+    * a stream's events.
+    */
   private def writtenAs(result: ResultKind): Option[Type] = result match
+    case ResultKind.Events(t)   => Some(t)
     case ResultKind.Entity(t)   => Some(t)
     case ResultKind.Optional(t) => Some(t)
     case ResultKind.Later(of)   => writtenAs(of)
@@ -715,6 +731,7 @@ object JsonMapperFeature:
     case None    => None
 
   private def resultElement(result: ResultKind): Option[Type] = result match
+    case ResultKind.Events(t)   => elementOf(t)
     case ResultKind.Entity(t)   => elementOf(t)
     case ResultKind.Optional(t) => elementOf(t)
     case ResultKind.Later(of)   => resultElement(of)

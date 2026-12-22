@@ -12,6 +12,7 @@ import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.*
+import com.anjunar.scalaee.rs.sse.{EventSink, EventStream, SseEvent}
 
 // RS4's conformance resources through the servlet adapter (docs/ARCHITECTURE.md 9.5, 12.2; docs/rs4/report.md): what
 // the floor has a say in, sent over sockets by servlet-tests/probe.mjs to a server that SeBootstrap starts. Each answers
@@ -130,6 +131,45 @@ class StreamsLater:
       throw new IllegalStateException("failed after the commit, in a later turn")
     ))
     p.future
+
+/** Streams of events (since 1.2, docs/ARCHITECTURE.md 8.6), whose events the platform's timer sends one at a time. */
+@Path("events")
+class EventStreams:
+  /** `n` events, `ms` apart; then `after` the last: the end, a failure, or nothing more. */
+  private def ticks(n: Int, ms: Int)(after: EventSink[String] => Unit): EventStream[String] = EventStream { sink =>
+    def tick(i: Int): Unit =
+      Host.after(ms) {
+        if !sink.isClosed then
+          sink.sendEvent(SseEvent(s"tick $i", Some(i.toString)))
+          if i < n then tick(i + 1) else after(sink)
+      }
+    tick(1)
+    () => Gone.note(s"closed the stream of $n")
+  }
+
+  @GET @Path("ending/{n}/{ms}")
+  def ending(@PathParam("n") n: Int, @PathParam("ms") ms: Int): EventStream[String] = ticks(n, ms)(_.end())
+
+  @GET @Path("failing/{n}/{ms}")
+  def failing(@PathParam("n") n: Int, @PathParam("ms") ms: Int): EventStream[String] =
+    ticks(n, ms)(sink => Host.after(ms)(sink.fail(new IllegalStateException("the source failed"))))
+
+  @GET @Path("open/{n}/{ms}")
+  def open(@PathParam("n") n: Int, @PathParam("ms") ms: Int): EventStream[String] = ticks(n, ms)(_ => ())
+
+  /** As much as is asked for, at once, more than a connection's buffers hold. */
+  @GET @Path("flood/{n}")
+  def flood(@PathParam("n") n: Int): EventStream[String] = EventStream { sink =>
+    val text = "x" * 65536
+    def more(i: Int): Unit =
+      Host.after(1) {
+        if !sink.isClosed && i < n then
+          sink.send(text)
+          more(i + 1)
+      }
+    more(0)
+    () => Gone.note("closed the flood")
+  }
 
 /** An upload read as the client sends it: only where a request may block (8.5), so only on the JVM's rows. */
 @Path("upload")

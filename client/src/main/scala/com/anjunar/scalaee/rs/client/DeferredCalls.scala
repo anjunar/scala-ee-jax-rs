@@ -2,10 +2,12 @@ package com.anjunar.scalaee.rs.client
 
 import scala.concurrent.Future
 import scala.quoted.*
+import scala.util.{Failure, Success}
 
 import com.anjunar.scalaee.reflection.{Reflection, TypeToken}
 import com.anjunar.scalaee.rs.DeploymentException
 import com.anjunar.scalaee.rs.client.internal.{MethodPlan, Proxies}
+import com.anjunar.scalaee.rs.sse.EventStream
 
 /** The calls of a service's trait on a target, each one's result a `Future` (since 1.1, the stack plan's A-RS10;
   * docs/ARCHITECTURE.md 11.3). One trait declares a service: the server's resource class implements it, written without
@@ -36,6 +38,25 @@ final class DeferredCalls[C] private[client] (val target: WebTarget, planned: =>
   inline def apply[R](inline call: C => R, cancellation: Cancellation)(using flat: DeferredCalls.Flat[R]): Future[flat.Out] =
     val (name, arguments) = DeferredCalls.dissect[C, R](call)
     send[flat.Out](name, arguments, cancellation)
+
+  /** The stream of events of the method the lambda calls (since 1.2, 11.8): nothing is sent before it is opened, and each
+    * opening is a call of its own.
+    *
+    * {{{
+    * val open = tasks.events(_.changes()).foreach(change => ...)
+    * open.close()
+    * }}}
+    */
+  inline def events[T](inline call: C => EventStream[T]): EventStream[T] =
+    val (name, arguments) = DeferredCalls.dissect[C, EventStream[T]](call)
+    stream[T](name, arguments)
+
+  /** What [[events]] comes to, not meant to be called by hand. */
+  def stream[T](name: String, arguments: Vector[Any]): EventStream[T] =
+    send[EventStream[T]](name, arguments, null).value match
+      case Some(Success(events)) => events
+      case Some(Failure(e))      => EventStream.failed(e)
+      case None                  => EventStream.failed(new IllegalArgumentException(s"$name gives no stream of events"))
 
   /** What a call comes to: the method by its name and its number of arguments, which the macro has made sure name one
     * method of the trait, and the arguments' values. Called by [[apply]], not meant to be called by hand.

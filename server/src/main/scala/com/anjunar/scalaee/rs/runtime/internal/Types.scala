@@ -8,6 +8,7 @@ import com.anjunar.scalaee.reflection.{SymbolId, Type, TypeToken}
 import com.anjunar.scalaee.rs.container.{AsyncResponse, ResourceInfo}
 import com.anjunar.scalaee.rs.core.{Application, Configuration, Cookie, HttpHeaders, Request, Response, SecurityContext, UriInfo}
 import com.anjunar.scalaee.rs.ext.Providers
+import com.anjunar.scalaee.rs.sse.EventStream
 
 /** The types the runtime's plans recognise, by their class symbols: decided at deployment, never by a type test on a
   * value (5.5, C37).
@@ -41,6 +42,7 @@ object Types:
   val JavaSetSym: SymbolId      = sym[java.util.Set[Any]]
   val MapSym: SymbolId        = sym[Map[Any, Any]]
   val FutureSym: SymbolId     = sym[Future[Any]]
+  val EventStreamSym: SymbolId = sym[EventStream[Any]]
   val ResponseSym: SymbolId   = sym[Response]
   val CookieSym: SymbolId     = sym[Cookie]
   val AsyncResponseSym: SymbolId = sym[AsyncResponse]

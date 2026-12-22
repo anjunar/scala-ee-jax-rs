@@ -25,11 +25,12 @@ object Main:
   private def d[T](using TypeToken[T]): ClassDescriptor[?] = Reflection.registry.resolve[T]
 
   def main(args: Array[String]): Unit =
-    val resources = Seq(d[Echo], d[Security], d[Wait], d[Streams], d[StreamsLater], d[Admin], d[Named], d[PropertiesResource], d[HeardResource]) ++ (if blocking then Seq(d[Upload]) else Nil)
+    val resources = Seq(d[Echo], d[Security], d[Wait], d[Streams], d[StreamsLater], d[EventStreams], d[Admin], d[Named], d[PropertiesResource], d[HeardResource]) ++ (if blocking then Seq(d[Upload]) else Nil)
     val deployment = RestApplication.builder
       .resources(resources*)
       .providers(d[NoSniff], d[PropertiesFilter], d[PropertiesInterceptor])
       .path("api")
+      .property(RestApplication.EventSilence, 400)
       .blocking(blocking)
       .deploy()
     if !deployment.isValid then

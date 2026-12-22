@@ -75,7 +75,8 @@ class Widgets(store: WidgetStore):                       // the primary construc
 Jackson, `Source`, `DataSource`, `File` and image providers; EJB and managed beans; `@RolesAllowed` and the container's
 authentication (security is a seam, the application's filter sets `SecurityContext`, Q-RS10); of the client API
 `AsyncInvoker`, `InvocationCallback`, `CompletionStageRxInvoker` and the executor and SSL settings (TLS is the engine's).
-Sub-resource locators, server-sent events and multipart come after 1.0 **[D]** (Q-RS9, N-RS8).
+Sub-resource locators and multipart come after 1.0 **[D]** (Q-RS9, N-RS8). `Sse`, `SseEventSink`, `SseBroadcaster` and
+`SseEventSource` are replaced by a result type since 1.2 (DR-51).
 
 **Added** (10.7, 8.2, 11.3): the public resource model (`ResourceModel`, `ResourceMethod`, `ResourceParameter`);
 parameter binders, a provider that supplies a parameter from the whole request; the counterparts that wait,
@@ -341,6 +342,13 @@ out. Only the JVM was compared; in a browser `fetch` decides those headers and r
 * **DR-50 A client can refuse to follow redirects** (since 1.1; 11.5): `ClientBuilder.followRedirects(false)` gives the
   redirect as the response on the JVM and on Node.js and fails the call in a browser. The default follows them;
   RESTEasy's `setFollowRedirects` is off until it is called **(src)**. **[D]**
+* **DR-51 Server-sent events are a method's result** (since 1.2; 8.6, 11.8): a method returns an `EventStream[T]`, on the
+  server and in a client's trait alike. Jakarta's `SseEventSink` is a `@Context` parameter of a method without a result,
+  and its `SseEventSource` a class beside the client that takes an address; `EventSink`, `EventHub` and the client's
+  `events` have their parts. An event's media type cannot be chosen: a `String` is text, anything else JSON. A stream
+  that ends says so, and this client does not come back to it; `SseEventSource` connects again until it is closed, as
+  the standard asks of a browser's `EventSource`. A client that reads too slowly loses its stream once 1,024 events
+  wait for it (`RestApplication.EventBuffer`). **[D]**
 
 ## 5. Checking it yourself
 

@@ -13,7 +13,7 @@ import com.anjunar.scalaee.rs.WebApplicationException
 import com.anjunar.scalaee.rs.core.{SecurityContext, UserPrincipal}
 import com.anjunar.scalaee.rs.runtime.RestApplication
 import com.anjunar.scalaee.rs.runtime.spi.{ExchangeKey, RequestAttributes, RequestBody, ResponseSink, RestExchange}
-import com.anjunar.scalaee.servlet.{AsyncContext, AsyncEvent, AsyncListener, ServletContainerInitializer, ServletContext}
+import com.anjunar.scalaee.servlet.{AsyncContext, AsyncEvent, AsyncListener, ServletContainerInitializer, ServletContext, WriteListener}
 import com.anjunar.scalaee.servlet.container.{ServletInfo, Servlets}
 import com.anjunar.scalaee.servlet.http.{HttpServlet, HttpServletRequest, HttpServletResponse}
 
@@ -289,14 +289,43 @@ private[servlet] final class ServletExchange(
         override def close(): Unit =
           if !closed then
             closed = true
-            out.flush()
-            finish()
+            // Finished too where the client is gone and the flush fails, so that the request ends.
+            try out.flush()
+            finally finish()
 
     def abort(cause: Throwable): Unit =
       lock.synchronized {
         if failure == null then failure = cause
         finished = true
       }
+
+    // In the request's turns only.
+    private var listening                     = false
+    private var waiting: (() => Unit) | Null  = null
+
+    /** Servlet's write listener (Spec 5.7), which an asynchronous request may have: where a write does not block, only it
+      * says that the client has not taken what was written, and Node.js would keep all of it in memory.
+      */
+    override def whenWritable(task: () => Unit): Boolean =
+      if canBlock || async == null then false
+      else
+        val out = servletResponse.outputStream
+        if !listening then
+          listening = true
+          out.setWriteListener(new WriteListener:
+            def onWritePossible(): Unit =
+              if waiting != null && out.isReady then
+                val t = waiting.nn
+                waiting = null
+                execute(t)
+            // The client is gone, or took nothing for the server's write time-out.
+            def onError(t: Throwable): Unit =
+              val listener = lock.synchronized(gone)
+              if listener != null then execute(listener.nn)
+          )
+        val waits = !out.isReady
+        if waits then waiting = task
+        waits
 
   private def writeHead(status: Int, headers: Seq[(String, String)], length: Option[Long]): Unit =
     val r = servletResponse

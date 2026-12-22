@@ -43,8 +43,12 @@ object AutoStart:
       println(s"servlets: ${running.map(_.deployment.servletContext.servletRegistrations.keys.toSeq.sorted.mkString(", ")).getOrElse("-")}")
       show("GET /api/posts/1", engine.send(TestRequest.get("/api/posts/1", "X-Request" -> "S1")))
       show("GET /api/stats", engine.send(TestRequest.get("/api/stats", "X-Request" -> "S2")))
+      // A stream that never ends by itself does not hold the server's stop up: this module cuts it before (8.6).
+      val ticks = engine.send(TestRequest.get("/api/ticks", "X-Request" -> "S3"))
+      show("GET /api/ticks", ticks)
       container.close()
       println("close() returned")
+      println(s"GET /api/ticks: ${if ticks.aborted.isDefined then "cut" else if ticks.complete then "ended" else "still open"}")
       Log.take().foreach(l => println(s"  log: $l"))
       println(s"running after close: ${container.beanManager.getExtension[ServletCdiExtension].running.isDefined}")
     finally

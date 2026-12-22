@@ -223,14 +223,19 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
       if m.visibility != Visibility.Public then problem(s"${d.name}.${m.name}: a resource method that is not public", d, m)
       if m.typeParameters.nonEmpty then problem(s"${d.name}.${m.name}: a generic resource method", d, m)
       val subPath  = subPathText.map(t => template(t, d, m))
-      val produces = instances(own) { case p: Produces => p.value }.headOption.map(mediaTypes(_, "@Produces", d, m)).getOrElse(rc.produces)
+      val result   = resultKind(m.returnType)
+      // A stream of events is one whatever its class produces (8.6).
+      val events   = eventsOf(result).isDefined
+      val produces = instances(own) { case p: Produces => p.value }.headOption.map(mediaTypes(_, "@Produces", d, m))
+        .getOrElse(if events then Seq(MediaType.SERVER_SENT_EVENTS_TYPE) else rc.produces)
+      if events && !produces.contains(MediaType.SERVER_SENT_EVENTS_TYPE) then
+        problem(s"${d.name}.${m.name}: returns ${result.describe}, which is answered as ${MediaType.SERVER_SENT_EVENTS}, and its @Produces names ${produces.map(_.render).mkString(", ")} (8.6)", d, m)
       val consumes = instances(own) { case c: Consumes => c.value }.headOption.map(mediaTypes(_, "@Consumes", d, m)).getOrElse(rc.consumes)
       val encoded  = classEncoded || own.exists(_.instance.exists(_.isInstanceOf[Encoded]))
       val declared = m.parameters.zip(read.parameters).map((p, anns) => new DeclaredParameter(p.index, p.name, p.tpe, anns))
       val params   = m.parameters.zip(read.parameters).zip(declared).map { case ((p, anns), dp) =>
         parameter(p.index, p.name, p.tpe, anns, encoded, d, m, constructor = false, new Offer(verbs.head, dp, declared))
       }
-      val result   = resultKind(m.returnType)
       val bindings = (own ++ rc.annotations).filter(_.metaAnnotations.exists(_.instance.exists(_.isInstanceOf[NameBinding])))
         .map(_.annotationType).distinct.flatMap(registry.bySymbol)
       val method = new ResourceMethod(rc, m, verbs.head, subPath, consumes, produces, params, result, own, bindings, read.inherited)
@@ -243,7 +248,16 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
     else
       argumentOf(tpe, FutureSym) match
         case Some(inner) => ResultKind.Later(resultKind(inner))
-        case None        => argumentOf(tpe, OptionSym).fold(ResultKind.Entity(tpe))(ResultKind.Optional(_))
+        case None =>
+          argumentOf(tpe, EventStreamSym) match
+            case Some(data) => ResultKind.Events(data)
+            case None       => argumentOf(tpe, OptionSym).fold(ResultKind.Entity(tpe))(ResultKind.Optional(_))
+
+  /** The type of a stream's events (8.6). */
+  private def eventsOf(result: ResultKind): Option[Type] = result match
+    case ResultKind.Events(t) => Some(t)
+    case ResultKind.Later(of) => eventsOf(of)
+    case _                    => None
 
   /** A parameter's source from its annotations (7.2); its conversion where it is a converted string. */
   private def parameter(index: Int, name: String, tpe: Type, annotations: Seq[Annotation], encodedAround: Boolean, d: ClassDescriptor[?], m: Method[?] | Null, constructor: Boolean, offer: Offer | Null = null): ResourceParameter =
@@ -362,6 +376,8 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
       case ResultKind.Optional(t) => Some(t)
       case ResultKind.Later(of)   => entityOf(of)
       case _                      => None
+    for t <- eventsOf(rm.result) if !Shared.isTop(t) && !is(t, StringSym) && entities.writer(t, rm.annotations, MediaType.APPLICATION_JSON_TYPE) == null do
+      lacking(Set(ProviderKind.Writer), t, s"${rm.name}: no body writer writes the events of type ${t.show} as ${MediaType.APPLICATION_JSON} (8.6)", d, m)
     // A top type is written by the value's class (7.5), which only the request knows.
     for t <- entityOf(rm.result) if !Shared.isTop(t) && entities.writersFor(t).isEmpty do
       lacking(Set(ProviderKind.Writer), t, s"${rm.name}: no body writer writes the result of type ${t.show}${if rm.produces.isEmpty then "" else s", as ${rm.produces.map(_.render).mkString(", ")}"}", d, m)

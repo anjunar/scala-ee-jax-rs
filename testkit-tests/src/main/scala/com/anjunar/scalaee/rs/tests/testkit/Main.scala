@@ -59,3 +59,5 @@ object Main:
     line("open")(t.path("open").request().post[String](Entity.text("")))
     line("later, after the gate")(manual.engine.await(waiting))
     line("reports")(manual.reports.size)
+
+    Events.all()

@@ -8,11 +8,12 @@ import scala.util.{Failure, Success}
 
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.*
-import com.anjunar.scalaee.rs.client.internal.{ClientTypes, Platform, Proxies}
+import com.anjunar.scalaee.rs.client.internal.{ClientTypes, EventBody, EventFollower, Platform, Proxies}
 import com.anjunar.scalaee.rs.client.spi.*
 import com.anjunar.scalaee.rs.common.*
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.*
+import com.anjunar.scalaee.rs.sse.EventStream
 
 // The client (docs/ARCHITECTURE.md 11): the builder, the client with its pipeline, targets and invocations.
 
@@ -181,12 +182,19 @@ final class Client private[client] (
 
   /** Closes the client (Jakarta's `Client.close`, A-RS3): a target or a call made after it fails with an
     * `IllegalStateException`, and the platform's engine it was built on is closed with it. Calls under way end as the
-    * engine ends them. Closing twice does nothing.
+    * engine ends them; streams of events are closed (since 1.2). Closing twice does nothing.
     */
   def close(): Unit =
     if !closed then
       closed = true
+      followed.synchronized(followed.toVector).foreach(_.close())
       if settings.ownsEngine then engine.close()
+
+  /** The streams of events that are open, which closing the client closes (11.8). */
+  private val followed = mutable.LinkedHashSet.empty[AutoCloseable]
+
+  private[client] def follows(stream: AutoCloseable): Unit = followed.synchronized { followed += stream }
+  private[client] def unfollows(stream: AutoCloseable): Unit = followed.synchronized { followed -= stream }
 
   def isClosed: Boolean = closed
 
@@ -281,6 +289,11 @@ final class Client private[client] (
       val input     = if streamed != null then streamed.nn else new BodyInput(if body == null then Array.emptyByteArray else body.nn)
       new ReaderChain(reading, providers, tpe, annotations, mediaType, response.stringHeaders, input, properties, noReader).read()
 
+  /** An event's data (11.8): text as it came, anything else JSON, read as an answer's body is. */
+  private[client] def eventData(data: Array[Byte], tpe: Type, annotations: Seq[Annotation], headers: MultivaluedMap[String, String], properties: mutable.Map[String, Any]): Any =
+    if Types.is(tpe, Types.StringSym) then Text.decode(data)
+    else new ReaderChain(reading, providers, tpe, annotations, MediaType.APPLICATION_JSON_TYPE, headers, new BodyInput(data), properties, noReader).read()
+
   // --- A call (11.4)
 
   /** Stages 1 to 5: completes with the response whatever its status; fails with a `ProcessingException`. */
@@ -289,7 +302,8 @@ final class Client private[client] (
       cancellation: Cancellation | Null,
       credentials: String,
       timeoutMillis: Long,
-      streamResponse: Boolean = false
+      streamResponse: Boolean = false,
+      events: EventBody | Null = null
   ): Future[Response] =
     val promise = Promise[Response]()
 
@@ -385,12 +399,14 @@ final class Client private[client] (
         context.method, context.uri, context.headers.pairs.toVector, bytes, timeoutMillis, credentials, stream, streamResponse && engine.streams,
         settings.connectTimeoutMillis, settings.proxy, settings.maxResponseBytes, settings.followRedirects
       )
-      val call = engine.send(request)
+      val call = if events == null then engine.send(request) else engine.follow(request, events)
       if cancellation != null then cancellation.onCancel(() => call.cancel())
       call.response.onComplete {
         case Success(r) =>
-          try responseStage(r.status, MultivaluedMap.headers(r.headers), r.body, r.stream)
-          catch case NonFatal(e) => fail(e)
+          def received(body: Array[Byte]): Unit =
+            try responseStage(r.status, MultivaluedMap.headers(r.headers), body, r.stream)
+            catch case NonFatal(e) => fail(e)
+          if events == null then received(r.body) else events.answered(r, received, fail)
         case Failure(e) => fail(e)
       }(using ExecutionContext.parasitic)
 
@@ -517,6 +533,30 @@ final class InvocationBuilder private[client] (client: Client, uri: String):
     // A result typed InputStream is given as the body arrives, where the engine streams (A-RS3).
     val streamed = Types.is(tpe, Types.InputStreamSym)
     client.invoke(context, cancel, credentialsMode, timeout, streamed).map(r => client.result(r, tpe, annotations))(using ExecutionContext.parasitic)
+
+  /** The events of a method's stream (11.8): each opening is a call of its own, made again when its connection is lost. */
+  private[client] def eventsFor(method: String, entity: Entity | Null, tpe: Type, annotations: Seq[Annotation]): EventStream[Any] =
+    if !headers.containsKey("Accept") then headers.putSingle("Accept", MediaType.SERVER_SENT_EVENTS)
+    val sent     = headers.copy()
+    val kept   = properties.toVector
+    val stop     = cancel
+    val mode     = credentialsMode
+    val patience = timeout
+    reader =>
+      val open = new EventFollower(client, reader, tpe, annotations, (last, body, cancellation) =>
+        val h = sent.copy()
+        last.foreach(id => h.putSingle("Last-Event-ID", id))
+        val context = new ClientRequestContext(method, uri, h, entity, mutable.LinkedHashMap.from(kept))
+        client.invoke(context, cancellation, mode, patience, false, body) -> context.properties
+      )
+      if stop != null then stop.onCancel(() => open.close())
+      open.start()
+      open
+
+  /** The server-sent events of the address, asked for with `GET` (since 1.2, 11.8): the data as text for a `String`, else
+    * JSON read as `T`. Nothing is sent before the stream is opened.
+    */
+  def events[T](using t: TypeToken[T]): EventStream[T] = eventsFor("GET", null, t.tpe, Nil).asInstanceOf[EventStream[T]]
 
   /** The invoker whose methods return a `Future`: works on every platform. */
   def rx(): RxInvoker = new RxInvoker(this)

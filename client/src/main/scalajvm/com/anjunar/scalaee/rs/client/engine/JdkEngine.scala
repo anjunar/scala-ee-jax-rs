@@ -70,8 +70,6 @@ final class JdkEngine(sslContext: Option[SSLContext] = None) extends ClientEngin
         else request.body.fold(HttpRequest.BodyPublishers.noBody())(HttpRequest.BodyPublishers.ofByteArray(_))
       b.method(request.method, publisher)
       val limit = request.maxResponseBytes
-      def headersOf(r: HttpResponse[?]): Vector[(String, String)] =
-        r.headers().map().asScala.toVector.flatMap((n, vs) => vs.asScala.map(v => n.toLowerCase -> v)).sortBy(_._1)
       val client = http(request.connectTimeoutMillis, request.proxy, request.followRedirects)
       val sent: CompletableFuture[?] =
         if request.streamResponse then
@@ -102,6 +100,42 @@ final class JdkEngine(sslContext: Option[SSLContext] = None) extends ClientEngin
         new EngineCall:
           def response: Future[EngineResponse] = promise.future
           def cancel(): Unit                   = ()
+
+  /** Since 1.2 (11.8): a subscriber whose body is there at once completes the call with the headers, and hands on the
+    * body's pieces as they come, asking for one at a time, so that a reader that is slow holds up the server and not the
+    * memory. The JDK's own time-out covers the body from JDK 26 on, so the time until the headers is kept here.
+    */
+  override def follow(request: EngineRequest, body: EngineBody): EngineCall =
+    val promise = Promise[EngineResponse]()
+    val pieces  = new JdkEngine.Pieces(body)
+    try
+      val b = HttpRequest.newBuilder(URI.create(request.uri))
+      request.headers.foreach((n, v) => b.header(n, v))
+      b.method(request.method, request.body.fold(HttpRequest.BodyPublishers.noBody())(HttpRequest.BodyPublishers.ofByteArray(_)))
+      val handler: HttpResponse.BodyHandler[Unit] = _ => pieces
+      val sent = http(request.connectTimeoutMillis, request.proxy, request.followRedirects).sendAsync(b.build(), handler)
+      def stop(why: EngineFailure): Unit =
+        promise.tryFailure(why)
+        pieces.cancel()
+        sent.cancel(true)
+      val timer = if request.readTimeoutMillis > 0 then schedule(request.readTimeoutMillis, () => stop(new EngineFailure("timeout", "no response in time"))) else () => ()
+      sent.whenComplete { (response, error) =>
+        timer()
+        if error != null then promise.tryFailure(failure(error))
+        else promise.trySuccess(new EngineResponse(response.statusCode(), headersOf(response), Array.emptyByteArray, response.uri().toString))
+      }
+      new EngineCall:
+        def response: Future[EngineResponse] = promise.future
+        def cancel(): Unit                   = stop(new EngineFailure("cancelled", "by the caller"))
+    catch
+      case NonFatal(e) =>
+        promise.tryFailure(new EngineFailure("refused", e.getClass.getSimpleName + ": " + e.getMessage))
+        new EngineCall:
+          def response: Future[EngineResponse] = promise.future
+          def cancel(): Unit                   = ()
+
+  private def headersOf(r: HttpResponse[?]): Vector[(String, String)] =
+    r.headers().map().asScala.toVector.flatMap((n, vs) => vs.asScala.map(v => n.toLowerCase -> v)).sortBy(_._1)
 
   /** `Content-Length`, -1 where the response gives none. */
   private def declared(info: HttpResponse.ResponseInfo): Long = info.headers().firstValueAsLong("content-length").orElse(-1L)
@@ -176,6 +210,37 @@ object JdkEngine:
 
     def onError(t: Throwable): Unit = result.completeExceptionally(t)
     def onComplete(): Unit          = result.complete(parts.toByteArray)
+
+  /** A body handed on as it arrives (11.8). */
+  private[engine] final class Pieces(body: EngineBody) extends HttpResponse.BodySubscriber[Unit]:
+    private var subscription: Flow.Subscription | Null = null
+    private var cancelled                              = false
+
+    val getBody: CompletionStage[Unit] = CompletableFuture.completedFuture(())
+
+    private def live: Boolean = synchronized(!cancelled)
+
+    def cancel(): Unit =
+      val s = synchronized {
+        cancelled = true
+        subscription
+      }
+      if s != null then s.nn.cancel()
+
+    def onSubscribe(s: Flow.Subscription): Unit =
+      synchronized { subscription = s }
+      if live then s.request(1) else s.cancel()
+
+    def onNext(items: java.util.List[ByteBuffer]): Unit =
+      items.forEach { b =>
+        val bytes = new Array[Byte](b.remaining)
+        b.get(bytes)
+        if live then body.piece(bytes)
+      }
+      if live then subscription.nn.request(1)
+
+    def onError(t: Throwable): Unit = if live then body.failed(new EngineFailure("network", t.getClass.getName + ": " + t.getMessage))
+    def onComplete(): Unit          = if live then body.ended()
 
   /** A streamed body that fails with [[TooLarge]] when more than the limit is read (A-RS3). */
   private[engine] final class Capped(in: InputStream, limit: Long) extends FilterInputStream(in):

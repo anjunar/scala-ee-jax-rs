@@ -17,6 +17,7 @@ import com.anjunar.scalaee.rs.ext.*
 import com.anjunar.scalaee.rs.json.{ProblemDetails, ProblemTypes}
 import com.anjunar.scalaee.rs.json.mapper.*
 import com.anjunar.scalaee.rs.model.*
+import com.anjunar.scalaee.rs.sse.{EventHub, EventStream}
 import com.anjunar.scalaee.validation.Valid
 import com.anjunar.scalaee.validation.constraints.{Max, Min, NotBlank, Size}
 
@@ -346,6 +347,31 @@ class PostResource extends PostContract:
     body.version += 1
     Future.successful(body)
   def delete(post: BlogPost): Unit = BlogPostProcess.delete(post)
+
+// --- Streams of events (since 1.2, 8.6): a contract whose events the mapper writes and reads, under the method's view.
+
+@Path("/feed")
+trait PostFeed:
+  @GET @Path("/posts") @Public @UseView(PostSummary)
+  def posts(): EventStream[BlogPost]
+
+class PostFeedResource extends PostFeed:
+  def posts(): EventStream[BlogPost] = PostFeedResource.hub.events
+
+object PostFeedResource:
+  var hub: EventHub[BlogPost] = new EventHub[BlogPost]
+
+/** Events the mapper cannot map (C171). */
+@Path("/unmapped/events")
+class UnmappedEvents:
+  @GET @Public
+  def notebooks(): EventStream[Notebook] = EventStream.empty
+
+  @GET @Path("/later") @Public
+  def later(): Future[EventStream[Seq[Fountain]]] = Future.successful(EventStream.empty)
+
+  @GET @Path("/view") @Public @UseView(NotebookId)
+  def underView(): EventStream[Notebook] = EventStream.empty
 
 @Path("/commands")
 class Commands:

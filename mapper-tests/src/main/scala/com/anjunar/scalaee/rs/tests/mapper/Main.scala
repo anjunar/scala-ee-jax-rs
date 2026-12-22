@@ -15,6 +15,7 @@ import com.anjunar.scalaee.rs.json.ProblemDetails
 import com.anjunar.scalaee.rs.json.mapper.*
 import com.anjunar.scalaee.rs.runtime.{Links, RestApplication, RestApplicationBuilder}
 import com.anjunar.scalaee.rs.runtime.memory.MemoryResponse
+import com.anjunar.scalaee.rs.sse.EventHub
 import com.anjunar.scalaee.rs.testkit.{ClientContracts, RestTestKit, RestTestServer}
 import com.anjunar.scalaee.rs.validation.ValidationFeature
 import com.anjunar.scalaee.validation.{ValidatorFactory, Validator}
@@ -110,7 +111,8 @@ object Main:
       "one-contract"   -> (() => oneContract()),
       "access-turn"    -> (() => accessTurn()),
       "read-view"      -> (() => readView()),
-      "not-json"       -> (() => notJson())
+      "not-json"       -> (() => notJson()),
+      "event-streams"  -> (() => eventStreams())
     ).foreach { (name, body) =>
       println(s"=== $name")
       Store.reset()
@@ -374,6 +376,60 @@ object Main:
     call(waiting, "GET", "/api/one/posts/1")
     reported(waiting)
     line("  stored")(post(Store.posts("2")))
+
+  /** Streams of events (since 1.2, 8.6): each event written by the mapper under the method's view, after the access
+    * control's turn for it, and read by the client's; a type the mapper cannot map refused at the deployment.
+    */
+  private def eventStreams(): Unit =
+    val access  = new TurnAccess
+    val turning = JsonMapper.builder.access(access).resolver(new StoreResolver).identity[BlogPost](_.id).identity[User](_.id).build()
+    val s = RestTestKit.deploy(RestApplication.builder.path("api").resources(descriptor[PostFeedResource], descriptor[PostResource])
+      .providers(descriptor[HeaderAuthentication], descriptor[Policies], descriptor[OnePolicy])
+      .register(JsonMapperFeature(turning).loader(new StoreLoader)))
+    PostFeedResource.hub = new EventHub[BlogPost]
+    val hub  = PostFeedResource.hub
+    val open = s.call("GET", "/api/feed/posts")
+    /** What came since the last time, without the ids, which differ from run to run. */
+    var seen = 0
+    def came(): String =
+      val text  = open.partial.fold("")(_.text)
+      val since = text.drop(seen).linesIterator.filterNot(l => l.isEmpty || l.startsWith("id:")).mkString(" / ")
+      seen = text.length
+      if since.isEmpty then "nothing" else since
+    line("GET /api/feed/posts")(came())
+    hub.publish(Store.posts("1"))
+    s.runQueued()
+    line("post 1 published")(came())
+    events()
+    access.mode = "held"
+    hub.publish(Store.posts("2"))
+    hub.publish(Store.posts("1"), Some("again"))
+    s.runQueued()
+    line("two more, the first waits for its turn")(came())
+    line("released")({ access.release(); s.runQueued(); came() })
+    line("released")({ access.release(); s.runQueued(); came() })
+    events()
+    access.mode = "fails"
+    hub.publish(Store.posts("2"))
+    s.runQueued()
+    line("a turn that fails")(s"${came()}; ${if open.result.isDefined then "the response is over" else "still open"}, ${hub.readers} open")
+    line("  reported")(s.reports.lastOption.fold("-")(t => s"${t.getClass.getSimpleName}: ${t.getMessage}"))
+    access.mode = "now"
+    Events.take()
+
+    val client = s.clientBuilder.register(JsonMapperFeature(mapper)).build()
+    var heard  = Vector.empty[BlogPost]
+    client.target(s.baseUri.toString).calls[PostFeed].events(_.posts()).foreach(p => heard = heard :+ p)
+    hub.publish(Store.posts("2"))
+    s.runQueued()
+    line("the client's")(heard.map(post).mkString("; "))
+    val posts = client.target(s.baseUri.toString).calls[PostContract]
+    line("save(it), read under PostSummary, sent under FullPost")(post(client.engine.await(posts(_.save(heard.head, heard.head)))))
+    client.close()
+    s.runQueued()
+    line("the client is closed")(s"${hub.readers} open")
+    println("events the mapper cannot map:")
+    application(descriptor[UnmappedEvents]).deploy().problems.foreach(p => println(s"  problem: $p"))
 
   /** A client's save under a wider view than its read's (since 1.1, F-ER-1, the owner's decision of 2026-12-08): each
     * object the client reads keeps its view, and a body under a view that selects more is refused before it is sent;

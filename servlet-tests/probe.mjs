@@ -129,6 +129,60 @@ async function probe(method, path, options = {}) {
   return lines;
 }
 
+/** A stream of events (since 1.2): the head and the events as they come, a comment as `:`, with `...` where at least 60 ms
+  * passed since the event before; `leave` closes the connection after so many events, `pause` reads nothing for so many
+  * milliseconds. Then how the response ended.
+  */
+function follow(path, { leave = 0, pause = 0, within = 3000, meanwhile = null } = {}) {
+  return new Promise((resolve) => {
+    const seen = [];
+    let head = null, text = '', last = Date.now(), error = null, length = 0, ending = 'left open after 3 s';
+    const socket = net.connect({ port, host: '127.0.0.1' }, () => socket.write(request('GET', path, { headers: { Accept: 'text/event-stream' } })));
+    const finish = (how) => {
+      clearTimeout(timer);
+      socket.destroy();
+      const beats = seen.filter((e) => e === ':').length;
+      const events = seen.filter((e) => e !== ':');
+      resolve([`GET ${path}: ${head}`, `  ${length > 5000 ? `${length > 1000000 ? 'more' : 'less'} than a megabyte of events` : events.join(' | ')}`, `  comments ${beats > 0 ? 'came' : '-'}; ${how}${error ? ` (${error})` : ''}`]);
+    };
+    const timer = setTimeout(() => finish(ending), within);
+    if (pause > 0) socket.pause(), setTimeout(() => socket.resume(), pause);
+    let raw = Buffer.alloc(0), complete = false;
+    socket.on('data', (d) => {
+      raw = Buffer.concat([raw, d]);
+      if (head === null) {
+        const end = raw.indexOf('\r\n\r\n');
+        if (end < 0) return;
+        const r = parse(raw.subarray(0, end + 4), true);
+        head = [r.status, ...['content-type', 'cache-control', 'x-accel-buffering', 'transfer-encoding', 'content-length'].filter((h) => r.headers.has(h)).map((h) => `${h}=${r.headers.get(h)}`)].join(' ');
+        raw = raw.subarray(end + 4);
+        if (meanwhile) meanwhile();
+      }
+      for (;;) {
+        const nl = raw.indexOf('\r\n');
+        if (nl < 0) break;
+        const size = parseInt(raw.subarray(0, nl).toString('latin1'), 16);
+        if (raw.length < nl + 2 + size + 2) break;
+        if (size === 0) { complete = true; break; }
+        length += size;
+        text += raw.subarray(nl + 2, nl + 2 + size).toString('utf8');
+        raw = raw.subarray(nl + 2 + size + 2);
+      }
+      for (let i = text.indexOf('\n\n'); i >= 0; i = text.indexOf('\n\n')) {
+        const event = text.slice(0, i).replaceAll('\n', ' / ');
+        text = text.slice(i + 2);
+        const now = Date.now();
+        if (event === ':') { seen.push(':'); continue; }
+        seen.push(`${seen.length > 0 && now - last >= 60 ? '... ' : ''}${event}`);
+        last = now;
+        if (leave > 0 && seen.filter((e) => e !== ':').length === leave + 1) return finish('the client left');
+      }
+    });
+    socket.on('error', (e) => { error = e.code || e.message; });
+    socket.on('close', () => finish(complete ? 'the response ended' : 'the response was cut'));
+  });
+}
+
 const large = Buffer.alloc(100 * 1024, 0x61);
 const medium = Buffer.alloc(40 * 1024, 0x62);
 
@@ -218,7 +272,28 @@ for (const [name, requests] of scenarios) {
   out.push(`=== ${name}`);
   for (const [method, path, options] of requests) out.push(...await probe(method, path, options));
 }
-child.stdin.end();
+// Since 1.2: streams of events (8.6), each event sent when it comes; the comments that keep a quiet one alive, at least
+// one in 400 ms here; a stream whose source fails; a client that leaves, which closes the source, also where the stream
+// is quiet; a client that reads nothing, whose stream is cut once 1024 events wait; the server stopped below a stream.
+out.push('=== servlet-events');
+const heard = async () => out.push(...await probe('GET', '/api/wait/gone'));
+out.push(...await follow('/api/events/ending/3/100'));
+out.push(...await follow('/api/events/ending/1/0'));
+out.push(...await probe('HEAD', '/api/events/ending/3/100'));
+out.push(...await follow('/api/events/failing/2/100'));
+await heard();
+out.push(...await follow('/api/events/open/1/100', { within: 1500 }));
+out.push(...await follow('/api/events/open/1000/20', { leave: 2 }));
+await heard();
+out.push(...await follow('/api/events/open/1/10', { leave: 1 }));
+await new Promise((resolve) => setTimeout(resolve, 500));
+await heard();
+out.push(...await follow('/api/events/flood/4000', { pause: 6000, within: 15000 }));
+await heard();
+const before = Date.now();
+const exited = new Promise((resolve) => child.on('exit', (code) => resolve(`the server ended with ${code}, ${Date.now() - before < 5000 ? 'within 5 s' : `after ${Date.now() - before} ms`}`)));
+out.push(...await follow('/api/events/open/2/10', { within: 20000, meanwhile: () => setTimeout(() => child.stdin.end(), 100) }));
+out.push(`the server is stopped below the stream: ${await exited}`);
 const errors = [stderr().trim()];
 
 // RS6: Servlet's answers to XR-RS1 points 5 and 6 (its S7), on a second server started with `--allow`, which turns on

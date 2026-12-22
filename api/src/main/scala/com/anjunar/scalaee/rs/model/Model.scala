@@ -159,6 +159,8 @@ enum ResultKind:
   case Response
   /** `Future[U]`: when it completes, as `U` would be. */
   case Later(of: ResultKind)
+  /** `EventStream[T]`: 200 with `text/event-stream`, each event with a `T` sent when it happens (8.6). Since 1.2. */
+  case Events(tpe: Type)
 
   def describe: String = this match
     case Empty        => "Unit"
@@ -166,6 +168,7 @@ enum ResultKind:
     case Optional(t)  => s"Option[${t.show}]"
     case Response     => "Response"
     case Later(of)    => s"Future[${of.describe}]"
+    case Events(t)    => s"EventStream[${t.show}]"
 
 /** A resource class (Spec 3.1): a class with `@Path`, its template, the media types its methods inherit, its resource
   * methods.

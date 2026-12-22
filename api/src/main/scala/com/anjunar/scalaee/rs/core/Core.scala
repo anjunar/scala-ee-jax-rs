@@ -67,6 +67,7 @@ object MediaType:
   final val APPLICATION_OCTET_STREAM = "application/octet-stream"
   final val TEXT_PLAIN               = "text/plain"
   final val TEXT_HTML                = "text/html"
+  final val SERVER_SENT_EVENTS       = "text/event-stream"
   final val WILDCARD                 = "*/*"
 
   val WILDCARD_TYPE: MediaType                 = MediaType("*", "*")
@@ -75,6 +76,7 @@ object MediaType:
   val APPLICATION_OCTET_STREAM_TYPE: MediaType = MediaType("application", "octet-stream")
   val TEXT_PLAIN_TYPE: MediaType               = MediaType("text", "plain")
   val TEXT_HTML_TYPE: MediaType                = MediaType("text", "html")
+  val SERVER_SENT_EVENTS_TYPE: MediaType       = MediaType("text", "event-stream")
 
   /** `text/plain; charset=utf-8` and the like; `*` alone is the wildcard type. Names in lower case, quotes removed from values.
     * @throws IllegalArgumentException if the text is not a media type

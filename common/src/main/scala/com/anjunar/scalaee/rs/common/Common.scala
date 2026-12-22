@@ -38,6 +38,7 @@ object Types:
   val StreamingOutputSym: SymbolId = sym[com.anjunar.scalaee.rs.core.StreamingOutput]
   val FormSym: SymbolId            = sym[com.anjunar.scalaee.rs.core.Form]
   val ResponseSym: SymbolId        = sym[com.anjunar.scalaee.rs.core.Response]
+  val EventStreamSym: SymbolId     = sym[com.anjunar.scalaee.rs.sse.EventStream[Any]]
 
   def is(tpe: Type, symbol: SymbolId): Boolean = tpe.classSymbol.contains(symbol)
 

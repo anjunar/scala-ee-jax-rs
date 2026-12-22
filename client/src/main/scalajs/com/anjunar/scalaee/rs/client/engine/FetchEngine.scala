@@ -24,7 +24,7 @@ trait DirectStyle:
 /** The engine on the global `fetch`, looked up at every call (11.4): browsers and Node.js. Since 1.1 (A-RS3): the
   * client's connect time-out bounds the time until the response's headers arrive, since `fetch` has no stage of its own
   * for the connection; a limit on the body is checked against `Content-Length` and while the body arrives. It takes no
-  * proxy and streams nothing: a body is whole in memory.
+  * proxy, and gives no body as an `InputStream`: a body is whole in memory, but for a stream of events (11.8).
   */
 final class FetchEngine extends ClientEngine:
   val name: String            = "fetch"
@@ -127,6 +127,66 @@ final class FetchEngine extends ClientEngine:
       def cancel(): Unit =
         reason = "cancelled"
         controller.abort()
+
+  /** Since 1.2 (11.8): the body's pieces from the response's `ReadableStream`, one asked for after the other. */
+  override def follow(request: EngineRequest, body: EngineBody): EngineCall =
+    val promise                  = Promise[EngineResponse]()
+    val controller               = js.Dynamic.newInstance(js.Dynamic.global.AbortController)()
+    var cancelled                = false
+    var timer: js.Dynamic | Null = null
+    def clear(): Unit =
+      if timer != null then js.Dynamic.global.clearTimeout(timer.nn)
+      timer = null
+    def stop(why: EngineFailure): Unit =
+      clear()
+      cancelled = true
+      promise.tryFailure(why)
+      controller.abort()
+    val rejected: js.Function1[Any, Unit] = e =>
+      clear()
+      val why = new EngineFailure("network", String.valueOf(e))
+      if !promise.tryFailure(why) && !cancelled then body.failed(why)
+    val received: js.Function1[js.Dynamic, Unit] = response =>
+      clear()
+      if response.`type`.asInstanceOf[Any] == "opaqueredirect" then promise.tryFailure(new EngineFailure("refused", "the server redirects, which this client does not follow"))
+      else
+        val seen                                     = Vector.newBuilder[(String, String)]
+        val each: js.Function2[String, String, Unit] = (value, name) => seen += name.toLowerCase -> value
+        response.headers.forEach(each)
+        promise.trySuccess(new EngineResponse(response.status.asInstanceOf[Int], seen.result().sortBy(_._1), Array.emptyByteArray, response.url.asInstanceOf[String]))
+        if js.isUndefined(response.body) || response.body == null then body.ended()
+        else
+          val reader = response.body.getReader()
+          def next(): Unit =
+            val chunk: js.Function1[js.Dynamic, Unit] = r =>
+              if !cancelled then
+                if r.done.asInstanceOf[Boolean] then body.ended()
+                else
+                  val v = r.value
+                  body.piece(int8Array2ByteArray(new Int8Array(v.buffer.asInstanceOf[ArrayBuffer], v.byteOffset.asInstanceOf[Int], v.byteLength.asInstanceOf[Int])))
+                  if !cancelled then next()
+            reader.read().`then`(chunk, rejected)
+            ()
+          next()
+      ()
+    try
+      val headers = js.Array[js.Array[String]]()
+      request.headers.foreach((n, v) => headers.push(js.Array(n, v)))
+      // `no-store`: a browser that looks in its cache first waits there for the whole body of an earlier call.
+      val init = js.Dynamic.literal(method = request.method, headers = headers, signal = controller.signal, credentials = request.credentials, cache = "no-store", redirect = if request.followRedirects then "follow" else "manual")
+      request.body.foreach(b => init.body = byteArray2Int8Array(b))
+      val (kind, patience) =
+        if request.connectTimeoutMillis > 0 && (request.readTimeoutMillis <= 0 || request.connectTimeoutMillis < request.readTimeoutMillis) then ("connect-timeout", request.connectTimeoutMillis)
+        else ("timeout", request.readTimeoutMillis)
+      if patience > 0 then timer = js.Dynamic.global.setTimeout((() => stop(new EngineFailure(kind, "no response in time"))): js.Function0[Unit], patience.toDouble)
+      js.Dynamic.global.fetch(request.uri, init).`then`(received, rejected)
+    catch
+      case NonFatal(e) =>
+        clear()
+        promise.tryFailure(new EngineFailure("refused", String.valueOf(e)))
+    new EngineCall:
+      def response: Future[EngineResponse] = promise.future
+      def cancel(): Unit                   = stop(new EngineFailure("cancelled", "by the caller"))
 
 object FetchEngine:
   /** Set by a program linked to WebAssembly with JSPI; then the synchronous invoker and non-`Future` results work. */
