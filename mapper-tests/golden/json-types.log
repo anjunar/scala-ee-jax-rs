@@ -1,0 +1,13 @@
+UnmappedResource: 
+  problem: UnmappedResource.underView: the view NotebookId does not resolve: Notebook.ink: no JSON form for Fountain: not described by Reflection and no codec (6.4, 6.10)
+  problem: UnmappedResource.result: the mapper cannot write its result (Notebook): Notebook.ink: no JSON form for Fountain: not described by Reflection and no codec (6.4, 6.10); the same in UnmappedResource.undeclared, UnmappedResource.element, UnmappedResource.body and 1 more
+  problem: UnmappedResource.bare: the mapper cannot write its result (Fountain): the root Fountain: no JSON form for Fountain: not described by Reflection and no codec (6.4, 6.10)
+  problem: UnmappedResource.bareAgain: the mapper cannot write its result (Seq[Fountain]): the root Seq[Fountain]: no JSON form for Fountain: not described by Reflection and no codec (6.4, 6.10)
+OtherWriterResource: no problem
+OtherWriterResource without its writer: 
+  problem: OtherWriterResource.undeclared: the mapper cannot write its result (Notebook): Notebook.ink: no JSON form for Fountain: not described by Reflection and no codec (6.4, 6.10); the same in OtherWriterResource.body
+BothWritersResource: 
+  problem: BothWritersResource.both: the mapper cannot write its result (Notebook): Notebook.ink: no JSON form for Fountain: not described by Reflection and no codec (6.4, 6.10)
+UserShelves: no problem
+NotebookShelves: 
+  problem: NotebookShelves.all: the mapper cannot write its result (Seq[Notebook]): Notebook.ink: no JSON form for Fountain: not described by Reflection and no codec (6.4, 6.10); the same in NotebookShelves.page, NotebookShelves.add

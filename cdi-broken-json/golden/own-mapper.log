@@ -1,0 +1,4 @@
+  C299 error com.anjunar.scalaee.rs.cdi.RestCdiExtension: added in AfterDeploymentValidation: com.anjunar.scalaee.rs.DeploymentException: DraftController.wrongView: the view DraftId does not resolve: Draft.text: no JSON form for StringBuilder: not described by Reflection and no codec (6.4, 6.10)
+  C299 error com.anjunar.scalaee.rs.cdi.RestCdiExtension: added in AfterDeploymentValidation: com.anjunar.scalaee.rs.DeploymentException: DraftController.wrongList: the mapper cannot write its result (Page[Draft]): Draft.text: no JSON form for StringBuilder: not described by Reflection and no codec (6.4, 6.10); the same in DraftController.wrongRead, DraftController.wrongBody, WrongCrud.all and 2 more
+  not checked: no
+  left out: 5

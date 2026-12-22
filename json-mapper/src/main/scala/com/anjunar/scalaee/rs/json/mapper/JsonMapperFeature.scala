@@ -11,7 +11,7 @@ import com.anjunar.scalaee.json.mapper.spi.CallKind
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.{BeanParam, CookieParam, FormParam, HeaderParam, MatrixParam, NotFoundException, NotSupportedException, PathParam, QueryParam}
 import com.anjunar.scalaee.rs.client.InvocationBuilder
-import com.anjunar.scalaee.rs.common.{DeclaresMediaTypes, EntityProviders, Streams, Text, Types}
+import com.anjunar.scalaee.rs.common.{DeclaresMediaTypes, EntityProblem, EntityProviders, EntityUse, EntityValidator, Streams, Text, Types}
 import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.*
 import com.anjunar.scalaee.rs.ext.*
@@ -58,7 +58,8 @@ final class JsonMapperFeature private (
     asyncPreparations: Vector[AsyncCallPreparation],
     validationFailed: String,
     conflict: String,
-    rules: InputRules
+    rules: InputRules,
+    standsIn: Boolean
 ) extends Feature:
   import JsonMapperFeature.*
 
@@ -71,9 +72,10 @@ final class JsonMapperFeature private (
       asyncPreparations: Vector[AsyncCallPreparation] = asyncPreparations,
       validationFailed: String = validationFailed,
       conflict: String = conflict,
-      rules: InputRules = rules
+      rules: InputRules = rules,
+      standsIn: Boolean = standsIn
   ): JsonMapperFeature =
-    new JsonMapperFeature(mapper, loaders, asyncLoaders, checks, asyncChecks, preparations, asyncPreparations, validationFailed, conflict, rules)
+    new JsonMapperFeature(mapper, loaders, asyncLoaders, checks, asyncChecks, preparations, asyncPreparations, validationFailed, conflict, rules, standsIn)
 
   /** Loads entities for path and query parameters and for the targets of prepared changes (server). */
   def loader(loader: EntityLoader): JsonMapperFeature           = copy(loaders = loaders :+ loader)
@@ -94,6 +96,12 @@ final class JsonMapperFeature private (
     * without a word.
     */
   def inputRules(rules: InputRules): JsonMapperFeature = copy(rules = rules)
+
+  /** This feature in the place of the application's, which a validation bootstrap cannot make (`cdiValidate`, 12.3,
+    * 12.4; since 1.2): it checks views and types, and leaves out what only the application's own feature knows, its
+    * entity loaders.
+    */
+  private[rs] def standingIn: JsonMapperFeature = copy(standsIn = true)
 
   private def handles(tpe: Type, mediaType: MediaType): Boolean = MediaType.isJson(mediaType) && throughMapper(tpe)
 
@@ -467,9 +475,10 @@ final class JsonMapperFeature private (
   /** At deployment (9.4): every view preloaded, so that one that does not resolve fails the deployment; its root
     * compared with the entities it applies to, through collections, `Option`, `Future` and `PreparedChange`, since the
     * mapper's forms that take a `Type` accept a view of any class (C45); a loader for every prepared change on a path
-    * parameter.
+    * parameter. Since 1.2 (C171) every type the mapper would read or write for a method has a JSON form, with
+    * everything its view reaches, so that one without a form fails the deployment, not the first call (500).
     */
-  private object Check extends ModelValidator:
+  private object Check extends ModelValidator, EntityValidator:
     def validate(model: ResourceModel): Seq[DeploymentProblem] =
       val problems = Vector.newBuilder[DeploymentProblem]
       val preloaded = scala.collection.mutable.Set.empty[ViewOf[?]]
@@ -495,9 +504,101 @@ final class JsonMapperFeature private (
           val element = if isChange(p.tpe) then p.tpe.typeArguments.head else elementOf(p.tpe).getOrElse(p.tpe)
           val v       = if own != null then own else mv
           if v != null && (own == null || resolves(own)) then fits(v, element, s"its parameter '${p.name}'")
-          if isChange(p.tpe) && pathOf(p.annotations).isDefined && !loaders.exists(_.handles(element)) && !asyncLoaders.exists(_.handles(element)) then
+          if !standsIn && isChange(p.tpe) && pathOf(p.annotations).isDefined && !loaders.exists(_.handles(element)) && !asyncLoaders.exists(_.handles(element)) then
             problem(s"no EntityLoader loads the target ${element.show} of '${p.name}'")
       problems.result()
+
+    /** The types the mapper's own reader and writer get (since 1.2, C171): one problem for each thing the mapper cannot
+      * map, at the first method that meets it, with the others named. The mapper's schema of a type (JM 13.1) asks for
+      * the forms of everything a call under the view reaches, generic and polymorphic positions included.
+      */
+    def validateEntities(model: ResourceModel, entities: EntityProviders): Seq[EntityProblem] =
+      val asked = scala.collection.mutable.Map.empty[(Type, ViewOf[?] | Null, SchemaFor), Option[String]]
+      def unmapped(tpe: Type, view: ViewOf[?] | Null, use: SchemaFor): Option[String] =
+        asked.getOrElseUpdate(
+          (tpe, view, use),
+          if view != null && !elementOf(tpe).forall(e => resolves(view.nn) && conforms(e, view.nn.view.root.tpe)) then None // `validate` reports it
+          else
+            try
+              val _ = mapper.schema(tpe, viewOrNull(view), use, null)
+              None
+            catch
+              case e: BindingException => Some(String.valueOf(e.getMessage))
+              case NonFatal(_)         => None // of the schema alone, a codec's or a validator's: the call may still go well
+        )
+      val found = scala.collection.mutable.LinkedHashMap.empty[String, Vector[Unmapped]]
+      for m <- model.methods; u <- uses(m, entities); reason <- unmapped(u.tpe, u.view, u.use) do
+        found.updateWith(reason)(known => Some(known.getOrElse(Vector.empty) :+ new Unmapped(m, u)))
+      found.toVector.map { (reason, all) =>
+        val first  = all.head
+        val others = all.map(_.method.name).distinct.filter(_ != first.method.name)
+        val also =
+          if others.isEmpty then ""
+          else others.take(NamedMethods).mkString("; the same in ", ", ", if others.size > NamedMethods then s" and ${others.size - NamedMethods} more" else "")
+        val text = s"${first.method.name}: the mapper cannot ${first.use.what} (${first.use.tpe.show}): $reason$also"
+        new EntityProblem(new DeploymentProblem(text, Some(first.method.resource.descriptor), Some(first.method.method)), all.map(u => new EntityUse(u.use.tpe, u.use.reads)))
+      }
+
+    private def resolves(v: ViewOf[?]): Boolean =
+      try
+        mapper.preload(v.view)
+        true
+      catch case NonFatal(_) => false
+
+    /** What a method gives the mapper: its result and its body, each with the view its call gets. */
+    private def uses(m: ResourceMethod, entities: EntityProviders): Seq[Use] =
+      val mv = Views.of(m.annotations)
+      val written = writtenAs(m.result).filter(t => mapped(t) && writes(t, m, entities)).map(t => new Use(t, mv, SchemaFor.Output, "write its result", false))
+      val read = m.parameters.flatMap { p =>
+        val v = Views.of(p.annotations) match
+          case null => mv
+          case own  => own
+        val what = s"read its parameter '${p.name}'"
+        if p.source == ParameterSource.Entity && mapped(p.tpe) && reads(p, m, entities) then
+          // Without the application's loaders a body that changes a stored object looks like one read new.
+          val stored = standsIn && namer(Declared.of(p), m.parameters.map(Declared.of)).isDefined
+          Some(new Use(p.tpe, v, if stored then SchemaFor.Update else SchemaFor.Create, what, true))
+        else if isChange(p.tpe) && mapped(p.tpe.typeArguments.head) then
+          Some(new Use(p.tpe.typeArguments.head, v, if pathOf(p.annotations).isDefined then SchemaFor.Update else SchemaFor.Create, what, true))
+        else if changesStored(p, m) then Some(new Use(p.tpe, v, SchemaFor.Update, what, true))
+        else None
+      }
+      written.toVector ++ read
+
+    /** A type that says nothing is written as the value's class (7.5), which deployment does not know. */
+    private def mapped(tpe: Type): Boolean = throughMapper(tpe) && !Types.isTop(tpe)
+
+    /** Whether the mapper's writer writes the result: in a JSON type of the method's `@Produces`; without one where no
+      * other writer writes the type, since the request then chooses among all of them.
+      */
+    private def writes(tpe: Type, m: ResourceMethod, entities: EntityProviders): Boolean =
+      if m.produces.nonEmpty then m.produces.exists(t => MediaType.isJson(t) && (entities.writer(tpe, m.annotations, t).asInstanceOf[AnyRef] eq Writer))
+      else
+        entities.writersFor(tpe).providers.forall { p =>
+          (p.instance eq Writer) || !p.types.exists(t => open(t) || p.instance.asInstanceOf[MessageBodyWriter[?]].isWriteable(tpe, m.annotations, t))
+        }
+
+    /** The same for a body: a JSON type of `@Consumes`, or no other reader. */
+    private def reads(p: ResourceParameter, m: ResourceMethod, entities: EntityProviders): Boolean =
+      val candidates = entities.readersFor(p.tpe)
+      if m.consumes.nonEmpty then
+        m.consumes.exists { t =>
+          MediaType.isJson(t) && (entities.chosenReader(candidates, p.tpe, p.annotations, t) match
+            case null => false
+            case r    => r.instance eq Reader)
+        }
+      else
+        candidates.providers.forall { r =>
+          (r.instance eq Reader) || !r.types.exists { t =>
+            open(t) || (r.instance match
+              case now: MessageBodyReader[?]        => now.isReadable(p.tpe, p.annotations, t)
+              case later: AsyncMessageBodyReader[?] => later.isReadable(p.tpe, p.annotations, t)
+              case _                                => true)
+          }
+        }
+
+    /** A provider that names a wildcard decides when it is asked with a type: it may be the one. */
+    private def open(t: MediaType): Boolean = t.isWildcardType || t.isWildcardSubtype
 
   def configure(context: FeatureContext): Boolean =
     context.register(JsonTreeProvider)
@@ -527,7 +628,7 @@ final class JsonMapperFeature private (
 
 object JsonMapperFeature:
   def apply(mapper: JsonMapper): JsonMapperFeature =
-    new JsonMapperFeature(mapper, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, ProblemTypes.ValidationFailed, ProblemTypes.Conflict, InputRules.strict)
+    new JsonMapperFeature(mapper, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, Vector.empty, ProblemTypes.ValidationFailed, ProblemTypes.Conflict, InputRules.strict, false)
 
   /** The write's turn runs last among the response filters, which run by descending priority (7.4). */
   private final val WriteTurnPriority = Int.MinValue + 1
@@ -537,6 +638,20 @@ object JsonMapperFeature:
 
   /** The `detail` of a conflict the mapper found: a declared version that is not the object's (JM 6.8). */
   private final val StaleDocument = "The document was written against an older state"
+
+  /** How many other methods a problem of a type names (C171). */
+  private final val NamedMethods = 3
+
+  /** A type a method gives the mapper, with its view, and a method whose use of it the mapper cannot serve (C171). */
+  private final class Use(val tpe: Type, val view: ViewOf[?] | Null, val use: SchemaFor, val what: String, val reads: Boolean)
+  private final class Unmapped(val method: ResourceMethod, val use: Use)
+
+  /** The type a result is written as (7.5), its collections and `Option`s kept, which the mapper writes too. */
+  private def writtenAs(result: ResultKind): Option[Type] = result match
+    case ResultKind.Entity(t)   => Some(t)
+    case ResultKind.Optional(t) => Some(t)
+    case ResultKind.Later(of)   => writtenAs(of)
+    case _                      => None
 
   /** A parameter as the rule of A-RS11 reads it: deployment's `DeclaredParameter` or the model's `ResourceParameter`. */
   private final class Declared(val index: Int, val name: String, val tpe: Type, val annotations: Seq[Annotation])

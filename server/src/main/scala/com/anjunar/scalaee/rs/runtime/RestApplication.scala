@@ -6,7 +6,7 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.annotation.Priority
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.{ApplicationPath, DeploymentException, Path}
-import com.anjunar.scalaee.rs.common.{Annotated, Blocking, EntityProviders}
+import com.anjunar.scalaee.rs.common.{Annotated, Blocking, EntityProviders, EntityValidator}
 import com.anjunar.scalaee.rs.container.{DynamicFeature, PreMatching, ReadsEntity}
 import com.anjunar.scalaee.rs.core.{Application, Configuration, Context, Feature, FeatureContext}
 import com.anjunar.scalaee.rs.ext.*
@@ -73,8 +73,12 @@ final class Deployment private[runtime] (
     * that it cannot make without the container, and does not report what this says that provider may have served.
     */
   private[rs] def mayLack(problem: DeploymentProblem, provider: ClassDescriptor[?]): Boolean =
+    mayLack(problem, Seq(provider))
+
+  /** The same of several providers, which together may have served all that the problem stands for (since 1.2). */
+  private[rs] def mayLack(problem: DeploymentProblem, providers: Iterable[ClassDescriptor[?]]): Boolean =
     val wanted = wanting.get(problem)
-    wanted != null && wanted.mayBe(provider)
+    wanted != null && wanted.mayBe(providers)
 
 object RestApplication:
   /** A builder over the registry the runtime assembles. */
@@ -415,7 +419,14 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
 
       // 9.4: the application's own checks, with the runtime's.
       for v <- validators do
-        try problems ++= v.validate(model)
+        try
+          problems ++= v.validate(model)
+          v match
+            case e: EntityValidator =>
+              for p <- e.validateEntities(model, entities) do
+                problems += p.problem
+                built.wanting.put(p.problem, Wanted.of(p, registry))
+            case _ =>
         catch case NonFatal(e) => problem(s"${v.getClass.getSimpleName}: the model validator failed: $e")
 
       val providerLines = found.sortBy(_.priority).map(f => (f.name, f.priority)).toSeq

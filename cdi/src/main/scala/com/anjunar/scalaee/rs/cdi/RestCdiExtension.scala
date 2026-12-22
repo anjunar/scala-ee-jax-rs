@@ -62,12 +62,15 @@ final class CurrentRestRequestSlot extends CurrentRestRequest:
   * with injected dependencies is left out of that check, and the problems its absence may cause are not reported: its
   * own, and a resource's parameter that no converter makes or that is read as the entity, an entity that no reader
   * reads, a result that no writer writes, where the provider is of that kind or a feature (F-C2-2). They are in
-  * [[skippedInValidation]]; the deployment at the application's start, with every provider, reports what is left.
+  * [[skippedInValidation]]; the deployment at the application's start, with every provider, reports what is left. An
+  * extension that can make a stand-in for such a provider says so with `standIn` (since 1.2), as
+  * `scala-ee-jax-rs-json-mapper-cdi` does for the feature that takes the JSON mapper.
   */
 final class RestCdiExtension extends Extension:
   private val invokers                      = new ConcurrentHashMap[String, Invoker[Any, Any]]
   @volatile private var deployed: Deployment | Null = null
   @volatile private var skipped: Seq[String]       = Nil
+  @volatile private var standIns: Seq[ClassDescriptor[?] => AnyRef | Null] = Nil
 
   def beforeDiscovery(@Observes event: BeforeBeanDiscovery): Unit =
     event.addStereotype[Path](new Dependent)
@@ -118,6 +121,15 @@ final class RestCdiExtension extends Extension:
         val options = i.select[RestServletOptions]
         new RestInstaller(this, if options.isUnsatisfied then RestServletOptions.default else options.get)
       }
+
+  /** Who makes, in a validation bootstrap, a stand-in for a provider that is left out of it; null where it makes none
+    * (since 1.2, C171). To be told before this extension's deployment, by an observer of `AfterDeploymentValidation` of a
+    * lower priority. The provider counts as left out all the same: a stand-in serves less than the application's.
+    */
+  private[rs] def standIn(make: ClassDescriptor[?] => AnyRef | Null): Unit = standIns = standIns :+ make
+
+  private[cdi] def standInFor(d: ClassDescriptor[?]): AnyRef | Null =
+    standIns.iterator.map(_(d)).find(_ != null).orNull
 
   /** The deployment (9.2), with this module's instances; its problems as CDI deployment problems. */
   def afterValidation(@Observes event: AfterDeploymentValidation, manager: BeanManager): Unit =
@@ -190,13 +202,15 @@ final class RestInstances(manager: BeanManager, extension: RestCdiExtension, val
 
   /** Whether the problem belongs to such a provider, or may come from its absence (F-C2-2). */
   private[cdi] def leftOut(p: DeploymentProblem, deployment: Deployment): Boolean =
-    injectedProvider(p) || omitted.values.asScala.exists(d => deployment.mayLack(p, d))
+    injectedProvider(p) || deployment.mayLack(p, omitted.values.asScala)
 
   override def provider(descriptor: ClassDescriptor[?]): AnyRef | Null =
     beanOf(descriptor) match
       case Some(bean) if validating =>
-        if !descriptor.constructors.exists(_.parameters.isEmpty) then omitted.put(descriptor.id.value, descriptor)
-        null
+        if descriptor.constructors.exists(_.parameters.isEmpty) then null
+        else
+          omitted.put(descriptor.id.value, descriptor)
+          extension.standInFor(descriptor)
       case Some(bean) => manager.getReference(bean, Type.Class(descriptor.id), manager.createCreationalContext(Some(bean))).asInstanceOf[AnyRef]
       case None       => null
 

@@ -21,6 +21,7 @@ each for the JVM and Scala.js:
 | `scala-ee-jax-rs` | The server's runtime: model, matching, pipeline, deployment report, the floor's SPI and the floor in memory, the call outside HTTP and typed links |
 | `scala-ee-jax-rs-json` | The JSON tree of `scala-ee-json` as an entity |
 | `scala-ee-jax-rs-json-mapper` | The glue to the JSON mapper: views, prepared changes, entities by id, problem documents |
+| `scala-ee-jax-rs-json-mapper-cdi` | Since 1.2: the JSON types of the resource methods in `cdiValidate`, with a feature that stands in for the application's |
 | `scala-ee-jax-rs-validation` | `@Valid` on an entity or a bean parameter, violations as a problem document |
 | `scala-ee-jax-rs-servlet` | The servlet that serves a REST application, and `SeBootstrap` |
 | `scala-ee-jax-rs-cdi` | Resource classes and providers as beans, the context beans, the deployment as CDI's problems |
@@ -91,7 +92,7 @@ sbt --server -batch "clean; publishAllSigned"
 ```
 
 Inspect `target/sona-staging` (every artifact with `.jar`, `-sources.jar`, `-javadoc.jar`, `.pom` and an `.asc` per
-file; the POM with licence, SCM and developer; 22 artifacts, eleven modules for two platforms), then
+file; the POM with licence, SCM and developer; 26 artifacts, thirteen modules for two platforms), then
 
 ```powershell
 pwsh -File scripts/publish-central.ps1 -SkipPublishSigned -PublishingType USER_MANAGED

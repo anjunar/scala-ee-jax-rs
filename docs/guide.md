@@ -233,6 +233,18 @@ documents of RFC 9457 whose member `errors` holds each problem at its place; on 
 carries the document, and `MappedProblems.of(exception)` gives the problems back by member (11.6, `mapper-tests`),
 read since 1.1 by the mapper's own `Problems.fromJson`.
 
+Since 1.2 a type the mapper cannot map is a problem of the deployment, not a 500 of the first call: the feature asks
+the mapper for the form of every result and every body it would write or read, with everything the view reaches
+(`mapper-tests`, `json-types`). For `class Card` with `val note: Property[StringBuilder]`:
+
+```text
+Cards.read: the mapper cannot write its result (Card): Card.note: no JSON form for StringBuilder: not described by
+Reflection and no codec (6.4, 6.10); the same in Cards.list
+```
+
+Give such a type a codec on the mapper's builder, or the member another type; a view alone does not help, since the
+mapper binds the whole class. With CDI the build reports it (8).
+
 Since 1.1 the feature on a client sends an object of a class with an identity, as a path or query parameter of a
 trait, as that identity (`mapper.identityJson`), which the server's `EntityLoader` loads it by. So one trait serves
 both sides, the server's resource class implementing it and a client calling it (`mapper-tests`, `one-contract`):
@@ -328,6 +340,15 @@ final class NotFoundMapper(uri: UriInfo) extends ExceptionMapper[NotFound]:   //
   resource method (`cdi-broken`). A provider that is a bean with injected dependencies and no constructor without
   parameters is not made in that check, nor are the problems its absence may cause reported, such as a result that
   only it writes; the deployment at the application's start has it and reports what is still wrong.
+* With `scala-ee-jax-rs-json-mapper-cdi` beside it (since 1.2) `cdiValidate` also fails for a result or a body the JSON
+  mapper cannot map (6), and for a `@UseView` that does not resolve, although the feature that takes the mapper bean is
+  such a provider: `@Provider class Json @Inject() (mapper: JsonMapper) extends Feature`. The module makes the mapper
+  without the container, from what needs nothing injected: every `JsonMapperCustomizer`, a `NamingStrategy`, an
+  `Unwrapper`, a `PropertyResolver`, or the application's own producer of a `JsonMapper`, which may take the access
+  control. So keep the mapper's settings in a customizer without dependencies (`cdi-broken-json`). Where one has
+  dependencies nothing is checked, and `cdiValidate` prints why; the start checks the types in every case. A writer
+  that a feature with dependencies registers for a type the mapper cannot map is not seen: make it a `@Provider` class
+  of its own.
 
 Authentication and authorisation are not this layer's: `SecurityContext` shows what the floor established, and a
 request filter is the seam for a check (Q-RS10).

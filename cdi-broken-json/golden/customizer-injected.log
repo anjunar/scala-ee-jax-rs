@@ -1,0 +1,3 @@
+[scala-ee-jax-rs-json-mapper-cdi] the JSON types of the resource methods are checked at the application's start, not here: DeskCodecs has dependencies injected
+  not checked: DeskCodecs has dependencies injected
+  left out: 24

@@ -84,6 +84,7 @@ contract for both sides: the server's resource class implements it, and a client
 | `scala-ee-jax-rs-client` | `ClientBuilder`, `WebTarget`, proxies over traits; the JDK's HTTP client on the JVM, `fetch` on Scala.js |
 | `scala-ee-jax-rs-json` | the JSON tree of `scala-ee-json` as an entity, problem documents |
 | `scala-ee-jax-rs-json-mapper` | objects as JSON through the mapper: views (`@UseView`), entities by identity, prepared changes |
+| `scala-ee-jax-rs-json-mapper-cdi` | since 1.2: `cdiValidate` fails the build for a result or a body the mapper cannot map |
 | `scala-ee-jax-rs-validation` | `@Valid` on an entity or a bean parameter, violations as a problem document |
 | `scala-ee-jax-rs-servlet` | `RestServlet` and `SeBootstrap`: an application on Scala EE Servlet's container |
 | `scala-ee-jax-rs-cdi`, `-client-cdi` | resource classes and providers as CDI beans; a `Client` bean and client traits as beans |

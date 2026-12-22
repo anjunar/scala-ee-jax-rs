@@ -9,7 +9,7 @@ import com.anjunar.scalaee.json.mapper.*
 import com.anjunar.scalaee.json.mapper.spi.{AccessControl, CallKind, EntityResolver, ObjectAccess, ObjectState, ReferenceRequest, Resolution}
 import com.anjunar.scalaee.property.resolution.{LogicalProperty, PropertyModel}
 import com.anjunar.scalaee.reflection.*
-import com.anjunar.scalaee.reflection.annotation.reflect
+import com.anjunar.scalaee.reflection.annotation.{reflect, unreflected}
 import com.anjunar.scalaee.rs.*
 import com.anjunar.scalaee.rs.container.*
 import com.anjunar.scalaee.rs.core.*
@@ -377,6 +377,95 @@ class BrokenResource:
 
   @GET @Path("/unguarded") @Produces("text/plain")
   def unguarded(): String = "open"
+
+/** What the mapper has no form for (C171): a class without a descriptor. */
+@unreflected final class Fountain(val pages: Int)
+
+/** With such a member. */
+final class Notebook(var id: String = "", var ink: Option[Fountain] = None)
+
+/** With a class of that kind two steps down. */
+final class Shelf(var name: String = "", var notebooks: Map[String, Vector[Notebook]] = Map.empty)
+
+final case class Shelved[T](items: Seq[T], total: Int)
+
+object NotebookId extends ViewOf[Notebook]:
+  val view: View[Notebook] = View[Notebook](_.id)
+
+/** Results and bodies the mapper cannot map (C171), and the same types where it is not the mapper that is asked. */
+@Path("/unmapped")
+class UnmappedResource:
+  @GET @Path("/result") @Produces("application/json") @Public
+  def result(): Notebook = new Notebook()
+
+  @GET @Path("/undeclared") @Public
+  def undeclared(): Future[Option[Shelf]] = Future.successful(None)
+
+  @GET @Path("/element") @Produces("application/problem+json") @Public
+  def element(): Shelved[Notebook] = Shelved(Nil, 0)
+
+  @GET @Path("/bare") @Produces("application/json") @Public
+  def bare(): Fountain = new Fountain(1)
+
+  @GET @Path("/bare/other") @Produces("application/json") @Public
+  def bareAgain(): Seq[Fountain] = Nil
+
+  @GET @Path("/view") @Produces("application/json") @Public @UseView(NotebookId)
+  def underView(): Notebook = new Notebook()
+
+  @POST @Path("/body") @Consumes("application/json") @Public
+  def body(notebook: Notebook): Unit = ()
+
+  @PUT @Path("/change") @Consumes("application/json") @Public
+  def change(notebook: PreparedChange[Notebook]): Unit = ()
+
+  @GET @Path("/text") @Produces("text/plain") @Public
+  def asText(): String = "written by another writer"
+
+  @GET @Path("/anything") @Produces("application/json") @Public
+  def anything(): Any = "of the value's class"
+
+/** The types [[NotebookText]] reads and writes: never the mapper's. */
+@Path("/other-writer")
+class OtherWriterResource:
+  @GET @Path("/declared") @Produces("text/plain") @Public
+  def declared(): Notebook = new Notebook("1")
+
+  @GET @Path("/undeclared") @Public
+  def undeclared(): Notebook = new Notebook("2")
+
+  @PUT @Public
+  def body(notebook: Notebook): Unit = ()
+
+/** The one that is asked for JSON all the same, and the mapper would answer. */
+@Path("/both-writers")
+class BothWritersResource:
+  @GET @Produces("text/plain", "application/json") @Public
+  def both(): Notebook = new Notebook("3")
+
+@Consumes("text/plain") @Produces("text/plain")
+class NotebookText extends MessageBodyReader[Notebook], MessageBodyWriter[Notebook]:
+  def isReadable(tpe: Type, annotations: Seq[Annotation], mediaType: MediaType): Boolean = true
+  def readFrom(tpe: Type, annotations: Seq[Annotation], mediaType: MediaType, headers: MultivaluedMap[String, String], entityStream: java.io.InputStream): Notebook =
+    new Notebook(new String(entityStream.readAllBytes(), "UTF-8"))
+  def isWriteable(tpe: Type, annotations: Seq[Annotation], mediaType: MediaType): Boolean = true
+  def writeTo(value: Notebook, tpe: Type, annotations: Seq[Annotation], mediaType: MediaType, headers: MultivaluedMap[String, String], entityStream: java.io.OutputStream): Unit =
+    entityStream.write(value.id.getBytes("UTF-8"))
+
+/** Inherited methods of a generic class (C171): what `T` is, the class below says. */
+abstract class Shelves[T]:
+  @GET @Produces("application/json") @Public
+  def all(): Seq[T] = Nil
+  @GET @Path("/page") @Produces("application/json") @Public
+  def page(): Shelved[T] = Shelved(Nil, 0)
+  @POST @Consumes("application/json") @Public
+  def add(value: T): Unit = ()
+
+@Path("/shelves/users")
+class UserShelves extends Shelves[User]
+
+@Path("/shelves/notebooks")
+class NotebookShelves extends Shelves[Notebook]
 
 /** A resource whose constructor takes the request: the invoker cannot make it outside one. */
 @Path("/scoped")

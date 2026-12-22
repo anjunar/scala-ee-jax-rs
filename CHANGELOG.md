@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0 (not released)
+
+* A type the JSON mapper cannot map fails the deployment, not the first call with a 500 (C171): the mapper's feature
+  asks at the deployment for the JSON form of every result and every body the mapper would write or read, with
+  everything its view reaches, generic arguments, maps and polymorphic positions included. The problem names the
+  method, the member and its type, `Cards.read: the mapper cannot write its result (Card): Card.note: no JSON form for
+  StringBuilder: …`, once for each cause, with the other methods that meet it. Nothing is reported where another
+  writer or reader serves the type.
+* The new module `scala-ee-jax-rs-json-mapper-cdi` checks the same in the build: `cdiValidate` leaves out the
+  application's feature, since the mapper is injected into it, and the module lets a feature stand in for it, on a
+  mapper made from the application's customizers and producers without the container. Add it beside
+  `scala-ee-jax-rs-cdi`; it needs no configuration. Where the mapper cannot be made without injected dependencies, one
+  line of `cdiValidate` says why, and the start checks the types.
+* An application whose start used to succeed with such a type does not start any more. With the Property Policy's
+  startup check, `PolicyAccess.check`, the classes below results and bodies without a view are now among those the
+  mapper has bound, so a class outside the policy is reported there at the start too.
+
 ## 1.1.1 (2026-12-20)
 
 * The client's CDI module checks no client trait and no contract when an application starts in a browser; a trait's

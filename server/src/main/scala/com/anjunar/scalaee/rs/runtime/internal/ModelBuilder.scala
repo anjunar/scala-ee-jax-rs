@@ -5,7 +5,7 @@ import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.reflection.*
 import com.anjunar.scalaee.rs.*
-import com.anjunar.scalaee.rs.common.{Annotated, EntityProviders, Nearness, Types => Shared}
+import com.anjunar.scalaee.rs.common.{Annotated, EntityProblem, EntityProviders, Nearness, Types => Shared}
 import com.anjunar.scalaee.rs.container.Suspended
 import com.anjunar.scalaee.rs.core.{Context, Feature, MediaType}
 import com.anjunar.scalaee.rs.ext.{AsyncMessageBodyReader, AsyncParameterBinder, DeclaredParameter, MessageBodyReader, MessageBodyWriter, MethodBinder, ParamConverterProvider, ParameterBinder}
@@ -46,25 +46,40 @@ object ProviderKind:
     sym[Feature] -> ProviderKind.values.toSet
   )
 
-  /** The kinds a provider class is, by its base types. */
-  def of(d: ClassDescriptor[?]): Set[ProviderKind] =
-    val symbols = d.baseTypes.flatMap(_.classSymbol).toSet
-    kinds.collect { case (s, k) if symbols.contains(s) => k }.flatten.toSet
+  private val feature = sym[Feature]
 
-/** What a problem that a missing provider may cause wants (F-C2-2): a provider of one of the kinds; a body reader or
-  * writer only where its type is the entity's or the result's, or one of their base types, or says nothing (7.3), as
-  * deployment chooses one. A converter or a binder answers by the type it is asked about, so any may be the one.
+  /** The kinds a provider class is, by its base types; a feature's only where `features`. */
+  def of(d: ClassDescriptor[?], features: Boolean = true): Set[ProviderKind] =
+    val symbols = d.baseTypes.flatMap(_.classSymbol).toSet
+    kinds.collect { case (s, k) if symbols.contains(s) && (features || s != feature) => k }.flatten.toSet
+
+/** What a problem that missing providers may cause wants (F-C2-2): for each of its uses, a provider of one of the
+  * kinds; a body reader or writer only where its type is the entity's or the result's, or one of their base types, or
+  * says nothing (7.3), as deployment chooses one. A converter or a binder answers by the type it is asked about, so any
+  * may be the one. A feature may register any of them, but where `features` is false it does not count: a type the
+  * JSON mapper cannot map is reported although the application's feature, which registers the mapper's, is left out.
   */
-final class Wanted(val kinds: Set[ProviderKind], entity: Type | Null, lookup: TypeLookup):
-  def mayBe(provider: ClassDescriptor[?]): Boolean =
+final class Wanted(uses: Seq[(Set[ProviderKind], Type | Null)], lookup: TypeLookup, features: Boolean = true):
+  /** Whether the providers together may be all that is wanted: one may read what another writes. */
+  def mayBe(providers: Iterable[ClassDescriptor[?]]): Boolean =
+    uses.forall((kinds, entity) => providers.exists(serves(_, kinds, entity)))
+
+  private def serves(provider: ClassDescriptor[?], kinds: Set[ProviderKind], entity: Type | Null): Boolean =
     def fits(arguments: Option[Seq[Type]]): Boolean =
       entity == null || arguments.flatMap(_.headOption).forall(t => Nearness.distance(entity.nn, t, lookup) != Nearness.No)
-    ProviderKind.of(provider).exists { k =>
+    ProviderKind.of(provider, features).exists { k =>
       kinds.contains(k) && (k match
         case ProviderKind.Reader => fits(provider.typeArgumentsOf[MessageBodyReader[Any]].orElse(provider.typeArgumentsOf[AsyncMessageBodyReader[Any]]))
         case ProviderKind.Writer => fits(provider.typeArgumentsOf[MessageBodyWriter[Any]])
         case _                   => true)
     }
+
+object Wanted:
+  /** What a problem of the types that are read and written wants (12.4, since 1.2): an entity's reader or binder, a
+    * result's writer, for every use the problem stands for.
+    */
+  def of(problem: EntityProblem, lookup: TypeLookup): Wanted =
+    new Wanted(problem.uses.map(u => (if u.reads then Set(ProviderKind.Reader, ProviderKind.Binder) else Set(ProviderKind.Writer), u.tpe)), lookup, features = false)
 
 /** A parameter binder as deployment holds it (10.7): the instance, in either form, and its name for the report. */
 final class BinderMember(val instance: AnyRef, val name: String):
@@ -96,7 +111,7 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
   private def lacking(kinds: Set[ProviderKind], entity: Type | Null, message: String, resource: ClassDescriptor[?], method: Method[?] | Null): Unit =
     val p = new DeploymentProblem(message, Option(resource), Option(method))
     problems += p
-    wanting.put(p, new Wanted(kinds, entity, registry))
+    wanting.put(p, new Wanted(Seq(kinds -> entity), registry))
 
   /** Whether the class is a root resource class: a concrete class that declares `@Path`, or inherits it from a base
     * class or, since 1.1, from a trait it implements (this project's additions to Spec 3.6, which inherits no annotation

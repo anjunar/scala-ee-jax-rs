@@ -17,6 +17,7 @@ private-package com.anjunar.scalaee.rs.runtime.internal
 private-package com.anjunar.scalaee.rs.runtime.memory
 private-package com.anjunar.scalaee.rs.json
 private-package com.anjunar.scalaee.rs.json.mapper
+private-package com.anjunar.scalaee.rs.json.mapper.cdi
 private-package com.anjunar.scalaee.rs.servlet
 private-package com.anjunar.scalaee.rs.testkit
 exclude com\.anjunar\.scalaee\.rs\.client\.internal\..*

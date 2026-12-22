@@ -14,6 +14,7 @@
 //   json         scala-ee-jax-rs-json         the JSON tree of scala-ee-json as an entity.
 //   json-mapper  scala-ee-jax-rs-json-mapper  the glue to the mapper: objects as JSON with views, prepared changes,
 //                                             entities by id, problem documents, mergeInto (11.6, 12.4).
+//   json-mapper-cdi  scala-ee-jax-rs-json-mapper-cdi  the JSON types of the resource methods in cdiValidate (12.3).
 //   validation   scala-ee-jax-rs-validation   @Valid on the entity or a bean parameter, violations as a problem
 //                                             document (12.5).
 //   client-cdi   scala-ee-jax-rs-client-cdi   the client with CDI: a Client bean, the @RestClient traits as beans, the
@@ -29,7 +30,7 @@
 // RS7 (18.2): `apiCheck` runs MiMa and TASTy-MiMa on the published modules (project/ApiCheck.scala,
 // api-check/exclusions.txt); `pilotCheck` runs the pilot, the application's blog REST module (pilot/README.md).
 //
-// Release (docs/release.md): the version is in version.sbt; `publishAllLocal` publishes the 22 published rows to the
+// Release (docs/release.md): the version is in version.sbt; `publishAllLocal` publishes the 26 published rows to the
 // local Ivy repository, `publishAllSigned` stages them signed for Maven Central, which only the owner runs.
 //
 // The siblings come from Maven Central (4.4).
@@ -345,6 +346,22 @@ lazy val clientCdi = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
+// 1.2 (12.3, 12.4, C171): the check of the JSON types for `cdiValidate`. The application's feature with the mapper has
+// injected dependencies, so a validation leaves it out; this module's extension builds the mapper from the beans that
+// need nothing injected and lets a feature on it stand in. No 1.1 to compare its API with.
+lazy val jsonMapperCdi = projectMatrix
+  .in(file("json-mapper-cdi"))
+  .withId("jsonMapperCdi")
+  .dependsOn(cdi, jsonMapper)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name                 := "scala-ee-jax-rs-json-mapper-cdi",
+    reflectionScope      := ReflectionScope.Annotated,
+    libraryDependencies += "com.anjunar" %% "scala-ee-json-mapper-cdi" % jsonV
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
 // RS4's CDI conformance (cdiCheck): an application of CDI's through Servlet's test kit and its CDI integration, on HotSpot,
 // a native image without metadata and Node.js (JavaScript, WebAssembly), compared with cdi-tests/golden/. Not published.
 lazy val cdiTests = projectMatrix
@@ -390,6 +407,24 @@ lazy val cdiBroken = project
     notPublished,
     reflectionScope := ReflectionScope.All,
     cdiApplication  := true
+  )
+
+// Wrong on purpose like cdi-broken (C171): results and bodies the JSON mapper cannot map, in an application whose JSON
+// feature has the mapper injected. cdiValidateCheck runs its cdiValidate, which must fail with them, and its program,
+// which validates the ways a mapper is made, compared with cdi-broken-json/golden/.
+lazy val cdiBrokenJson = project
+  .in(file("cdi-broken-json"))
+  .dependsOn(jsonMapperCdi.jvm(scalaV))
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    name                := "scala-ee-jax-rs-cdi-broken-json",
+    scalaVersion        := scalaV,
+    notPublished,
+    reflectionScope     := ReflectionScope.All,
+    cdiApplication      := true,
+    // The program runs the validation bootstrap itself.
+    libraryDependencies += "com.anjunar" %% "scala-ee-cdi-runtime" % cdiV,
+    Compile / mainClass := Some("com.anjunar.scalaee.rs.tests.cdi.json.Main")
   )
 
 lazy val cdiCheck         = taskKey[Unit]("RS4: the CDI module's conformance program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with cdi-tests/golden/.")
@@ -598,14 +633,14 @@ lazy val serverCheck = taskKey[Unit]("The server's conformance program on HotSpo
 
 lazy val clientCheck = taskKey[Unit]("The client against client-tests/server.mjs on HotSpot, as a native image, on Node.js (JavaScript, WebAssembly) and in a headless browser, compared with client-tests/golden/.")
 
-lazy val product = Seq(api, common, client, server, json, jsonMapper, validation, servlet, cdi, clientCdi, testkit, time)
+lazy val product = Seq(api, common, client, server, json, jsonMapper, validation, servlet, cdi, jsonMapperCdi, clientCdi, testkit, time)
 
-// RS7 (18.2): the published rows, the product's eleven modules on both platforms, for publishAllLocal and
+// RS7 (18.2): the published rows, the product's thirteen modules on both platforms, for publishAllLocal and
 // publishAllSigned (docs/release.md).
 lazy val publishedProjects = Seq(
   "api", "apiJS", "common", "commonJS", "client", "clientJS", "server", "serverJS", "json", "jsonJS",
   "jsonMapper", "jsonMapperJS", "validation", "validationJS", "servlet", "servletJS", "cdi", "cdiJS",
-  "clientCdi", "clientCdiJS", "testkit", "testkitJS", "time", "timeJS"
+  "jsonMapperCdi", "jsonMapperCdiJS", "clientCdi", "clientCdiJS", "testkit", "testkitJS", "time", "timeJS"
 )
 
 // RS7 (18.2): the program that runs MiMa and TASTy-MiMa for `apiCheck` (project/ApiCheck.scala), in its own JVM, copied
@@ -677,7 +712,10 @@ lazy val root = project
           files((testkit.jvm(scalaV) / Compile / dependencyClasspath).value), (testkit.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
         // Since 1.1: no release to compare with.
         ("time", (time.jvm(scalaV) / Compile / compile).value, (time.jvm(scalaV) / Compile / classDirectory).value,
-          files((time.jvm(scalaV) / Compile / dependencyClasspath).value), Seq.empty[File])
+          files((time.jvm(scalaV) / Compile / dependencyClasspath).value), Seq.empty[File]),
+        // Since 1.2, the same.
+        ("json-mapper-cdi", (jsonMapperCdi.jvm(scalaV) / Compile / compile).value, (jsonMapperCdi.jvm(scalaV) / Compile / classDirectory).value,
+          files((jsonMapperCdi.jvm(scalaV) / Compile / dependencyClasspath).value), Seq.empty[File])
       )
       val same     = modules.map { case (n, _, dir, cp, _) => ApiCheck.compare(tool, s"$n-itself", dir, dir, cp, notApi, out, log) }
       // A released JAR without what Reflection's plug-in generates (ApiCheck.withoutGenerated, Servlet's F-S7-2).
@@ -798,6 +836,39 @@ lazy val root = project
           if (wrong.nonEmpty) sys.error("cdiValidateCheck: cdiValidate reported what a left-out provider serves: " + wrong.mkString(", ") + "; see " + out)
           log.info(s"[cdi] cdiValidate of cdi-broken fails as expected, with the resource method's problem, the contract's and the one no left-out provider serves ($out)")
       }
+      // C171: the types the JSON mapper cannot map, with the mapper's feature left out and one standing in for it.
+      val json = (cdiBrokenJson / cdiValidate).result.value
+      val conv = fileConverter.value
+      val base = (ThisBuild / baseDirectory).value
+      val cp   = (cdiBrokenJson / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      json match {
+        case Result.Value(problems) => sys.error("cdiValidateCheck: cdiValidate of cdi-broken-json passed: " + problems.mkString("; "))
+        case Result.Inc(inc) =>
+          val text     = Incomplete.allExceptions(inc).map(_.getMessage).mkString("\n")
+          val expected = Seq(
+            "DraftController.wrongView: the view DraftId does not resolve: Draft.text",
+            "DraftController.wrongList: the mapper cannot write its result (Page[Draft]): Draft.text: no JSON form for StringBuilder",
+            "the same in DraftController.wrongRead, DraftController.wrongBody, WrongCrud."
+          )
+          val unexpected = Seq("Card", "Letter", "Ink", "EntityLoader", "no body writer")
+          val file       = base / "target" / "conformance" / "cdi-validate" / "json-types.txt"
+          IO.write(file, text + "\n")
+          val missing = expected.filterNot(text.contains)
+          if (missing.nonEmpty) sys.error("cdiValidateCheck: cdiValidate of cdi-broken-json failed, but without " + missing.mkString(", ") + "; see " + file)
+          val wrong = unexpected.filter(text.contains)
+          if (wrong.nonEmpty) sys.error("cdiValidateCheck: cdiValidate of cdi-broken-json reported what is right: " + wrong.mkString(", ") + "; see " + file)
+          log.info(s"[cdi] cdiValidate of cdi-broken-json fails as expected, with the types the JSON mapper cannot map ($file)")
+      }
+      Conformance.run(
+        cp,
+        "com.anjunar.scalaee.rs.tests.cdi.json.Main",
+        Seq.empty,
+        false,
+        base / "cdi-broken-json" / "golden",
+        base / "target" / "conformance" / "cdi-json",
+        log,
+        title = "Scala EE JAX-RS, the JSON types in a validation bootstrap (12.3, 12.4, C171): the ways an application gives the mapper its settings, compared with cdi-broken-json/golden/"
+      )
     },
     testkitCheck := Def.uncached {
       val conv    = fileConverter.value

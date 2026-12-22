@@ -97,6 +97,7 @@ object Main:
     timing = ProgramArguments.of(args).contains("--timing")
     Seq(
       "rs5-deployment" -> (() => deployment()),
+      "json-types"     -> (() => jsonTypes()),
       "rs5-read"       -> (() => read()),
       "rs5-create"     -> (() => create()),
       "rs5-update"     -> (() => update()),
@@ -156,6 +157,22 @@ object Main:
     println("BrokenResource, deployed alone:")
     val broken = application(descriptor[BrokenResource]).deploy()
     broken.problems.foreach(p => println(s"  problem: $p"))
+
+  /** Every type the mapper would read or write has a JSON form (C171): one problem for each cause, at the first method,
+    * the others named; nothing where another provider reads or writes the type; a generic class's methods with the
+    * type its subclass gives.
+    */
+  private def jsonTypes(): Unit =
+    def problems(name: String, builder: com.anjunar.scalaee.rs.runtime.RestApplicationBuilder): Unit =
+      val found = builder.deploy().problems
+      println(s"$name: ${if found.isEmpty then "no problem" else ""}")
+      found.foreach(p => println(s"  problem: $p"))
+    problems("UnmappedResource", application(descriptor[UnmappedResource]))
+    problems("OtherWriterResource", application(descriptor[OtherWriterResource]).register(new NotebookText))
+    problems("OtherWriterResource without its writer", application(descriptor[OtherWriterResource]))
+    problems("BothWritersResource", application(descriptor[BothWritersResource]).register(new NotebookText))
+    problems("UserShelves", application(descriptor[UserShelves]))
+    problems("NotebookShelves", application(descriptor[NotebookShelves]))
 
   /** Entities by their ids through the loader; the method's view, a collection's, a later result's; a policy. */
   private def read(): Unit =
