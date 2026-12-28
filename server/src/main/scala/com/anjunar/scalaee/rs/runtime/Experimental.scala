@@ -45,14 +45,28 @@ final class ResourceInvoker private[runtime] (plan: MethodPlan, factory: Instanc
   * arguments in order; and values for path variables that no argument gives, such as the `id` of a prepared change on
   * a path parameter, which a link names by its target: `.variable("id", post)`.
   */
-final class LinkCall private[runtime] (val resource: TypeToken[?], val methodName: String, val arguments: Vector[Any], val variables: Map[String, Any]):
-  def variable(name: String, value: Any): LinkCall = new LinkCall(resource, methodName, arguments, variables.updated(name, value))
+final class LinkCall private[runtime] (
+    val resource: TypeToken[?],
+    val methodName: String,
+    val arguments: Vector[Any],
+    val variables: Map[String, Any],
+    private[runtime] val parameterTypes: Option[Vector[Type]] = None
+):
+  private[runtime] def this(resource: TypeToken[?], methodName: String, arguments: Vector[Any], variables: Map[String, Any]) =
+    this(resource, methodName, arguments, variables, None)
+
+  def variable(name: String, value: Any): LinkCall =
+    new LinkCall(resource, methodName, arguments, variables.updated(name, value), parameterTypes)
 
   override def toString: String = s"${resource.tpe.show}.$methodName(${arguments.size} arguments)"
 
 object LinkCall:
   /** What the macro of [[Links.to]] makes. */
-  def apply(resource: TypeToken[?], methodName: String, arguments: Vector[Any]): LinkCall = new LinkCall(resource, methodName, arguments, Map.empty)
+  def apply(resource: TypeToken[?], methodName: String, arguments: Vector[Any]): LinkCall =
+    new LinkCall(resource, methodName, arguments, Map.empty, None)
+
+  def apply(resource: TypeToken[?], methodName: String, arguments: Vector[Any], parameterTypes: Option[Vector[Type]]): LinkCall =
+    new LinkCall(resource, methodName, arguments, Map.empty, parameterTypes)
 
 /** A link to a resource method (10.7): its HTTP method and its address below the application's
   * origin, `/service/blog/posts/post/1`. Whether a link is offered at all, by what the caller may do, stays the
@@ -76,9 +90,17 @@ object Links:
 private[runtime] final class LinkResolver(model: ResourceModel, converters: Seq[ParamConverterProvider], registry: ClassRegistry):
   def resolve(call: LinkCall): Link =
     val tpe = call.resource.tpe
-    val rc = tpe.classSymbol.flatMap(registry.bySymbol).flatMap(model.find)
-      .getOrElse(throw new IllegalArgumentException(s"${tpe.show} is not a resource class of this application"))
-    val candidates = rc.methods.filter(m => m.method.name == call.methodName && m.parameters.size == call.arguments.size)
+    val rc = tpe.classSymbol.flatMap(registry.bySymbol).flatMap { d =>
+      model.find(d).orElse(
+        if d.kind == com.anjunar.scalaee.reflection.ClassKind.Trait then model.resources.find(_.descriptor.isSubclassOf(d))
+        else None
+      )
+    }.getOrElse(throw new IllegalArgumentException(s"${tpe.show} is not a resource class of this application"))
+    val candidates = call.parameterTypes match
+      case Some(signature) =>
+        rc.methods.filter(m => m.method.name == call.methodName && m.method.parameters.map(_.tpe).toVector == signature)
+      case None =>
+        rc.methods.filter(m => m.method.name == call.methodName && m.parameters.size == call.arguments.size)
     val m = candidates match
       case Seq(one) => one
       case Seq()    => throw new IllegalArgumentException(s"${rc.descriptor.name} has no resource method ${call.methodName} with ${call.arguments.size} parameters")

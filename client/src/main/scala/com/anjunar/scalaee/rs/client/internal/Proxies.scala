@@ -182,15 +182,17 @@ object Proxies:
     */
   def plans(descriptor: ClassDescriptor[?], client: Client, deferred: Boolean = false): Either[Vector[String], Map[String, MethodPlan]] =
     val problems      = mutable.ArrayBuffer.empty[String]
-    val classPath     = descriptor.annotation[Path].fold("")(_.value)
-    val classProduces = descriptor.annotation[Produces].fold(Seq.empty[String])(_.value)
-    val classConsumes = descriptor.annotation[Consumes].fold(Seq.empty[String])(_.value)
+    val contracts = com.anjunar.scalaee.rs.model.ContractSource.discovered()
+    val annotations = Annotated.classAnnotations(descriptor, contracts)
+    val classPath = Annotated.instances(annotations) { case p: Path => p.value }.headOption.getOrElse("")
+    val classProduces = Annotated.instances(annotations) { case p: Produces => p.value }.headOption.getOrElse(Seq.empty)
+    val classConsumes = Annotated.instances(annotations) { case c: Consumes => c.value }.headOption.getOrElse(Seq.empty)
     // One string may list several types separated by commas, as on the server (3.5).
     def listed(values: Seq[String]): Seq[String] =
       values.flatMap(v => MediaType.splitOutsideQuotes(v, ',').map(_.trim)).filter(_.nonEmpty).distinct
     val plans = descriptor.methods.filter(_.modifiers.isAbstract).sortBy(m => (m.name, m.parameters.size)).flatMap { m =>
       val where = s"${descriptor.name}.${m.name}"
-      val read  = Annotated.read(m)
+      val read  = Annotated.read(descriptor, m, contracts)
       Annotated.httpMethod(read.method) match
         case Seq() =>
           problems += s"$where: an abstract method without an HTTP method"

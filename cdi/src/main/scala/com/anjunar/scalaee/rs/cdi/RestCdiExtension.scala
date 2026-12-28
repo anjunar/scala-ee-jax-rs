@@ -16,7 +16,7 @@ import com.anjunar.scalaee.rs.common.Annotated
 import com.anjunar.scalaee.rs.container.ResourceInfo
 import com.anjunar.scalaee.rs.core.{Configuration, HttpHeaders, Request, SecurityContext, UriInfo}
 import com.anjunar.scalaee.rs.ext.Provider
-import com.anjunar.scalaee.rs.model.{DeploymentProblem, ResourceMethod}
+import com.anjunar.scalaee.rs.model.{ContractSource, DeploymentProblem, ResourceMethod}
 import com.anjunar.scalaee.rs.runtime.{Deployment, RestApplication}
 import com.anjunar.scalaee.rs.runtime.spi.{Caller, InstanceFactory, Lease, RequestContextTypes}
 import com.anjunar.scalaee.rs.servlet.{RestServlet, RestServletOptions}
@@ -85,10 +85,10 @@ final class RestCdiExtension extends Extension:
   def managedBean(@Observes event: ProcessManagedBean[?]): Unit =
     val t = event.annotatedBeanClass
     val d = t.descriptor
-    if t.annotations.exists(isPath) || d.annotations.exists(isPath) then
+    if t.annotations.exists(isPath) || d.annotations.exists(isPath) || ContractSource.forClass(d).nonEmpty then
       for m <- t.methods do
         m.member match
-          case method: Method[?] if names(m.annotations) || names(Annotated.read(method).method) =>
+          case method: Method[?] if names(m.annotations) || names(Annotated.read(d, method).method) =>
             invokers.put(RestCdiExtension.key(d, method), event.createInvoker(m).build().asInstanceOf[Invoker[Any, Any]])
           case _ => ()
 
@@ -146,6 +146,14 @@ final class RestCdiExtension extends Extension:
     val (left, kept) = deployment.problems.partition(p => validating && instances.leftOut(p, deployment))
     skipped = left.map(_.message)
     kept.foreach(p => event.addDeploymentProblem(new DeploymentException(Seq(RestCdiExtension.describe(p)))))
+    deployment.application.foreach { application =>
+      application.model.resources.filter(r => ContractSource.forClass(r.descriptor).nonEmpty).foreach { resource =>
+        try
+          if instances.beanOf(resource.descriptor).isEmpty then
+            event.addDeploymentProblem(new IllegalArgumentException(s"${resource.descriptor.name}: no CDI bean provides the REST contract"))
+        catch case e: Exception => event.addDeploymentProblem(e)
+      }
+    }
     deployed = deployment
 
   /** The deployment of this container. */
@@ -202,7 +210,14 @@ final class RestInstances(manager: BeanManager, extension: RestCdiExtension, val
   @volatile private var current: CurrentRestRequest | Null = null
 
   def beanOf(d: ClassDescriptor[?]): Option[Bean[Any]] =
-    beans.computeIfAbsent(d.id.value, _ => manager.getBeans(Type.Class(d.id)).find(_.beanClass.id == d.id).map(_.asInstanceOf[Bean[Any]]))
+    beans.computeIfAbsent(d.id.value, _ => {
+      val candidates = manager.getBeans(Type.Class(d.id))
+      val bean = candidates.find(_.beanClass.id == d.id).orElse {
+        if ContractSource.forClass(d).exists(_.descriptor.id == d.id) then manager.resolve(candidates.asInstanceOf[Set[Bean[? <: Any]]])
+        else None
+      }
+      bean.map(_.asInstanceOf[Bean[Any]])
+    })
 
   /** Whether the problem belongs to a provider that CDI would have made and a validation bootstrap could not. */
   def injectedProvider(p: DeploymentProblem): Boolean = p.resource.exists(d => omitted.containsKey(d.id.value))

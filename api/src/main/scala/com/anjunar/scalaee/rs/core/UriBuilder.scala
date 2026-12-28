@@ -131,18 +131,22 @@ final class UriBuilderException(message: String, cause: Throwable | Null = null)
 
   /** Appends the `@Path` of a resource class. */
   def path(resource: ClassDescriptor[?]): UriBuilder =
-    path(resource.annotation[Path].getOrElse(throw new IllegalArgumentException(s"${resource.name} carries no @Path")).value)
+    val declared = resource.annotation[Path].map(_.value)
+    val definition = com.anjunar.scalaee.rs.model.ContractSource.forClass(resource).headOption.map(_.basePath)
+    path(declared.orElse(definition).getOrElse(throw new IllegalArgumentException(s"${resource.name} carries no @Path or contract definition")))
 
   /** Appends the `@Path` of the class's one method of this name that has one. */
   def path(resource: ClassDescriptor[?], method: String): UriBuilder =
-    resource.methods.filter(m => m.name == method && m.annotation[Path].isDefined) match
+    val definitions = com.anjunar.scalaee.rs.model.ContractSource.forClass(resource)
+    resource.methods.filter(m => m.name == method && (m.annotation[Path].isDefined || com.anjunar.scalaee.rs.model.ContractSource.forMethod(m, definitions).nonEmpty)) match
       case Seq(m) => path(m)
       case Seq()  => throw new IllegalArgumentException(s"${resource.name} has no method '$method' with @Path")
       case _      => throw new IllegalArgumentException(s"${resource.name} has more than one method '$method' with @Path")
 
   /** Appends a method's `@Path`. */
   def path(method: Method[?]): UriBuilder =
-    path(method.annotation[Path].getOrElse(throw new IllegalArgumentException(s"${method.name} carries no @Path")).value)
+    val definition = com.anjunar.scalaee.rs.model.ContractSource.forMethod(method, com.anjunar.scalaee.rs.model.ContractSource.forClass(method.declaringClass)).headOption.map(_._2.path)
+    path(method.annotation[Path].map(_.value).orElse(definition).getOrElse(throw new IllegalArgumentException(s"${method.name} carries no @Path or route definition")))
 
   /** Appends path segments, each encoded whole: a `/` in one is `%2F`. */
   def segment(segments: String*): UriBuilder =

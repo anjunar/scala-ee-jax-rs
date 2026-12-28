@@ -99,6 +99,8 @@ final class Offer(val httpMethod: String, val parameter: DeclaredParameter, val 
 final class ModelBuilder(registry: ClassRegistry, converters: Converters, entities: EntityProviders, runtimeMakesResources: Boolean, binders: Seq[BinderMember] = Nil):
   import Types.*
 
+  private lazy val contracts = ContractSource.discovered(registry)
+
   private val problems    = mutable.ArrayBuffer.empty[DeploymentProblem]
   private val conversions = new java.util.IdentityHashMap[ResourceParameter, Conversion]()
   private val bound       = new java.util.IdentityHashMap[ResourceParameter, AnyRef]()
@@ -119,7 +121,10 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
     * implements it and for a client that calls it. RESTEasy takes `@Path` from an interface too.
     */
   def isRoot(d: ClassDescriptor[?]): Boolean =
-    d.kind == ClassKind.Class && !d.modifiers.isAbstract && d.annotations.exists(isPath)
+    val definitions = ContractSource.forClass(d, contracts)
+    val concrete = d.kind == ClassKind.Class && !d.modifiers.isAbstract
+    val suppliedContract = !runtimeMakesResources && definitions.exists(_.descriptor.id == d.id)
+    (concrete || suppliedContract) && (d.annotations.exists(isPath) || definitions.nonEmpty)
 
   private def isPath(a: Annotation): Boolean = a.instance.exists(_.isInstanceOf[Path])
 
@@ -127,7 +132,7 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
     * problem, since a resource class has one path. The same path written twice is one.
     */
   private def onePath(d: ClassDescriptor[?]): Unit =
-    val paths = d.annotations.flatMap(a => a.instance.collect { case p: Path => a -> p.value })
+    val paths = Annotated.classAnnotations(d, contracts).flatMap(a => a.instance.collect { case p: Path => a -> p.value })
     if paths.map((_, v) => v.stripPrefix("/").stripSuffix("/")).distinct.size > 1 then
       def where(a: Annotation): String =
         if a.isInherited then a.source.simpleName else "the class"
@@ -167,9 +172,10 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
 
   private def resourceClass(d: ClassDescriptor[?]): ResourceClass =
     onePath(d)
-    val classPath = template(d.annotation[Path].fold("")(_.value), d, null)
-    val produces  = mediaTypes(d.annotation[Produces].fold(Seq.empty[String])(_.value), "@Produces", d, null)
-    val consumes  = mediaTypes(d.annotation[Consumes].fold(Seq.empty[String])(_.value), "@Consumes", d, null)
+    val annotations = Annotated.classAnnotations(d, contracts)
+    val classPath = template(instances(annotations) { case p: Path => p.value }.headOption.getOrElse(""), d, null)
+    val produces  = mediaTypes(instances(annotations) { case p: Produces => p.value }.headOption.getOrElse(Seq.empty), "@Produces", d, null)
+    val consumes  = mediaTypes(instances(annotations) { case c: Consumes => c.value }.headOption.getOrElse(Seq.empty), "@Consumes", d, null)
     val classEncoded = d.isAnnotated[Encoded]
     // 10.4: no injection into fields or setters; @Context only on parameters (Q-RS7).
     for p <- d.properties if p.constructorParameter.isEmpty do
@@ -196,7 +202,13 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
             }
     for p <- ctorParameters do
       pathNames(p).foreach(n => if !classPath.variableNames.contains(n) then problem(s"${d.name}: the constructor's path parameter '$n' names no variable of the class's template '${classPath.text}'", d))
-    new ResourceClass(d, classPath, consumes, produces, d.annotations, ctorParameters, rc => d.methods.flatMap(m => resourceMethod(rc, m, classEncoded)))
+    new ResourceClass(d, classPath, consumes, produces, annotations, ctorParameters, rc => d.methods.flatMap { m =>
+      try resourceMethod(rc, m, classEncoded)
+      catch
+        case e: IllegalArgumentException =>
+          problem(s"${d.name}.${m.name}: ${e.getMessage}", d, m)
+          None
+    })
 
   private def isBinding(a: Any): Boolean = a match
     case _: PathParam | _: QueryParam | _: HeaderParam | _: CookieParam | _: MatrixParam | _: FormParam | _: BeanParam | _: Context | _: Suspended => true
@@ -204,7 +216,7 @@ final class ModelBuilder(registry: ClassRegistry, converters: Converters, entiti
 
   private def resourceMethod(rc: ResourceClass, m: Method[?], classEncoded: Boolean): Option[ResourceMethod] =
     val d    = rc.descriptor
-    val read = Annotated.read(m)
+    val read = Annotated.read(d, m, contracts)
     val own  = read.method
     val verbs = Annotated.httpMethod(own).distinct
     val subPathText = instances(own) { case p: Path => p.value }.headOption

@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.2.0 (not released)
+## 2.0.0 (2026-12-28)
+
+- Discover programmatic REST contracts in the resource model, client and CDI integration, with typed overloaded method and URI resolution.
 
 * Streams of events (C173 to C177; the guide, section 5). A resource method that returns an `EventStream[T]` answers with
   server-sent events, and the same method of the contract gives a client the stream, on the JVM, on Node.js and in a

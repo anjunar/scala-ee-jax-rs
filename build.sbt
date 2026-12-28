@@ -41,10 +41,10 @@ import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
 
 lazy val scalaV      = "3.9.0"
 // Scala EE Reflection: the same version as the plug-in in project/plugins.sbt.
-lazy val reflectionV = "1.1.0"
+lazy val reflectionV = "2.0.0"
 // scala-ee-json and the mapper: 1.1 at least, for the mapper's reader of its problems (XR-RS3, `Problems.fromJson`).
-lazy val jsonV       = "1.1.0"
-lazy val annotationV = "1.1.0"
+lazy val jsonV       = "2.0.0"
+lazy val annotationV = "2.0.0"
 
 ThisBuild / organization         := "com.anjunar"
 ThisBuild / organizationName     := "Anjunar"
@@ -173,7 +173,7 @@ lazy val time = projectMatrix
   .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(libraryDependencies += scalaJavaTime))
 
 // RS5 (12.5): object validation of a request object at stage 6, violations as a problem document.
-lazy val validationV = "1.1.0"
+lazy val validationV = "2.0.0"
 
 lazy val validation = projectMatrix
   .in(file("validation"))
@@ -190,7 +190,7 @@ lazy val validation = projectMatrix
 
 // RS4: the adapter to Servlet's floor (9.5, 12.2): RestServlet, its registration, SeBootstrap. Scala EE Servlet brings
 // the servlet API and the HTTP core.
-lazy val servletV = "1.1.0"
+lazy val servletV = "2.0.0"
 
 lazy val servlet = projectMatrix
   .in(file("servlet"))
@@ -309,7 +309,7 @@ lazy val servletTestsWasm = project
 
 // RS4 (12.3): the CDI module, on CDI's API. The client
 // proxies of the request-scoped context beans are generated here, so that an application registers no shapes of its own.
-lazy val cdiV = "1.1.0"
+lazy val cdiV = "2.0.0"
 
 lazy val cdi = projectMatrix
   .in(file("cdi"))

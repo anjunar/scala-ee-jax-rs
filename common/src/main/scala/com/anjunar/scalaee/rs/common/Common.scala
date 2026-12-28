@@ -222,6 +222,116 @@ object Uris:
 
 /** What the model of both sides reads from Reflection (12.1). */
 object Annotated:
+  import com.anjunar.scalaee.rs.model.{ContractSource, ParameterSource, PathTemplate, RouteDefinition}
+  import scala.annotation.StaticAnnotation
+
+  /** Programmatic definitions are normalized at the same boundary that reads declared REST annotations. The
+    * resulting model keeps the familiar typed metadata used by binders, providers and filters.
+    */
+  private def declaration[A <: StaticAnnotation: TypeToken](annotation: A, sourceId: SymbolId, location: AnnotationSite,
+      arguments: (String, AnnotationValue)*): Annotation =
+    val descriptor = Reflection.of[A]
+    new Annotation:
+      def annotationType: SymbolId = descriptor.id
+      def data: AnnotationData = AnnotationData(annotationType, arguments.map(_._1), arguments.map(_._2))
+      def site: AnnotationSite = location
+      def targets: Seq[SymbolId] = Nil
+      def values: Map[String, AnnotationValue] = arguments.toMap
+      def isExplicit(name: String): Boolean = values.contains(name)
+      def metaAnnotations: Seq[Annotation] = descriptor.annotations
+      def instance: Option[Any] = Some(annotation)
+      def source: SymbolId = sourceId
+      def isInherited: Boolean = false
+
+  private def media[A <: StaticAnnotation: TypeToken](annotation: A, mediaTypes: Seq[String], source: SymbolId, site: AnnotationSite): Annotation =
+    declaration(annotation, source, site, "value" -> AnnotationValue.Arr(mediaTypes.map(AnnotationValue.Str(_))))
+
+  def classAnnotations(d: ClassDescriptor[?], definitions: Seq[ContractSource]): Seq[Annotation] =
+    val sources = ContractSource.forClass(d, definitions)
+    val original = d.annotations
+    val paths = sources.map(s => declaration(new Path(s.basePath), s.descriptor.id, AnnotationSite.Class, "value" -> AnnotationValue.Str(s.basePath)))
+    val defaults = sources.headOption.toVector.flatMap { source =>
+      val consumes = if original.exists(_.instance.exists(_.isInstanceOf[Consumes])) then Nil
+        else Seq(media(new Consumes(source.consumes*), source.consumes, source.descriptor.id, AnnotationSite.Class))
+      val produces = if original.exists(_.instance.exists(_.isInstanceOf[Produces])) then Nil
+        else Seq(media(new Produces(source.produces*), source.produces, source.descriptor.id, AnnotationSite.Class))
+      consumes ++ produces
+    }
+    original ++ paths ++ defaults
+
+  def classAnnotations(d: ClassDescriptor[?]): Seq[Annotation] = classAnnotations(d, ContractSource.discovered())
+
+  private val scalarSymbols = Set(Types.StringSym, Types.IntSym, Types.LongSym, Types.ShortSym, Types.ByteSym, Types.DoubleSym,
+    Types.FloatSym, Types.BooleanSym, Types.CharSym, Types.BigIntSym, Types.BigDecimalSym, Types.UuidSym)
+  private val queryContainers = Set(Types.OptionSym, Types.SeqSym, SymbolId("scala/collection/immutable/List#"),
+    SymbolId("scala/collection/immutable/Vector#"), SymbolId("scala/collection/immutable/Set#"),
+    SymbolId("java/util/Optional#"), SymbolId("java/util/List#"), SymbolId("java/util/Set#"), SymbolId("java/util/Collection#"))
+
+  private def scalar(tpe: Type): Boolean = tpe.classSymbol.exists { symbol =>
+    scalarSymbols(symbol) || Reflection.registry.bySymbol(symbol).exists(_.isInstanceOf[EnumDescriptor[?]]) ||
+      symbol.value.startsWith("java/time/") ||
+      (queryContainers(symbol) && tpe.typeArguments.size == 1 && scalar(tpe.typeArguments.head))
+  }
+
+  private def httpAnnotation(verb: String, source: SymbolId): Annotation = verb match
+    case "GET" => declaration(new GET, source, AnnotationSite.Method)
+    case "POST" => declaration(new POST, source, AnnotationSite.Method)
+    case "PUT" => declaration(new PUT, source, AnnotationSite.Method)
+    case "DELETE" => declaration(new DELETE, source, AnnotationSite.Method)
+    case "PATCH" => declaration(new PATCH, source, AnnotationSite.Method)
+    case "HEAD" => declaration(new HEAD, source, AnnotationSite.Method)
+    case "OPTIONS" => declaration(new OPTIONS, source, AnnotationSite.Method)
+    case other => throw IllegalArgumentException(s"unsupported HTTP method $other")
+
+  private def parameterAnnotation(binding: ParameterSource, source: SymbolId): Seq[Annotation] =
+    def named[A <: StaticAnnotation: TypeToken](annotation: A, name: String): Seq[Annotation] =
+      Seq(declaration(annotation, source, AnnotationSite.Parameter, "value" -> AnnotationValue.Str(name)))
+    binding match
+      case ParameterSource.Path(name) => named(new PathParam(name), name)
+      case ParameterSource.Query(name) => named(new QueryParam(name), name)
+      case ParameterSource.Header(name) => named(new HeaderParam(name), name)
+      case ParameterSource.Cookie(name) => named(new CookieParam(name), name)
+      case ParameterSource.Matrix(name) => named(new MatrixParam(name), name)
+      case ParameterSource.Form(name) => named(new FormParam(name), name)
+      case ParameterSource.Context => Seq(declaration(new core.Context, source, AnnotationSite.Parameter))
+      case ParameterSource.Entity => Nil
+      case other => throw IllegalArgumentException(s"unsupported programmatic parameter binding ${other.describe}")
+
+  private def routeRead(method: Method[?], source: ContractSource, route: RouteDefinition, original: Read): Read =
+    val location = s"${route.position}: ${source.descriptor.name}.${route.method}"
+    val template = PathTemplate.join(PathTemplate.parse(source.basePath), PathTemplate.parse(route.path))
+    require(route.parameterNames.size == method.parameters.size, s"$location: parameter signature differs")
+    require(template.variableNames.forall(route.parameterNames.contains), s"$location: a path variable names no parameter")
+    require(route.bindings.keys.forall(route.parameterNames.contains), s"$location: binding names no parameter")
+    val sourceId = source.descriptor.methods.find(route.matches).map(_.id).getOrElse(method.id)
+    val methodAnnotations = original.method.filterNot(_.instance.exists {
+      case _: Path | _: Consumes | _: Produces => true
+      case _ => false
+    }) ++ Seq(httpAnnotation(route.httpMethod, sourceId), declaration(new Path(route.path), sourceId, AnnotationSite.Method,
+      "value" -> AnnotationValue.Str(route.path))) ++ route.consumes.toVector.map(v => media(new Consumes(v*), v, sourceId, AnnotationSite.Method)) ++
+      route.produces.toVector.map(v => media(new Produces(v*), v, sourceId, AnnotationSite.Method))
+    val parameters = method.parameters.zip(route.parameterNames).zip(original.parameters).map { case ((parameter, name), annotations) =>
+      val binding = route.bindings.getOrElse(name,
+        if template.variableNames.contains(name) then ParameterSource.Path(name)
+        else if scalar(parameter.tpe) then ParameterSource.Query(name)
+        else ParameterSource.Entity)
+      annotations.filterNot(_.instance.exists {
+        case _: PathParam | _: QueryParam | _: HeaderParam | _: CookieParam | _: MatrixParam | _: FormParam | _: BeanParam | _: core.Context => true
+        case _ => false
+      }) ++ parameterAnnotation(binding, sourceId)
+    }
+    new Read(methodAnnotations, parameters, source.descriptor.id != method.declaringClass.id)
+
+  def read(d: ClassDescriptor[?], method: Method[?], definitions: Seq[ContractSource]): Read =
+    val original = read(method)
+    if httpMethod(original.method).nonEmpty then original
+    else ContractSource.forMethod(method, ContractSource.forClass(d, definitions)) match
+      case Vector() => original
+      case Vector((source, route)) => routeRead(method, source, route, original)
+      case _ => throw IllegalArgumentException(s"${d.name}.${method.name}: multiple programmatic routes for one method")
+
+  def read(d: ClassDescriptor[?], method: Method[?]): Read = read(d, method, ContractSource.discovered())
+
   /** The HTTP method an annotation names through Jakarta's meta-annotation, as `@GET` does and an application's own may. */
   def httpMethod(annotations: Seq[Annotation]): Seq[String] =
     annotations.flatMap(a => a.metaAnnotations.flatMap(_.instance).collect { case h: HttpMethod => h.value })

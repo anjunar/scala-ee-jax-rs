@@ -257,16 +257,21 @@ final class RestApplicationBuilder private[runtime] (registry: ClassRegistry):
       val resourceCandidates = mutable.ArrayBuffer.empty[ClassDescriptor[?]]
       val providerCandidates = mutable.ArrayBuffer.empty[ClassDescriptor[?]]
       val explicitResources  = mutable.ArrayBuffer.empty[ClassDescriptor[?]]
+      val contracts = ContractSource.discovered(registry)
       if listed.nonEmpty then
         for d <- listed do
           if d.isAnnotated[Provider] then providerCandidates += d
-          else if d.isAnnotated[Path] then
+          else if d.isAnnotated[Path] || ContractSource.forClass(d, contracts).nonEmpty then
             resourceCandidates += d
             explicitResources += d
           else problem(s"${d.name}: listed by ${appDescriptor.nn.name}, and neither a resource class (@Path) nor a provider (@Provider)", d)
       else
         if discovering then
           resourceCandidates ++= registry.annotatedWith[Path]
+          if factory.makesResources then
+            resourceCandidates ++= contracts.map(_.descriptor).filterNot(d => resourceCandidates.exists(c => concrete(c) && c.isSubclassOf(d)))
+          else
+            resourceCandidates ++= registry.classes.filter(d => concrete(d) && ContractSource.forClass(d, contracts).nonEmpty)
           providerCandidates ++= registry.annotatedWith[Provider].filter(concrete)
         resourceCandidates ++= resourceList
         explicitResources ++= resourceList
