@@ -21,7 +21,7 @@ The family's entry on GitHub, with a link to every library: [anjunar/scala-ee](h
 
 ```scala
 // project/plugins.sbt
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.1.0")
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "2.0.0")
 
 // build.sbt
 lazy val app = project
@@ -29,8 +29,8 @@ lazy val app = project
   .settings(
     reflectionScope := ReflectionScope.Annotated, // @Path, @Provider and what their signatures reach
     libraryDependencies ++= Seq(
-      "com.anjunar" %% "scala-ee-jax-rs-servlet"     % "1.1.1", // the server's runtime, served on Scala EE Servlet
-      "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "1.1.1"  // objects as JSON; brings the client
+      "com.anjunar" %% "scala-ee-jax-rs-servlet"     % "2.0.0", // the server's runtime, served on Scala EE Servlet
+      "com.anjunar" %% "scala-ee-jax-rs-json-mapper" % "2.0.0"  // objects as JSON; brings the client
     )
   )
 ```
