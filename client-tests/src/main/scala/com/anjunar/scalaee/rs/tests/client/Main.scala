@@ -593,10 +593,11 @@ object Main:
     val posts = c.target(base).calls[PostService]
     val slow  = c.target(base).calls[SlowService]
     val stop  = new Cancellation
-    val refused = scala.compiletime.testing.typeCheckErrors("posts(_.read(\"1\").title)") ++
-      scala.compiletime.testing.typeCheckErrors("slow(_.find(\"x\"))")
+    val refused = scala.compiletime.testing.typeCheckErrors("posts(_.read(\"1\").title)")
     refused.foreach(e => println(s"refused where it is written: ${e.message}"))
     for
+      _ <- line("find(\"x\"), the String overload")(slow(_.find("x")))(e => pick(e, "query"))
+      _ <- line("find(7), the Int overload")(slow(_.find(7)))(e => pick(e, "query"))
       _ <- line("read(\"2\"), a method without Future")(posts(_.read("2")))(show)
       _ <- line("list(1, None)")(posts(_.list(1, None)))(_.map(show).mkString(", "))
       _ <- line("raw on a 404: Response")(posts(_.raw("999")))(r => s"status ${r.status}")

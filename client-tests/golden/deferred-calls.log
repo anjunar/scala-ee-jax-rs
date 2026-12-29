@@ -1,5 +1,6 @@
 refused where it is written: a deferred call takes a call of one method of PostService on the lambda's parameter, such as _.read(id)
-refused where it is written: SlowService has 2 methods 'find' with 1 argument; a deferred call cannot choose between them
+find("x"), the String overload: ?q=x
+find(7), the Int overload: ?n=7
 read("2"), a method without Future: BlogPost(2, Second, [scala], v4)
 list(1, None): BlogPost(1, First, [scala,rest], v1)
 raw on a 404: Response: status 404
